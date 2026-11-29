@@ -54,7 +54,15 @@ Guardian clients can fetch `GET /v1/openapi.json` from the same server. To exerc
 curl -sS -H 'x-family-id: demo-family' -H 'x-guardian-id: demo-guardian' "$base/v1/consents?status=active&limit=10"
 ```
 
-The [JSON contract](../../api/openapi.json) also describes the individual receipt and consent-policy reads. The demo’s unversioned grant, withdrawal and enrollment operations are documented above.
+To grant a synthetic scope, submit the policy version from `GET /v1/consent-policy`. Reuse the grant key when retrying this same action.
+
+```sh
+curl -sS -X POST -H 'x-family-id: demo-family' -H 'x-guardian-id: demo-guardian' \
+  -H 'Content-Type: application/json' -H 'Idempotency-Key: preview-demo-1' \
+  -d '{"policyVersion":"demo-only","affirmed":true,"scopes":["guardian_preview"]}' "$base/v1/consents"
+```
+
+Use the returned receipt ID in `POST /v1/consents/{id}/revoke` with the same guardian and family headers. It returns the withdrawn receipt. Both actions and their responses are in the [JSON contract](../../api/openapi.json).
 
 Repeat the approval command to receive the original decision and audit metadata. Use a fresh key for each new decision.
 

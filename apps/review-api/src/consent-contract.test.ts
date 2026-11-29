@@ -9,10 +9,10 @@ import type { ConsentRecord } from '../../../packages/shared/src/index';
 import { createRouter } from './index';
 import { createMemoryStore } from './store';
 
-type ReadPath = keyof typeof contract.paths;
+type ConsentPath = keyof typeof contract.paths;
 type JsonResponse = { content: { 'application/json': { schema: AnySchemaObject } } };
 
-test('the published guardian read contract describes the running HTTP service', async () => {
+test('the published guardian consent contract describes the running HTTP service', async () => {
   const own: ConsentRecord = {
     id: 'receipt /同',
     guardianId: 'reader',
@@ -48,24 +48,26 @@ test('the published guardian read contract describes the running HTTP service', 
     // Resolve the document-local references using the same JSON Pointer paths as client generators.
     ajv.addKeyword('components');
     async function check(
-      path: ReadPath,
+      path: ConsentPath,
       actual: string,
       status: number,
       headers: Record<string, string> = owner,
+      method: 'get' | 'post' = 'get',
+      body?: string,
     ) {
-      const responses: Record<string, JsonResponse | { $ref: string }> =
-        doc.paths[path].get.responses;
-      const definition = responses[String(status)];
+      type Operation = { responses: Record<string, JsonResponse | { $ref: string }> };
+      const operations: Partial<Record<'get' | 'post', Operation>> = doc.paths[path];
+      const definition = operations[method]?.responses[String(status)];
       assert.ok(definition);
       let response: JsonResponse;
       if ('$ref' in definition) {
         assert.equal(definition.$ref, '#/components/responses/IdentityRequired');
         response = doc.components.responses.IdentityRequired;
       } else response = definition;
-      const res = await fetch(base + actual, { headers });
+      const res = await fetch(base + actual, { headers, method: method.toUpperCase(), body });
       assert.equal(res.status, status);
       assert.match(res.headers.get('content-type') ?? '', /^application\/json/);
-      if (status === 200 && path !== '/consent-policy')
+      if ((status === 200 || status === 201) && path !== '/consent-policy')
         assert.equal(res.headers.get('cache-control'), 'private, no-store');
       const value = await res.json();
       const validate = ajv.compile({
@@ -102,14 +104,104 @@ test('the published guardian read contract describes the running HTTP service', 
       ...owner,
       'x-family-id': 'other',
     });
-    for (const path of [
+    const grantHeaders = {
+      ...owner,
+      'content-type': 'application/json',
+      'idempotency-key': 'action-1',
+    };
+    const input = { policyVersion: policy.version, affirmed: true, scopes: ['guardian_preview'] };
+    const grantSchema = doc.paths['/consents'].post.requestBody.content['application/json'].schema;
+    const validateGrant = ajv.compile({ components: doc.components, ...grantSchema });
+    assert.ok(validateGrant(input));
+    assert.equal(validateGrant({ ...input, affirmed: false }), false);
+    const body = JSON.stringify(input);
+    await check('/consents', '/consents', 401, {}, 'post', body);
+    await check('/consents', '/consents', 400, owner, 'post', body);
+    await check('/consents', '/consents', 415, { ...owner, 'idempotency-key': 'k' }, 'post', body);
+    await check('/consents', '/consents', 413, grantHeaders, 'post', 'x'.repeat(8193));
+    await check('/consents', '/consents', 400, grantHeaders, 'post', '{');
+    await check(
       '/consents',
+      '/consents',
+      400,
+      grantHeaders,
+      'post',
+      JSON.stringify({ ...input, affirmed: false }),
+    );
+    const created = await check('/consents', '/consents', 201, grantHeaders, 'post', body);
+    assert.equal(created.consent.guardianId, own.guardianId);
+    assert.deepEqual(created.consent.scopes, input.scopes);
+    assert.deepEqual(
+      await check('/consents', '/consents', 200, grantHeaders, 'post', body),
+      created,
+    );
+    await check(
+      '/consents',
+      '/consents',
+      409,
+      grantHeaders,
+      'post',
+      JSON.stringify({ ...input, scopes: ['voice_enrollment'] }),
+    );
+
+    const revokePath = '/consents/{id}/revoke';
+    const revoke = '/consents/' + encodeURIComponent(created.consent.id) + '/revoke';
+    await check(revokePath, revoke, 401, {}, 'post');
+    await check(revokePath, revoke, 404, { ...owner, 'x-guardian-id': 'other' }, 'post');
+    await check(revokePath, revoke, 404, { ...owner, 'x-family-id': 'other' }, 'post');
+    await check(revokePath, '/consents/missing/revoke', 404, owner, 'post');
+    await check(revokePath, '/consents/%zz/revoke', 400, owner, 'post');
+    assert.equal(store.getConsent(created.consent.id)?.revokedAt, null);
+    const revoked = await check(revokePath, revoke, 200, owner, 'post');
+    assert.ok(revoked.consent.revokedAt);
+    assert.deepEqual(await check(revokePath, revoke, 200, owner, 'post'), revoked);
+    assert.deepEqual(
+      await check('/consents', '/consents', 200, grantHeaders, 'post', body),
+      revoked,
+    );
+    store.putEnrollment({
+      id: 'bound',
+      guardianId: own.guardianId,
+      familyId: own.familyId,
+      consentRecordId: own.id,
+      modality: 'voice_and_face',
+      status: 'pending',
+      createdAt: own.grantedAt,
+      revokedAt: null,
+      deletedAt: null,
+      artifactRef: null,
+    });
+    store.putJob({
+      id: 'unfinished',
+      familyId: own.familyId,
+      requestedByGuardianId: own.guardianId,
+      kind: 'convert',
+      status: 'queued',
+      targetEnrollmentId: 'bound',
+      sourceRef: 'library:demo',
+      createdAt: own.grantedAt,
+      updatedAt: own.grantedAt,
+      errorCode: null,
+    });
+    const encodedRevocation = await check(
+      revokePath,
       '/consents/' + encoded + '/revoke',
-      '/consents/' + encoded + '/enrollments',
-    ]) {
-      assert.equal((await fetch(base + path, { method: 'POST', headers: owner })).status, 404);
-    }
-    assert.deepEqual(store.getConsent(own.id), own);
+      200,
+      owner,
+      'post',
+    );
+    assert.equal(encodedRevocation.consent.id, own.id);
+    assert.equal(store.getEnrollment('bound')?.status, 'revoked');
+    assert.equal(store.getJob('unfinished')?.status, 'cancelled');
+    assert.equal(
+      (
+        await fetch(base + '/consents/' + encoded + '/enrollments', {
+          method: 'POST',
+          headers: owner,
+        })
+      ).status,
+      404,
+    );
   } finally {
     server.closeAllConnections();
     await new Promise<void>((resolve, reject) =>

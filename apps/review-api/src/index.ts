@@ -118,8 +118,12 @@ export function createRouter(
       return;
     }
 
-    if (method === 'POST' && url === '/consents') {
+    if (method === 'POST' && (url === '/consents' || url === '/v1/consents')) {
       res.setHeader('Cache-Control', 'private, no-store');
+      if (url === '/v1/consents' && !req.headers['idempotency-key']) {
+        json(res, 400, { error: 'invalid_idempotency_key' });
+        return;
+      }
       void grantFromRequest(req, ctx, store).then(
         ({ status, body }) => json(res, status, body),
         () => json(res, 500, { error: 'grant_not_recorded' }),
@@ -130,7 +134,7 @@ export function createRouter(
     // Match the raw route first so an escaped slash stays inside its identifier.
     const resource =
       /^\/(families|jobs|enrollments|consents)\/([^/]+)(?:\/([^/]+))?\/?$/.exec(url) ??
-      (method === 'GET' ? /^\/v1\/(consents)\/([^/]+)\/?$/.exec(url) : null);
+      /^\/v1\/(consents)\/([^/]+)(?:\/(revoke))?\/?$/.exec(url);
     if (!resource) {
       json(res, 404, { error: 'not_found' });
       return;
@@ -281,21 +285,28 @@ export function createRouter(
       return;
     }
 
-    if (method === 'GET' && collection === 'consents' && !action) {
+    const withdrawOwnReceipt = method === 'POST' && action === 'revoke' && url.startsWith('/v1/');
+    if (collection === 'consents' && ((method === 'GET' && !action) || withdrawOwnReceipt)) {
       res.setHeader('Cache-Control', 'private, no-store');
       const consent = store.getConsent(id);
       if (!consent || consent.familyId !== ctx.familyId || consent.guardianId !== ctx.guardianId) {
         json(res, 404, { error: 'not_found' });
         return;
       }
-      json(res, 200, { consent });
-      return;
+      if (!withdrawOwnReceipt) {
+        json(res, 200, { consent });
+        return;
+      }
     }
 
     if (method === 'POST' && collection === 'consents' && action === 'revoke') {
       const result = revokeConsentInStore(store, id, nowIso(), ctx.guardianId, ctx.familyId);
       if (!result.ok) {
         json(res, statusForFlowError(result.errorCode), { error: result.errorCode, consentId: id });
+        return;
+      }
+      if (withdrawOwnReceipt) {
+        json(res, 200, { consent: result.value.consent });
         return;
       }
       const { consent, revokedEnrollments, cancelledJobIds, intendedAudit } = result.value;
