@@ -76,6 +76,7 @@ test('the published guardian read contract describes the running HTTP service', 
       return value;
     }
     const policy = await check('/consent-policy', '/consent-policy', 200);
+    assert.equal(policy.synthetic, true);
     assert.deepEqual(
       policy,
       await (await fetch(origin + '/consent-policy', { headers: owner })).json(),

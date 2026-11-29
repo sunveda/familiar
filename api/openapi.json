@@ -89,7 +89,7 @@
                 "description": "Private receipt metadata is never cached.",
                 "schema": {
                   "type": "string",
-                  "const": "private, no-store"
+                  "enum": ["private, no-store"]
                 }
               }
             }
@@ -148,7 +148,7 @@
                 "description": "Private receipt metadata is never cached.",
                 "schema": {
                   "type": "string",
-                  "const": "private, no-store"
+                  "enum": ["private, no-store"]
                 }
               }
             }
@@ -247,8 +247,8 @@
             "type": "string"
           },
           "synthetic": {
-            "const": true,
-            "type": "boolean"
+            "type": "boolean",
+            "description": "The local service always returns true."
           },
           "scopes": {
             "type": "object",
@@ -312,7 +312,7 @@
           },
           "affirmationMethod": {
             "type": "string",
-            "const": "explicit_ui"
+            "enum": ["explicit_ui"]
           },
           "scopes": {
             "type": "array",
