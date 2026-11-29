@@ -20,11 +20,11 @@ Derived from code in [`apps/review-api/src/index.ts`](../apps/review-api/src/ind
 | Code | Meaning in these services |
 | --- | --- |
 | `200` | OK. `201` on create (ingest job, convert job). |
-| `400` | Validation/gate refusal: `invalid_source_ref`, `missing_target_enrollment`, `convert_refused` (Python); review-api default for other flow errors (`consent_revoked`, `consent_not_bound`, `missing_enrollment_scopes`, `missing_required_field`). |
+| `400` | Validation/gate refusal: `invalid_source_ref`, `missing_target_enrollment`, `convert_refused` (Python); review-api rejects an invalid retry key with `invalid_idempotency_key` and uses 400 for other flow errors (`consent_revoked`, `consent_not_bound`, `missing_enrollment_scopes`, `missing_required_field`). |
 | `401` | `missing_guardian`, `missing_family`. |
 | `403` | `wrong_family`. |
 | `404` | `not_found` (record missing, or wrong `kind` for the service, or unknown route). |
-| `409` | `illegal_job_status`, `illegal_transition`, `already_deleted` (review-api); `illegal_job_status`, `kid_profile_not_target` (Python). |
+| `409` | `illegal_job_status`, `illegal_transition`, `already_deleted`, `idempotency_conflict` (review-api); `illegal_job_status`, `kid_profile_not_target` (Python). |
 | `501` | Review-api media/preview routes, only after stub auth, job lookup and family check pass (order 401 → 404 → 403 → 501). |
 
 ## 2. review-api (TypeScript)
@@ -35,8 +35,8 @@ Derived from code in [`apps/review-api/src/index.ts`](../apps/review-api/src/ind
 | GET | `/jobs/:id/media`, `/jobs/:id/preview` | stub (401 missing ids → 404 unknown job → 403 other family) | n/a | **`501` only after those checks pass** `{"error":"not_implemented","detail":"…","media":"not_served","jobId":"…"}` |
 | GET | `/families/:familyId/jobs` | stub | `200 {"familyId","jobs":[GuardianJobView]}` (all job kinds in that family) | 401, 403 |
 | GET | `/jobs/:id` | stub | `200 GuardianJobView` | 401, 403, 404 |
-| POST | `/jobs/:id/approve` | stub | `200 {"job","intendedAudit","note"}` | 401, 403, 404, 409 |
-| POST | `/jobs/:id/reject` | stub | `200 {"job","intendedAudit"}` | 401, 403, 404, 409 |
+| POST | `/jobs/:id/approve` | stub | `200 {"job","intendedAudit","note"}` | 400 `invalid_idempotency_key`, 401, 403, 404, 409 `illegal_job_status` or `idempotency_conflict` |
+| POST | `/jobs/:id/reject` | stub | `200 {"job","intendedAudit"}` | 400 `invalid_idempotency_key`, 401, 403, 404, 409 `illegal_job_status` or `idempotency_conflict` |
 | POST | `/enrollments/:id/revoke` | stub | `200 {"enrollmentId","status","revokedAt","intendedAudit","convertJobs":"fail_closed","convertJobMayRun"}` | 401, 403, 404, 409 |
 | POST | `/enrollments/:id/delete` | stub | `200 {"enrollmentId","status","deletedAt","artifactRef","intendedAudit","convertJobs","convertJobMayRun"}` | 401, 403, 404, 409 |
 
