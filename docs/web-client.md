@@ -84,8 +84,13 @@ Run the Python ingest service from the repository root with `PYTHONPATH=apps/ing
 
 Enter synthetic family and guardian IDs in **Dev settings**, then open **Lesson sources**. Enter `library:demo/lesson-1` and choose **Register source**. The queued job shows its reference and ID. Choose **Stage** beside the job to mark it staged. The service records metadata only. Choosing a parent profile, queuing conversion and reviewing the result are separate steps.
 
-After an uncertain response, choose **Refresh** to retrieve the family's current jobs. While this form remains open, retrying registration with the same reference reuses the original request key. After leaving the page or reloading, check the list before registering again. Restarting the ingest service clears its demo history.
+After an uncertain response, choose **Refresh** to reload the current page. While this form remains open, retrying registration with the same reference reuses the original request key. After leaving the page or reloading, check the list before registering again. Restarting the ingest service clears its demo history.
 
+### Browse a family's source history
+
+Open **Lesson sources** to see the ten most recent family registrations. Choose **Older sources** to continue and **Newer sources** to return a page. Staging updates the lesson where it appears. Registering a new source returns you to the newest page and shows the confirmed job ID. If a later registration pushes that source beyond the first ten, its receipt still offers the next action for that source.
+
+**Refresh** retries the page you were reading. If the ingest service restarted and no longer recognizes that page, choose **Back to newest sources** to load the current history. The newer ingest service supplies ten rows per request. With an older service, the client reads the family list and displays it locally in the same newest-first pages. [Ingest paging API in PR #69](https://github.com/sunveda/familiar/pull/69).
 
 ### Queue a staged lesson
 

@@ -17,77 +17,125 @@ export function SourcesPage() {
   );
 }
 
+function sourceIdentity(job: IngestJob) {
+  return JSON.stringify([job.id, job.sourceRef, job.requestedByGuardianId]);
+}
+
 function Sources() {
   const { t } = useI18n();
   const { ingest } = useSettings();
-  const [jobs, setJobs] = useState<IngestJob[]>([]);
+  const [page, setPage] = useState<{
+    jobs: IngestJob[];
+    nextCursor: string | null;
+    request: string[];
+  }>();
+  const [anchors, setAnchors] = useState<string[]>([]);
+  // A refresh keeps the rows mounted but makes them unavailable until this read succeeds.
+  const currentPage = page?.request === anchors ? page : undefined;
   const [source, setSource] = useState('');
-  const [reload, setReload] = useState(0);
   const [busy, setBusy] = useState(true);
   const [needsRead, setNeedsRead] = useState(false);
   const [error, setError] = useState<{ cause: unknown }>();
-  const [notice, setNotice] = useState<{ id: string; action: 'registered' | 'staged' }>();
+  const [notice, setNotice] = useState<{ job: IngestJob; action: 'registered' | 'staged' }>();
   const result = useRef<HTMLParagraphElement>(null);
-  useEffect(() => {
-    if (notice) result.current?.focus();
-  }, [notice]);
+  const listHeading = useRef<HTMLHeadingElement>(null);
+  const focusList = useRef(false);
   const attempt = useRef<{ source: string; key: string } | null>(null);
+  const writing = useRef(false);
+
+  useEffect(() => {
+    if (busy) return;
+    if (notice) result.current?.focus();
+    else if (focusList.current) listHeading.current?.focus();
+    focusList.current = false;
+  }, [busy, notice]);
 
   useEffect(() => {
     let current = true;
-    setBusy(true);
-    setError(undefined);
-    ingest
-      .list()
-      .then(
-        (rows) => {
-          if (current) {
-            setJobs(rows);
-            setNeedsRead(false);
-          }
-        },
-        (cause) => {
-          if (current) {
-            setError({ cause });
-            setNeedsRead(true);
-          }
-        },
-      )
-      .finally(() => {
+    async function read() {
+      try {
+        const loaded = await ingest.listPage(anchors.at(-1));
+        if (!current) return;
+        if (loaded.nextCursor !== null && anchors.includes(loaded.nextCursor))
+          throw new ApiError(502, 'invalid_ingest_response', null);
+        setPage({ ...loaded, request: anchors });
+        setNeedsRead(false);
+      } catch (cause) {
+        if (current) {
+          setError({ cause });
+          setNeedsRead(true);
+        }
+      } finally {
         if (current) setBusy(false);
-      });
+      }
+    }
+    void read();
     return () => {
       current = false;
     };
-  }, [ingest, reload]);
+  }, [ingest, anchors]);
+
+  function readPage(nextAnchors: string[], keepReceipt = false) {
+    setBusy(true);
+    if (nextAnchors.at(-1) !== anchors.at(-1)) setPage(undefined);
+    setError(undefined);
+    if (!keepReceipt) setNotice(undefined);
+    focusList.current = !keepReceipt;
+    setAnchors(nextAnchors);
+  }
 
   async function save(target?: IngestJob) {
-    if (busy || needsRead) return;
+    if (busy || writing.current || needsRead || !currentPage) return;
+    writing.current = true;
     setBusy(true);
     setError(undefined);
     setNotice(undefined);
     try {
-      let saved: IngestJob;
       if (target) {
-        saved = await ingest.stage(target);
+        const job = await ingest.stage(target);
+        setPage({
+          ...currentPage,
+          jobs: currentPage.jobs.map((row) => (row.id === job.id ? job : row)),
+        });
+        setNotice({ job, action: 'staged' });
       } else {
         const ref = source.trim();
         if (!attempt.current || attempt.current.source !== ref)
           attempt.current = { source: ref, key: crypto.randomUUID() };
-        saved = await ingest.register(ref, attempt.current.key);
+        const job = await ingest.register(ref, attempt.current.key);
         attempt.current = null;
         setSource('');
+        setNotice({ job, action: 'registered' });
+        readPage([], true);
+        return;
       }
-      setJobs((rows) => [...rows.filter((row) => row.id !== saved.id), saved]);
-      setNotice({ id: saved.id, action: target ? 'staged' : 'registered' });
     } catch (cause) {
       setError({ cause });
       setNeedsRead(
         !(cause instanceof ApiError && cause.status === 400 && cause.code === 'invalid_source_ref'),
       );
     } finally {
-      setBusy(false);
+      writing.current = false;
     }
+    setBusy(false);
+  }
+
+  const disabled = busy || needsRead || !currentPage;
+  const receiptOutsideList = notice && page && !page.jobs.some((row) => row.id === notice.job.id);
+  function sourceAction(item: IngestJob) {
+    if (item.status === 'staged') return <LessonConversion source={item} disabled={disabled} />;
+    if (item.status === 'queued')
+      return (
+        <button
+          type="button"
+          disabled={disabled}
+          aria-label={t('sources.stage', { id: item.id })}
+          onClick={() => void save(item)}
+        >
+          {t('sources.stageLabel')}
+        </button>
+      );
+    return null;
   }
 
   return (
@@ -105,12 +153,12 @@ function Sources() {
             value={source}
             onChange={(e) => setSource(e.target.value)}
             placeholder="library:demo/lesson-1"
-            disabled={busy || needsRead}
+            disabled={disabled}
             autoComplete="off"
             required
           />
         </label>
-        <button type="submit" disabled={busy || needsRead || !source.trim()}>
+        <button type="submit" disabled={disabled || !source.trim()}>
           {t('sources.register')}
         </button>
       </form>
@@ -120,47 +168,61 @@ function Sources() {
         </p>
       )}
       <p className="source-result" role="status" ref={result} tabIndex={-1}>
-        {busy
-          ? t('sources.busy')
-          : notice
-            ? t(notice.action === 'registered' ? 'sources.registered' : 'sources.staged', {
-                id: notice.id,
-              })
+        {notice
+          ? t(notice.action === 'registered' ? 'sources.registered' : 'sources.staged', {
+              id: notice.job.id,
+            })
+          : busy
+            ? t('sources.busy')
             : ''}
       </p>
-      <h3>{t('sources.list')}</h3>
-      <button
-        type="button"
-        disabled={busy}
-        onClick={() => {
-          setBusy(true);
-          setNotice(undefined);
-          setReload((n) => n + 1);
-        }}
-      >
-        {t('consent.refresh')}
-      </button>
-      {!jobs.length && !busy && !error && <p>{t('sources.empty')}</p>}
-      <ul className="review-list">
-        {jobs.map((item) => (
-          <li key={item.id}>
+      {receiptOutsideList && (
+        <div key={sourceIdentity(notice.job)} hidden={!currentPage} inert={!currentPage}>
+          {sourceAction(notice.job)}
+        </div>
+      )}
+      <h3 ref={listHeading} tabIndex={-1}>
+        {t('sources.list')}
+      </h3>
+      <div className="row">
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() => readPage([...anchors], !!notice && (!currentPage || !!receiptOutsideList))}
+        >
+          {t('consent.refresh')}
+        </button>
+        {anchors.length > 0 && (
+          <button type="button" disabled={busy} onClick={() => readPage(anchors.slice(0, -1))}>
+            {t('sources.newer')}
+          </button>
+        )}
+        {currentPage?.nextCursor && (
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => readPage([...anchors, currentPage.nextCursor!])}
+          >
+            {t('sources.older')}
+          </button>
+        )}
+        {!currentPage && error && anchors.length > 0 && (
+          <button type="button" disabled={busy} onClick={() => readPage([])}>
+            {t('sources.newest')}
+          </button>
+        )}
+      </div>
+      {currentPage && !currentPage.jobs.length && (
+        <p>{t(anchors.length ? 'sources.noOlder' : 'sources.empty')}</p>
+      )}
+      <ul className="review-list" hidden={!currentPage} inert={!currentPage}>
+        {page?.jobs.map((item) => (
+          <li key={sourceIdentity(item)}>
             <span>{item.sourceRef}</span>
             <span>
               {item.id} · {t(`status.${item.status}`)}
             </span>
-            {item.status === 'staged' && (
-              <LessonConversion source={item} disabled={busy || needsRead} />
-            )}
-            {item.status === 'queued' && (
-              <button
-                type="button"
-                disabled={busy || needsRead}
-                aria-label={t('sources.stage', { id: item.id })}
-                onClick={() => void save(item)}
-              >
-                {t('sources.stageLabel')}
-              </button>
-            )}
+            {sourceAction(item)}
           </li>
         ))}
       </ul>
