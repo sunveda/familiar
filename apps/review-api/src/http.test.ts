@@ -645,6 +645,70 @@ describe('review-api HTTP stubs', () => {
     });
     assert.equal(res.status, 403);
   });
+  test('pages the guardian’s receipts across withdrawals and hides other owners', async () => {
+    const familyId = 'receipt-history';
+    const headers = { ...stubAuth, 'x-family-id': familyId };
+    const own = (id: string, grantedAt: string) => consent({ id, grantedAt, familyId });
+    const first = own('a /同', '2026-01-03T09:00:00+09:00');
+    const second = own('b', '2026-01-03T00:00:00Z');
+    const third = own('older', '2026-01-02T00:00:00Z');
+    for (const receipt of [
+      third,
+      second,
+      first,
+      { ...first, id: 'foreign-guardian', guardianId: 'other' },
+      { ...first, id: 'foreign-family', familyId: 'other' },
+    ])
+      store.putConsent(receipt);
+    const path = base + '/consents';
+    const list = (query: string) => fetch(path + query, { headers });
+    const all = await list('');
+    assert.equal(all.headers.get('cache-control'), 'private, no-store');
+    assert.deepEqual(await all.json(), { consents: [first, second, third], nextCursor: null });
+    assert.equal((await fetch(path + '?limit=invalid')).status, 401);
+    assert.deepEqual(await (await list('?limit=1&status=active')).json(), {
+      consents: [first],
+      nextCursor: first.id,
+    });
+    assert.equal(
+      (
+        await fetch(path + '/' + encodeURIComponent(first.id) + '/revoke', {
+          method: 'POST',
+          headers,
+        })
+      ).status,
+      200,
+    );
+    const latest = own('newest', '2026-01-04T00:00:00Z');
+    store.putConsent(latest);
+    assert.deepEqual(await (await list('?limit=1')).json(), {
+      consents: [latest],
+      nextCursor: latest.id,
+    });
+    const next = await list('?status=active&limit=2&cursor=' + encodeURIComponent(first.id));
+    assert.deepEqual(await next.json(), { consents: [second, third], nextCursor: null });
+    assert.deepEqual(await (await list('?status=withdrawn')).json(), {
+      consents: [store.getConsent(first.id)],
+      nextCursor: null,
+    });
+    for (const cursor of ['unknown', 'foreign-guardian', 'foreign-family', '']) {
+      const r = await list('?cursor=' + cursor);
+      assert.equal(r.status, 400);
+      assert.deepEqual(await r.json(), { error: 'invalid_consent_cursor' });
+    }
+    for (const invalid of [
+      'limit=0',
+      'limit=101',
+      'limit=1&limit=1',
+      'status=certified',
+      'familyId=other',
+    ]) {
+      const r = await list('?' + invalid);
+      assert.equal(r.status, 400);
+      assert.deepEqual(await r.json(), { error: 'invalid_consent_query' });
+    }
+  });
+
   test('grant records only explicitly selected scopes and a retry cannot revive withdrawn consent', async () => {
     const headers = {
       ...stubAuth,

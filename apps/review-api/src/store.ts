@@ -34,6 +34,7 @@ export interface ReviewStore {
   listGuardianEnrollments(familyId: FamilyId, guardianId: GuardianId): Enrollment[];
   listEnrollmentsByConsent(consentId: ConsentRecordId): Enrollment[];
   getConsent(id: ConsentRecordId): ConsentRecord | undefined;
+  listGuardianConsents(familyId: FamilyId, guardianId: GuardianId): ConsentRecord[];
   putConsent(consent: ConsentRecord): void;
   recordIntendedAudit(event: AuditEvent): AuditAppendResult;
   intendedAudits(): readonly AuditEvent[];
@@ -94,6 +95,11 @@ export function createMemoryStore(seed: MemorySeed = {}): ReviewStore {
     },
     getConsent(id: ConsentRecordId): ConsentRecord | undefined {
       return consents.get(id);
+    },
+    listGuardianConsents(familyId, guardianId) {
+      return [...consents.values()].filter(
+        (receipt) => receipt.familyId === familyId && receipt.guardianId === guardianId,
+      );
     },
     putConsent(consent: ConsentRecord): void {
       consents.set(consent.id, consent);
