@@ -9,9 +9,10 @@ See docs/auth-tenancy.md.
 from __future__ import annotations
 
 import json
+import re
 from http.server import BaseHTTPRequestHandler
 from typing import Any
-from urllib.parse import urlparse
+from urllib.parse import unquote_plus, urlparse
 
 from familiar_ingest.auth import (
     AuthContext,
@@ -93,13 +94,51 @@ def _require_stub_auth(handler: BaseHTTPRequestHandler) -> AuthContext | None:
     return ctx
 
 
+def _family_jobs_response(store: IngestStore, family_id: str, query: str) -> tuple[int, dict[str, Any]]:
+    fields: dict[str, list[str]] = {}
+    for field in query.split("&"):
+        if field:
+            name, _, raw_value = field.partition("=")
+            fields.setdefault(unquote_plus(name), []).append(raw_value)
+
+    result: dict[str, Any] = {"familyId": family_id, "jobs": [], "media": "not_stored"}
+    if "cursor" not in fields and "limit" not in fields:
+        result["jobs"] = list_family_ingest_jobs(store, family_id)
+        return 200, result
+    if fields.keys() - {"limit", "cursor"} or any(len(values) != 1 for values in fields.values()):
+        return 400, {"error": "invalid_ingest_query"}
+
+    raw_limit = unquote_plus(fields.get("limit", ["10"])[0])
+    if not re.fullmatch(r"[1-9][0-9]?|100", raw_limit):
+        return 400, {"error": "invalid_ingest_query"}
+
+    cursor = None
+    if "cursor" in fields:
+        raw_cursor = fields["cursor"][0]
+        if re.search(r"%(?![0-9A-Fa-f]{2})", raw_cursor):
+            return 400, {"error": "invalid_ingest_cursor"}
+        try:
+            cursor = unquote_plus(raw_cursor, errors="strict")
+        except UnicodeDecodeError:
+            return 400, {"error": "invalid_ingest_cursor"}
+        if not cursor.strip():
+            return 400, {"error": "invalid_ingest_cursor"}
+
+    page = store.page_ingest_jobs(family_id, int(raw_limit), cursor)
+    if page is None:
+        return 400, {"error": "invalid_ingest_cursor"}
+    result["jobs"], result["nextCursor"] = page
+    return 200, result
+
+
 def create_handler(store: IngestStore) -> type[BaseHTTPRequestHandler]:
     class IngestHandler(BaseHTTPRequestHandler):
         def log_message(self, format: str, *args: object) -> None:  # noqa: A002
             return
 
         def do_GET(self) -> None:  # noqa: N802
-            path = urlparse(self.path).path.rstrip("/") or "/"
+            parsed = urlparse(self.path)
+            path = parsed.path.rstrip("/") or "/"
 
             if path == "/health":
                 _json(
@@ -119,8 +158,8 @@ def create_handler(store: IngestStore) -> type[BaseHTTPRequestHandler]:
                 if not same["ok"]:
                     _json(self, 403, {"error": "wrong_family", "familyId": family_jobs})
                     return
-                listed = list_family_ingest_jobs(store, ctx.family_id)
-                _json(self, 200, {"familyId": ctx.family_id, "jobs": listed, "media": "not_stored"})
+                status, body = _family_jobs_response(store, ctx.family_id, parsed.query)
+                _json(self, status, body)
                 return
 
             job_id = _match_prefix(path, "/jobs/")

@@ -81,7 +81,7 @@ Example, wrong family: `GET /families/fam_other/jobs` with `x-family-id: fam_dem
 | Method | Path | Success | Errors |
 | --- | --- | --- | --- |
 | GET | `/health` | `200 {"ok":true,"service":"ingest","ml":false,"media":"not_stored"}` (no auth) | |
-| GET | `/families/:familyId/jobs` | `200 {"familyId","jobs":[Job],"media":"not_stored"}` (ingest-kind only) | 401, 403 |
+| GET | `/families/:familyId/jobs` | `200 {"familyId","jobs":[Job],"media":"not_stored"}` in registration order. Paged requests add `nextCursor` and return newest registrations first. | 400, 401, 403 |
 | GET | `/jobs/:id` | `200 Job` (the bare job object, not wrapped) | 401, 403, 404 |
 | POST | `/families/:familyId/jobs` body `{"sourceRef": "..."}` | `201 {"job","media":"not_stored"}` | 400 `invalid_source_ref`, 401, 403 |
 | POST | `/jobs/:id/stage` | `200 {"job","media":"not_stored"}` | 403, 404, 409 `illegal_job_status`, 400 `invalid_source_ref` |
@@ -108,6 +108,14 @@ content-type: application/json
 ```
 
 Refused example: `{"sourceRef":"file:///tmp/a.mp4"}` → `400 {"error":"invalid_source_ref","familyId":"fam_demo_1"}`. Valid schemes: `http`, `https`, `s3`, `gs`, `library`, `external`; refused: empty, contains `..` or `\`, starts with `/` or `./`, no scheme, other schemes. Fixture: [`source-ref-cases.json`](../packages/shared/fixtures/source-ref-cases.json).
+
+### Page through a family’s lesson sources
+
+Request `GET /families/fam_demo_1/jobs?limit=10` with the family and guardian headers. The response contains `familyId`, `jobs`, `media: "not_stored"` and `nextCursor`. If more registrations remain, `nextCursor` is the ID of the last job on this page. URL-encode that value in the next request, for example `?limit=10&cursor=ingest_7`. A null cursor marks the last page.
+
+Pages proceed from newest to oldest registration. Sources added after the first request appear when you start again from the top. A stage change updates the returned job status while preserving its place. Requests without `limit` or `cursor` keep the original list order, response fields and handling of unrelated query parameters.
+
+Either paging parameter opts in. `limit` accepts unpadded decimal integers from 1 through 100. A cursor-only request uses 10. Repeated parameters, additional query parameters on a paged request, and invalid limits return HTTP 400 with `invalid_ingest_query`. A blank cursor, an unknown ID, another family’s ID or a non-ingest job ID returns HTTP 400 with `invalid_ingest_cursor`. The service checks the guardian headers and family scope before validating the query.
 
 ## 4. convert (Python)
 

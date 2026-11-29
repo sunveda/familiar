@@ -10,6 +10,7 @@ from http.server import HTTPServer
 from pathlib import Path
 from typing import Any
 from urllib.error import HTTPError
+from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
 ROOT = Path(__file__).resolve().parents[1] / "src"
@@ -82,7 +83,8 @@ class IngestHttpTests(unittest.TestCase):
             with urlopen(req, timeout=5) as res:
                 return res.status, json.loads(res.read().decode("utf-8"))
         except HTTPError as err:
-            return err.code, json.loads(err.read().decode("utf-8"))
+            with err:
+                return err.code, json.loads(err.read().decode("utf-8"))
 
     def test_health(self) -> None:
         status, body = self._json("GET", "/health")
@@ -126,6 +128,88 @@ class IngestHttpTests(unittest.TestCase):
         )
         self.assertEqual(status, 200)
         self.assertEqual(staged["job"]["status"], "staged")
+
+    def test_source_pages_stay_stable_across_registration_and_staging(self) -> None:
+        path = "/families/fam_1/jobs"
+
+        def register(ref: str) -> dict:
+            status, result = self._json("POST", path, {"sourceRef": "library:" + ref}, STUB_AUTH)
+            self.assertEqual(status, 201)
+            return result["job"]
+
+        oldest, middle, newest = [register(ref) for ref in ("oldest", "middle", "newest")]
+        self.store.put_job({**newest, "id": "foreign", "familyId": "other"})
+        self.store.put_job({**newest, "id": "converted", "kind": "convert"})
+        metadata = {"familyId": "fam_1", "media": "not_stored"}
+        for suffix in ("", "?existing-client-option=yes"):
+            self.assertEqual(self._json("GET", path + suffix, headers=STUB_AUTH), (
+                200, {**metadata, "jobs": [oldest, middle, newest]},
+            ))
+        code, first = self._json("GET", path + "?limit=2", headers=STUB_AUTH)
+        self.assertEqual((code, first), (
+            200, {**metadata, "jobs": [newest, middle], "nextCursor": middle["id"]},
+        ))
+        later = register("later")
+        for job in (oldest, middle):
+            code, staged = self._json("POST", f"/jobs/{job['id']}/stage", {}, STUB_AUTH)
+            self.assertEqual(code, 200)
+            self.assertEqual(staged["job"]["status"], "staged")
+
+        query = urlencode({"cursor": first["nextCursor"], "limit": 1})
+        code, final = self._json("GET", path + "?" + query, headers=STUB_AUTH)
+        self.assertEqual(code, 200)
+        self.assertEqual([(job["id"], job["status"]) for job in final["jobs"]], [(oldest["id"], "staged")])
+        self.assertIsNone(final["nextCursor"])
+        code, refreshed = self._json("GET", path + "?limit=1", headers=STUB_AUTH)
+        self.assertEqual((code, refreshed["jobs"], refreshed["nextCursor"]), (200, [later], later["id"]))
+
+    def test_cursor_only_uses_ten_rows_and_round_trips_an_opaque_id(self) -> None:
+        path = "/families/fam_1/jobs"
+        metadata = {"familyId": "fam_1", "media": "not_stored"}
+        self.assertEqual(self._json("GET", path + "?limit=100", headers=STUB_AUTH), (
+            200, {**metadata, "jobs": [], "nextCursor": None},
+        ))
+        code, created = self._json("POST", path, {"sourceRef": "library:demo"}, STUB_AUTH)
+        self.assertEqual(code, 201)
+        anchor = "lesson +%2F/同"
+        rows = [created["job"]]
+        for job_id in [str(i) for i in range(10)] + [anchor]:
+            record = {**created["job"], "id": job_id}
+            self.store.put_job(record)
+            rows.append(record)
+        _, first = self._json("GET", path + "?limit=1", headers=STUB_AUTH)
+        self.assertEqual(first["nextCursor"], anchor)
+        query = urlencode({"cursor": first["nextCursor"]})
+        self.assertEqual(self._json("GET", path + "?" + query, headers=STUB_AUTH), (
+            200, {**metadata, "jobs": list(reversed(rows[1:-1])), "nextCursor": rows[1]["id"]},
+        ))
+        self.assertEqual(self._json("GET", path + "?cursor=" + rows[0]["id"], headers=STUB_AUTH), (
+            200, {**metadata, "jobs": [], "nextCursor": None},
+        ))
+
+    def test_paging_errors_keep_family_scope_and_validate_query_parameters(self) -> None:
+        path = "/families/fam_1/jobs"
+        code, created = self._json("POST", path, {"sourceRef": "library:demo"}, STUB_AUTH)
+        self.assertEqual(code, 201)
+        self.store.put_job({**created["job"], "id": "foreign", "familyId": "other"})
+        self.store.put_job({**created["job"], "id": "converted", "kind": "convert"})
+        self.assertEqual(self._json("GET", path + "?limit=nope")[0], 401)
+        self.assertEqual(self._json("GET", "/families/other/jobs?limit=nope", headers=STUB_AUTH)[0], 403)
+        invalid_queries = [
+            "limit=", "limit=0", "limit=-1", "limit=01", "limit=101", "limit=1.5",
+            "limit=%2B2", "limit=1&limit=1", "cursor=a&cursor=b", "limit=1&offset=0",
+        ]
+        for query in invalid_queries:
+            with self.subTest(query=query):
+                self.assertEqual(self._json("GET", path + "?" + query, headers=STUB_AUTH), (
+                    400, {"error": "invalid_ingest_query"},
+                ))
+        for cursor in ("", "   ", "missing", "foreign", "converted"):
+            with self.subTest(cursor=cursor):
+                query = urlencode({"cursor": cursor})
+                self.assertEqual(self._json("GET", path + "?" + query, headers=STUB_AUTH), (
+                    400, {"error": "invalid_ingest_cursor"},
+                ))
 
     def test_missing_stub_headers(self) -> None:
         status, body = self._json("POST", "/families/fam_1/jobs", {"sourceRef": "library:demo"})
