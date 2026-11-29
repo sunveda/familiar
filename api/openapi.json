@@ -1,0 +1,354 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Familiar local guardian consent reads",
+    "version": "1.0.0",
+    "description": "Synthetic local review service. The two demo headers are claimed identifiers. Production guardian authentication is pending."
+  },
+  "servers": [
+    {
+      "url": "/v1",
+      "description": "Same-origin local review service"
+    }
+  ],
+  "security": [
+    {
+      "LocalFamily": [],
+      "LocalGuardian": []
+    }
+  ],
+  "paths": {
+    "/consent-policy": {
+      "get": {
+        "operationId": "getConsentPolicy",
+        "summary": "Read the synthetic consent wording and available scopes.",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Read the synthetic consent wording and available scopes.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConsentPolicy"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/IdentityRequired"
+          }
+        }
+      }
+    },
+    "/consents": {
+      "get": {
+        "operationId": "listConsentReceipts",
+        "summary": "List the current guardian’s receipts in the claimed family, newest grant first.",
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "description": "Filter by current withdrawal state. Omit to include both states.",
+            "schema": {
+              "type": "string",
+              "enum": ["active", "withdrawn"]
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "Number of receipts per page, written as a positive decimal integer without padding.",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 25
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "description": "Opaque receipt ID returned as nextCursor. The next page starts after this receipt. URL-encode the value.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "List the current guardian’s receipts in the claimed family, newest grant first.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConsentHistory"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "description": "Private receipt metadata is never cached.",
+                "schema": {
+                  "type": "string",
+                  "const": "private, no-store"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/IdentityRequired"
+          },
+          "400": {
+            "description": "Unknown or repeated query parameter, invalid filter or limit, or unrecognized cursor.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["error"],
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "enum": ["invalid_consent_query", "invalid_consent_cursor"]
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/consents/{id}": {
+      "get": {
+        "operationId": "getConsentReceipt",
+        "summary": "Read one receipt owned by the current guardian and family.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Opaque receipt identifier encoded as a single path segment.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Read one receipt owned by the current guardian and family.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConsentDetail"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "description": "Private receipt metadata is never cached.",
+                "schema": {
+                  "type": "string",
+                  "const": "private, no-store"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/IdentityRequired"
+          },
+          "400": {
+            "description": "The identifier is malformed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["error"],
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "enum": ["invalid_resource_id"]
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The receipt is missing or belongs to a different guardian or family.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["error"],
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "enum": ["not_found"]
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "LocalFamily": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "x-family-id"
+      },
+      "LocalGuardian": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "x-guardian-id"
+      }
+    },
+    "responses": {
+      "IdentityRequired": {
+        "description": "Both local identity headers are required.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "required": ["error"],
+              "properties": {
+                "error": {
+                  "type": "string",
+                  "enum": ["missing_guardian", "missing_family"]
+                }
+              },
+              "additionalProperties": false
+            }
+          }
+        }
+      }
+    },
+    "schemas": {
+      "ConsentScope": {
+        "type": "string",
+        "enum": [
+          "voice_enrollment",
+          "face_enrollment",
+          "inference_on_family_content",
+          "guardian_preview"
+        ]
+      },
+      "ConsentPolicy": {
+        "type": "object",
+        "required": ["version", "synthetic", "scopes"],
+        "properties": {
+          "version": {
+            "type": "string"
+          },
+          "synthetic": {
+            "const": true,
+            "type": "boolean"
+          },
+          "scopes": {
+            "type": "object",
+            "required": [
+              "voice_enrollment",
+              "face_enrollment",
+              "inference_on_family_content",
+              "guardian_preview"
+            ],
+            "properties": {
+              "voice_enrollment": {
+                "type": "string"
+              },
+              "face_enrollment": {
+                "type": "string"
+              },
+              "inference_on_family_content": {
+                "type": "string"
+              },
+              "guardian_preview": {
+                "type": "string"
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "additionalProperties": false
+      },
+      "ConsentReceipt": {
+        "type": "object",
+        "required": [
+          "id",
+          "familyId",
+          "guardianId",
+          "policyVersion",
+          "grantedAt",
+          "revokedAt",
+          "affirmationMethod",
+          "scopes"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "familyId": {
+            "type": "string"
+          },
+          "guardianId": {
+            "type": "string"
+          },
+          "policyVersion": {
+            "type": "string"
+          },
+          "grantedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "revokedAt": {
+            "type": ["string", "null"],
+            "format": "date-time"
+          },
+          "affirmationMethod": {
+            "type": "string",
+            "const": "explicit_ui"
+          },
+          "scopes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConsentScope"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "ConsentHistory": {
+        "type": "object",
+        "required": ["consents", "nextCursor"],
+        "properties": {
+          "consents": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConsentReceipt"
+            }
+          },
+          "nextCursor": {
+            "type": ["string", "null"]
+          }
+        },
+        "additionalProperties": false
+      },
+      "ConsentDetail": {
+        "type": "object",
+        "required": ["consent"],
+        "properties": {
+          "consent": {
+            "$ref": "#/components/schemas/ConsentReceipt"
+          }
+        },
+        "additionalProperties": false
+      }
+    }
+  }
+}

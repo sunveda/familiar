@@ -6,6 +6,7 @@
  * blocked — not an IdP/OIDC/JWT verifier. Family isolation: assertSameFamily.
  */
 
+import consentContract from '../../../api/openapi.json';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 
 import {
@@ -95,17 +96,22 @@ export function createRouter(
       return;
     }
 
+    if (method === 'GET' && url === '/v1/openapi.json') {
+      json(res, 200, consentContract);
+      return;
+    }
+
     const ctx = requireStubAuth(req, res);
     if (!ctx) {
       return;
     }
 
-    if (method === 'GET' && url === '/consent-policy') {
+    if (method === 'GET' && (url === '/consent-policy' || url === '/v1/consent-policy')) {
       json(res, 200, demoConsentPolicy);
       return;
     }
 
-    if (method === 'GET' && url === '/consents') {
+    if (method === 'GET' && (url === '/consents' || url === '/v1/consents')) {
       res.setHeader('Cache-Control', 'private, no-store');
       const result = consentHistory(store, ctx, new URLSearchParams(req.url?.slice(url.length)));
       json(res, result.status, result.body);
@@ -122,7 +128,9 @@ export function createRouter(
     }
 
     // Match the raw route first so an escaped slash stays inside its identifier.
-    const resource = /^\/(families|jobs|enrollments|consents)\/([^/]+)(?:\/([^/]+))?\/?$/.exec(url);
+    const resource =
+      /^\/(families|jobs|enrollments|consents)\/([^/]+)(?:\/([^/]+))?\/?$/.exec(url) ??
+      (method === 'GET' ? /^\/v1\/(consents)\/([^/]+)\/?$/.exec(url) : null);
     if (!resource) {
       json(res, 404, { error: 'not_found' });
       return;

@@ -2,7 +2,9 @@
 
 Derived from code in [`apps/review-api/src/index.ts`](../apps/review-api/src/index.ts), [`apps/ingest/.../http.py`](../apps/ingest/src/familiar_ingest/http.py) and [`apps/convert/.../http.py`](../apps/convert/src/familiar_convert/http.py). These are **stub, in-memory** HTTP surfaces: no persistence, no ML, no media. All example ids and values are synthetic.
 
-> Planned (not built): OpenAPI-first contract and generated clients, real auth, versioned paths, production enrollment / consent / capture / upload / release endpoints. See [§6](#6-future-openapi-and-planned-endpoints) and [clients.md](./clients.md).
+The local review service publishes its first OpenAPI 3.1 contract at `GET /v1/openapi.json`. The document covers three GET operations: `/v1/consent-policy`, `/v1/consents` and `/v1/consents/{id}`. Both claimed demo identity headers are required on each read. Receipt pages and details return `Cache-Control: private, no-store`. The existing unversioned routes use the same handlers. [OpenAPI document](../api/openapi.json)
+
+Pass the returned `nextCursor` to the next list request with URL query encoding. Encode a receipt ID as one path segment for a detail request. A missing or foreign receipt returns 404. A withdrawn receipt retains its original grant details and reports its withdrawal timestamp.
 
 ## 1. Common conventions
 
@@ -166,9 +168,9 @@ Exported from `packages/shared`: `convertJobMayRun`, `activateEnrollment`, `revo
 
 ## 6. Future: OpenAPI and planned endpoints
 
-All **planned**:
+Remaining work:
 
-- OpenAPI 3.1 as the single contract, generating TypeScript, Swift and Kotlin clients ([ADR 0009](./adr/0009-client-stack.md), [clients.md](./clients.md#2-shared-api-contract)); versioned under `/v1`; conformance tests against the Python and TS servers.
+- Expand the consent-read OpenAPI 3.1 contract to the other services and generate TypeScript, Swift and Kotlin clients ([ADR 0009](./adr/0009-client-stack.md), [clients.md](./clients.md#2-shared-api-contract)); versioned under `/v1`; conformance tests against the Python and TS servers.
 - Unify response envelopes (ingest bare job vs convert wrapped), structured error schema, pagination for other list routes, idempotency keys on additional POST routes.
 - Replace stub headers with IdP-verified bearer tokens; derive `guardianId`/`familyId` from the token, never from client-supplied headers.
 - New endpoints: family/guardian/kid-profile management, consent grant, production withdrawal with verified identity, enrollment create/activate with capture upload sessions, presigned upload initiation and completion, job output preview/stream (guardian-auth only), release.

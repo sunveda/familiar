@@ -48,6 +48,14 @@ curl -sS -X POST -H 'Idempotency-Key: demo-decision-1' -H 'x-family-id: demo-fam
 curl -sS -H 'x-family-id: demo-family' -H 'x-guardian-id: demo-guardian' "$base/jobs/demo-job"
 ```
 
+Guardian clients can fetch `GET /v1/openapi.json` from the same server. To exercise the versioned receipt history with the built-in synthetic guardian:
+
+```sh
+curl -sS -H 'x-family-id: demo-family' -H 'x-guardian-id: demo-guardian' "$base/v1/consents?status=active&limit=10"
+```
+
+The [JSON contract](../../api/openapi.json) also describes the individual receipt and consent-policy reads. The demo’s unversioned grant, withdrawal and enrollment operations are documented above.
+
 Repeat the approval command to receive the original decision and audit metadata. Use a fresh key for each new decision.
 
 To try withdrawal, restart the demo and run these commands before approving the job.

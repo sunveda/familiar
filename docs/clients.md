@@ -1,6 +1,6 @@
 # Clients: web, iOS, Android
 
-**Everything in this document is PLANNED. No client code exists.** It records the owner requirement that Familiar ships as a web app, an iOS app and an Android app, and proposes how. Platform-policy statements are flagged **[verify]** where current store text has not been read; do not treat them as confirmed. Legal text is placeholder only.
+**The web, iOS and Android clients are planned. The local guardian consent reads have a published contract.** It records the owner requirement that Familiar ships as a web app, an iOS app and an Android app, and proposes how. Platform-policy statements are flagged **[verify]** where current store text has not been read; do not treat them as confirmed. Legal text is placeholder only.
 
 Related: [architecture.md](./architecture.md) · [api-contracts.md](./api-contracts.md) · [security-and-threat-model.md](./security-and-threat-model.md) · [ADR 0009](./adr/0009-client-stack.md)
 
@@ -16,7 +16,7 @@ Related: [architecture.md](./architecture.md) · [api-contracts.md](./api-contra
 
 **Proposal: OpenAPI-first.**
 
-- Author OpenAPI 3.1 as the source of truth in-repo (`api/openapi.yaml`, planned). Generate clients: TypeScript (e.g. openapi-typescript + fetch), Swift (swift-openapi-generator), Kotlin (openapi-generator or Ktor-based) **[verify tool choice and maintenance status]**.
+- The local guardian consent reads are defined in [api/openapi.json](../api/openapi.json) and served at `GET /v1/openapi.json`. Expand this contract before adding new client operations. Generate clients: TypeScript (e.g. openapi-typescript + fetch), Swift (swift-openapi-generator), Kotlin (openapi-generator or Ktor-based) **[verify tool choice and maintenance status]**.
 - Server conformance: contract tests run against review-api (TS) and ingest/convert (Python) so spec and servers cannot drift (same philosophy as the gate fixtures, [ADR 0002](./adr/0002-ts-canonical-gate-python-mirror.md)).
 - **Versioning:** URL major version `/v1`; additive changes within a major; breaking changes get `/v2` with an overlap window. Native apps have slow update cycles, so the server must tolerate old clients; a minimum-supported-version header/endpoint can force upgrade for safety fixes.
 - **Error model:** a single `{error, message?, ...}` envelope (today's bodies are close; unification needed, see [api-contracts.md](./api-contracts.md#4-convert-python)).
