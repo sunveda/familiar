@@ -194,6 +194,25 @@ test('catalog sorts recorded approvals by instant and stable ID; inaccurate or a
   );
 });
 
+test('approvals retain fractional precision and use job ID only for the same instant', () => {
+  const store = fixture();
+  for (const [id, at] of [
+    ['a-earliest', '2026-10-01T06:30:00.123-03:30'],
+    ['b-earlier', '2026-10-01T10:00:00.1231Z'],
+    ['z-latest', '2026-10-01T10:00:00.12390000000000000000001Z'],
+    ['d-same', '2026-10-01T11:00:00.1239000+01:00'],
+    ['c-same', '2026-10-01T10:00:00.1239Z'],
+    ['a-tied-earliest', '2026-10-01T10:00:00.123000000Z'],
+  ] as const) {
+    store.putJob(review(id));
+    assert.ok(approveJob(store, id, at, 'approving-guardian', family).ok);
+  }
+  assert.deepEqual(
+    approvedLessons(store, family).lessons.map((row) => row.jobId),
+    ['z-latest', 'c-same', 'd-same', 'b-earlier', 'a-earliest', 'a-tied-earliest'],
+  );
+});
+
 test('catalog reads authenticate before validating scoped family paths', async (t) => {
   const base = await serve(t, fixture());
   async function check(

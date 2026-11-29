@@ -11,6 +11,12 @@ interface ApprovedLesson {
   approvedAt: string;
 }
 
+function subMillisecondDigits(timestamp: string): string {
+  // Capture through the last nonzero digit. Omitted places and trailing zeros
+  // represent the same fraction, so the resulting strings compare lexically.
+  return /\.\d{3}(\d*[1-9])/.exec(timestamp)?.[1] ?? '';
+}
+
 /** Family-facing metadata requires both a guardian's recorded decision and current consent. */
 export function approvedLessons(store: ReviewStore, familyId: string) {
   const lessons = new Map<string, ApprovedLesson>();
@@ -42,6 +48,9 @@ export function approvedLessons(store: ReviewStore, familyId: string) {
   const sorted = [...lessons.values()].sort((a, b) => {
     const time = Date.parse(b.approvedAt) - Date.parse(a.approvedAt);
     if (time !== 0) return time;
+    const aRemainder = subMillisecondDigits(a.approvedAt);
+    const bRemainder = subMillisecondDigits(b.approvedAt);
+    if (aRemainder !== bRemainder) return aRemainder > bRemainder ? -1 : 1;
     return a.jobId < b.jobId ? -1 : a.jobId > b.jobId ? 1 : 0;
   });
   return { familyId, lessons: sorted, media: 'not_served' };
