@@ -5,8 +5,47 @@ import { errorMessage } from '../errors';
 import { useI18n } from '../i18n';
 import { useSettings } from '../settings-context';
 import { ConsentGrant } from './ConsentGrant';
-import { EnrollmentAction, focusControl, type EnrollmentOperation } from './EnrollmentAction';
+import {
+  EnrollmentAction,
+  focusControl,
+  operationCopy,
+  type EnrollmentOperation,
+} from './EnrollmentAction';
 import { EnrollmentStart } from './EnrollmentStart';
+
+function hasSampleScopes(
+  modality: EnrollmentView['modality'],
+  scopes: ConsentRecordView['scopes'],
+) {
+  const voice = scopes.includes('voice_enrollment');
+  const face = scopes.includes('face_enrollment');
+  return (
+    (modality === 'voice' && voice) ||
+    (modality === 'face' && face) ||
+    (modality === 'voice_and_face' && voice && face)
+  );
+}
+
+function enrollmentOperations(
+  item: EnrollmentView,
+  consent: ConsentRecordView,
+): EnrollmentOperation[] {
+  if (item.status === 'deleted') return [];
+  const actions: EnrollmentOperation[] = [];
+  if (
+    item.status === 'pending' &&
+    item.id.trim() &&
+    item.revokedAt === null &&
+    item.deletedAt === null &&
+    consent.revokedAt === null &&
+    hasSampleScopes(item.modality, consent.scopes)
+  ) {
+    actions.push({ id: item.id, action: 'activate', modality: item.modality });
+  }
+  if (item.status !== 'revoked') actions.push({ id: item.id, action: 'revoke' });
+  actions.push({ id: item.id, action: 'delete' });
+  return actions;
+}
 
 function focusCancel(button: HTMLButtonElement | null) {
   button?.focus();
@@ -109,7 +148,9 @@ function ReceiptResults({
   const { t } = useI18n();
   const [result, setResult] = useState<Result>();
   const restoreEnrollmentFocus = useRef<EnrollmentOperation | null>(null);
-  const [completed, setCompleted] = useState<(EnrollmentOperation & { at: string }) | null>(null);
+  const [completed, setCompleted] = useState<(EnrollmentOperation & { at: string | null }) | null>(
+    null,
+  );
   const [operation, setOperation] = useState<EnrollmentOperation | null>(null);
   const [starting, setStarting] = useState(false);
   const [startedId, setStartedId] = useState<string | null>(null);
@@ -151,6 +192,7 @@ function ReceiptResults({
       setWithdrawal('idle');
     }
     // The service has confirmed withdrawal. Show its receipt even if the second read fails.
+    setCompleted(null);
     setResult({ consent });
     const enrollments = await client.listReceiptEnrollments(receiptId).catch(() => null);
     setResult({ consent, enrollments });
@@ -205,6 +247,17 @@ function ReceiptResults({
           const details = await client.receiptDetails(consent.id).catch(() => null);
           const item = details?.enrollments.find((e) => e.id === operation.id);
           if (!details || !item) return;
+          if (operation.action === 'activate') {
+            if (item.status === 'pending' || item.modality !== operation.modality) return;
+            setResult(details);
+            setCompleted(
+              item.status === 'active' && details.consent.revokedAt === null
+                ? { ...operation, at }
+                : null,
+            );
+            setOperation(null);
+            return;
+          }
           if (
             operation.action === 'delete'
               ? item.status !== 'deleted'
@@ -258,10 +311,10 @@ function ReceiptResults({
       <h3>{t('consent.linked')}</h3>
       {completed && (
         <p role="status" ref={focusControl} tabIndex={-1}>
-          {t(completed.action === 'delete' ? 'consent.deletedOne' : 'consent.revokedOne', {
+          {t(operationCopy[completed.action].done, {
             id: completed.id,
           })}{' '}
-          <time dateTime={completed.at}>{completed.at}</time>
+          {completed.at && <time dateTime={completed.at}>{completed.at}</time>}
         </p>
       )}
       {startedId && <p role="status">{t('consent.enrollmentReturned', { id: startedId })}</p>}
@@ -281,31 +334,27 @@ function ReceiptResults({
                   <time dateTime={item.deletedAt}>{item.deletedAt}</time>
                 )}
               {withdrawal === 'idle' &&
-                item.status !== 'deleted' &&
-                (['revoke', 'delete'] as const).map((action) => {
-                  if (action === 'revoke' && item.status === 'revoked') return null;
-                  return (
-                    <button
-                      key={action}
-                      type="button"
-                      ref={(button) => {
-                        if (
-                          button &&
-                          restoreEnrollmentFocus.current?.id === item.id &&
-                          restoreEnrollmentFocus.current.action === action
-                        ) {
-                          button.focus();
-                          restoreEnrollmentFocus.current = null;
-                        }
-                      }}
-                      onClick={() => setOperation({ id: item.id, action })}
-                    >
-                      {t(action === 'delete' ? 'consent.deleteOne' : 'consent.revokeOne', {
-                        id: item.id,
-                      })}
-                    </button>
-                  );
-                })}
+                enrollmentOperations(item, consent).map((choice) => (
+                  <button
+                    key={choice.action}
+                    type="button"
+                    ref={(button) => {
+                      if (
+                        button &&
+                        restoreEnrollmentFocus.current?.id === item.id &&
+                        restoreEnrollmentFocus.current.action === choice.action
+                      ) {
+                        button.focus();
+                        restoreEnrollmentFocus.current = null;
+                      }
+                    }}
+                    onClick={() => setOperation(choice)}
+                  >
+                    {t(operationCopy[choice.action].label, {
+                      id: item.id,
+                    })}
+                  </button>
+                ))}
             </li>
           ))}
         </ul>

@@ -18,6 +18,15 @@ export const en = {
   'consent.enrollmentUnknown':
     'The result is unconfirmed. Retry this request to recover the same enrollment, or refresh the receipt to inspect its linked enrollments.',
   'consent.retryEnrollment': 'Retry the same enrollment',
+  'consent.activateOne': 'Activate sample enrollment {id}',
+  'consent.activateOnePrompt': 'Activate enrollment {id} with a synthetic sample?',
+  'consent.activateOneEffect':
+    'The demo service checks current consent and stores a fixed test marker. Your camera and microphone are not used.',
+  'consent.activateOneConfirm': 'Confirm sample activation',
+  'consent.activatingOne': 'Activating sample enrollment {id}…',
+  'consent.activateOneUnknown':
+    'Sample activation for {id} could not be confirmed. Use Refresh to check its current status.',
+  'consent.activatedOne': 'The demo service confirmed activation of enrollment {id}.',
   'consent.deleteOne': 'Delete enrollment {id}',
   'consent.deleteOnePrompt': 'Delete enrollment {id}?',
   'consent.deleteOneEffect':
@@ -128,6 +137,12 @@ export const en = {
   'settings.check': 'Check API health',
   'settings.healthOk': 'API reachable.',
   'settings.healthFail': 'API not reachable.',
+  'error.sample_unavailable':
+    'The demo sample is unavailable. Refresh the receipt before trying again.',
+  'error.insufficient_consent':
+    'The current consent does not cover this request. Refresh the receipt to check its purposes.',
+  'error.consent_revoked':
+    'Consent was withdrawn. Refresh the receipt to see the current enrollment status.',
   'error.generic': 'Something went wrong ({code}).',
   'error.missing_auth_headers': 'Set a family id and guardian id in Dev settings.',
   'error.wrong_family': 'That belongs to a different family. Request refused.',
@@ -155,6 +170,15 @@ export const ja: Record<MessageKey, string> = {
   'consent.enrollmentUnknown':
     '結果を確認できませんでした。同じリクエストを再試行するか、同意記録を再読み込みして紐づく登録を確認してください。',
   'consent.retryEnrollment': '同じ登録を再試行',
+  'consent.activateOne': '見本で登録 {id} を有効化',
+  'consent.activateOnePrompt': '見本を使って登録 {id} を有効にしますか？',
+  'consent.activateOneEffect':
+    'デモサービスが固定のテストデータを保存し、現在の同意を確認します。カメラやマイクは使用しません。',
+  'consent.activateOneConfirm': '見本での有効化を確定',
+  'consent.activatingOne': '登録 {id} を見本で有効化しています…',
+  'consent.activateOneUnknown':
+    '登録 {id} の有効化を確認できませんでした。「更新」で現在の状態を確認してください。',
+  'consent.activatedOne': 'デモサービスが登録 {id} の有効化を確認しました。',
   'consent.deleteOne': '登録 {id} を削除',
   'consent.deleteOnePrompt': '登録 {id} を削除しますか？',
   'consent.deleteOneEffect':
@@ -264,6 +288,12 @@ export const ja: Record<MessageKey, string> = {
   'settings.check': 'APIの接続を確認',
   'settings.healthOk': 'APIに接続できました。',
   'settings.healthFail': 'APIに接続できません。',
+  'error.sample_unavailable':
+    'デモ用サンプルを利用できません。同意記録を更新してから再試行してください。',
+  'error.insufficient_consent':
+    '現在の同意はこの操作を対象としていません。同意記録を更新して利用目的を確認してください。',
+  'error.consent_revoked':
+    '同意は撤回されています。同意記録を更新して登録の状態を確認してください。',
   'error.generic': 'エラーが発生しました（{code}）。',
   'error.missing_auth_headers': '開発設定で家族IDと保護者IDを設定してください。',
   'error.wrong_family': '別の家族のデータです。リクエストは拒否されました。',

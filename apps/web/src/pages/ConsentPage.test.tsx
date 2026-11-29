@@ -751,3 +751,135 @@ describe('delete a linked enrollment', () => {
     expect(writes).toBe(1);
   });
 });
+
+describe('activate a synthetic enrollment from its receipt', () => {
+  const target = 'pending/見本+%';
+  const activeReceipt = { ...receipt, scopes: ['face_enrollment'] };
+  const pending = {
+    id: target,
+    modality: 'face',
+    createdAt: receipt.grantedAt,
+    status: 'pending',
+    revokedAt: null,
+    deletedAt: null,
+  };
+  const active = { ...pending, status: 'active' };
+  const select = () =>
+    screen.findByRole('button', { name: 'Activate sample enrollment ' + target });
+  async function open() {
+    await userEvent.click(await screen.findByRole('button', { name: receipt.id }));
+    await userEvent.click(await select());
+  }
+  const confirm = () =>
+    userEvent.click(screen.getByRole('button', { name: 'Confirm sample activation' }));
+
+  it('confirms only the selected pending modality, posts no capture data and rereads its receipt', async () => {
+    let writes = 0;
+    mount(async (url, init) => {
+      if (url.includes('?')) return json({ consents: [activeReceipt], nextCursor: null });
+      if (init?.method === 'POST') {
+        expect(url).toBe('/api/v1/enrollments/' + encodeURIComponent(target) + '/activate-sample');
+        expect(init.body).toBeUndefined();
+        expect(init.headers).toMatchObject({
+          'x-family-id': 'family',
+          'x-guardian-id': 'guardian',
+        });
+        writes++;
+        return json({ enrollment: active });
+      }
+      if (url.endsWith('/enrollments'))
+        return json({
+          enrollments: [
+            writes ? active : pending,
+            { ...pending, id: 'sibling', modality: 'voice_and_face' },
+          ],
+        });
+      return json({ consent: activeReceipt });
+    });
+    await open();
+    const cancel = screen.getByRole('button', { name: 'Cancel' });
+    expect(cancel).toHaveFocus();
+    await userEvent.click(cancel);
+    expect(await select()).toHaveFocus();
+    expect(writes).toBe(0);
+    expect(screen.queryByRole('button', { name: 'Activate sample enrollment sibling' })).toBeNull();
+    await userEvent.click(await select());
+    await confirm();
+    expect(
+      await screen.findByText(
+        'The demo service confirmed activation of enrollment ' + target + '.',
+      ),
+    ).toHaveFocus();
+    expect(
+      screen.queryByRole('button', { name: 'Activate sample enrollment ' + target }),
+    ).toBeNull();
+    expect(writes).toBe(1);
+  });
+
+  it('uses the latest receipt if consent is withdrawn after activation', async () => {
+    let sent = false;
+    mount(async (url, init) => {
+      if (url.includes('?')) return json({ consents: [activeReceipt], nextCursor: null });
+      if (init?.method === 'POST') {
+        sent = true;
+        return json({ enrollment: active });
+      }
+      if (url.endsWith('/enrollments'))
+        return json({
+          enrollments: [
+            sent ? { ...active, status: 'revoked', revokedAt: receipt.grantedAt } : pending,
+          ],
+        });
+      return json({
+        consent: sent ? { ...activeReceipt, revokedAt: receipt.grantedAt } : activeReceipt,
+      });
+    });
+    await open();
+    await confirm();
+    expect(await screen.findByText('Withdrawn')).toBeVisible();
+    expect(screen.getByText('Revoked')).toBeVisible();
+    expect(screen.queryByText(/confirmed activation/)).toBeNull();
+    expect(
+      screen.queryByRole('button', { name: 'Activate sample enrollment ' + target }),
+    ).toBeNull();
+  });
+
+  it.each(['lost response', 'different id', 'wrong modality', 'revocation', 'invalid date'])(
+    'recovers a %s with a read instead of resubmitting',
+    async (failure) => {
+      let writes = 0;
+      mount(async (url, init) => {
+        if (url.includes('?')) return json({ consents: [activeReceipt], nextCursor: null });
+        if (init?.method === 'POST') {
+          writes++;
+          if (failure === 'lost response') throw new Error('lost');
+          const malformed: Record<string, Record<string, string>> = {
+            'different id': { id: 'another' },
+            'wrong modality': { modality: 'voice' },
+            revocation: { revokedAt: receipt.grantedAt },
+            'invalid date': { createdAt: 'invalid' },
+          };
+          return json({ enrollment: { ...active, ...malformed[failure] } });
+        }
+        if (url.endsWith('/enrollments'))
+          return json({
+            enrollments: [
+              writes ? { ...pending, status: 'revoked', revokedAt: receipt.grantedAt } : pending,
+            ],
+          });
+        return json({
+          consent: writes ? { ...activeReceipt, revokedAt: receipt.grantedAt } : activeReceipt,
+        });
+      });
+      await open();
+      await confirm();
+      expect(await screen.findByRole('alert')).toHaveTextContent('could not be confirmed');
+      await userEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+      expect(await screen.findByText('Revoked')).toBeVisible();
+      expect(
+        screen.queryByRole('button', { name: 'Activate sample enrollment ' + target }),
+      ).toBeNull();
+      expect(writes).toBe(1);
+    },
+  );
+});
