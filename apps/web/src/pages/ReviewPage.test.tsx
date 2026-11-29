@@ -59,6 +59,37 @@ describe('guardian review', () => {
     expect(await screen.findByText('No jobs are waiting for review.')).toBeInTheDocument();
   });
 
+  it('reopens approved and rejected decisions without requesting a preview or writing a decision', async () => {
+    const actions: string[] = [];
+    const history = [
+      { ...job, id: 'approved-job', status: 'approved' },
+      { ...job, id: 'rejected-job', status: 'rejected' },
+    ];
+    mount(async (url, init) => {
+      actions.push((init?.method ?? 'GET') + ' ' + url);
+      if (url.endsWith('/jobs'))
+        return json({ jobs: [job, ...history, { ...job, id: 'future', status: 'queued' }] });
+      if (url.endsWith('/approved-job'))
+        return json({ ...history[0], decisionAuditId: 'audit-previous' });
+      if (url.endsWith('/rejected-job')) return json(history[1]);
+      throw Error(url);
+    });
+    await screen.findByRole('button', { name: job.id });
+    await userEvent.selectOptions(screen.getByLabelText('Show jobs'), 'decided');
+    expect(screen.queryByRole('button', { name: job.id })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'future' })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'approved-job' }));
+    expect(await screen.findByText(/audit-previous/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Back to past decisions' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'rejected-job' }));
+    expect(await screen.findByText('Rejected')).toBeInTheDocument();
+    expect(screen.queryByText(/Audit ID/)).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Approve demo job' })).not.toBeInTheDocument();
+    expect(
+      actions.every((action) => action.startsWith('GET ') && !action.endsWith('/preview')),
+    ).toBe(true);
+  });
+
   it('requires refreshing after a lost response and shows a remotely approved job', async () => {
     let posted = 0;
     mount(async (url, init) => {
