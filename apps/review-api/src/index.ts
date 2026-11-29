@@ -87,10 +87,16 @@ function refuseWrongFamily(res: ServerResponse, extra: Record<string, string>): 
   return true;
 }
 
-function sendGuardianEnrollments(res: ServerResponse, store: ReviewStore, ctx: AuthContext): void {
+function sendGuardianEnrollments(
+  res: ServerResponse,
+  store: ReviewStore,
+  ctx: AuthContext,
+  consentId?: string,
+): void {
   res.setHeader('Cache-Control', 'private, no-store');
   const enrollments = store
     .listGuardianEnrollments(ctx.familyId, ctx.guardianId)
+    .filter((enrollment) => consentId === undefined || enrollment.consentRecordId === consentId)
     .map(enrollmentView);
   json(res, 200, { enrollments });
 }
@@ -340,11 +346,20 @@ export function createRouter(
     }
 
     const withdrawOwnReceipt = method === 'POST' && action === 'revoke' && url.startsWith('/v1/');
-    if (collection === 'consents' && ((method === 'GET' && !action) || withdrawOwnReceipt)) {
+    const readLinkedEnrollments =
+      method === 'GET' && action === 'enrollments' && url.startsWith('/v1/');
+    if (
+      collection === 'consents' &&
+      ((method === 'GET' && !action) || readLinkedEnrollments || withdrawOwnReceipt)
+    ) {
       res.setHeader('Cache-Control', 'private, no-store');
       const consent = store.getConsent(id);
       if (!consent || consent.familyId !== ctx.familyId || consent.guardianId !== ctx.guardianId) {
         json(res, 404, { error: 'not_found' });
+        return;
+      }
+      if (readLinkedEnrollments) {
+        sendGuardianEnrollments(res, store, ctx, consent.id);
         return;
       }
       if (!withdrawOwnReceipt) {
