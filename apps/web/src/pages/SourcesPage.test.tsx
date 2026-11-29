@@ -66,9 +66,9 @@ describe('lesson sources', () => {
     expect(keys).toEqual([keys[0], keys[0]]);
     expect(screen.getAllByText(row.sourceRef)).toHaveLength(1);
     expect(stages).toEqual([]);
-    await userEvent.click(screen.getByRole('button', { name: 'Stage ingest_1' }));
-    await screen.findByText('Source staged for ingest_1.');
-    expect(screen.queryByRole('button', { name: 'Stage ingest_1' })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Stage source ingest_1' }));
+    expect(await screen.findByText('Source staged for ingest_1.')).toHaveFocus();
+    expect(screen.queryByRole('button', { name: 'Stage source ingest_1' })).not.toBeInTheDocument();
     expect(stages).toHaveLength(1);
   });
   it('reads the current stage after the stage response is lost', async () => {
@@ -84,12 +84,12 @@ describe('lesson sources', () => {
       }
       throw Error(url);
     });
-    await userEvent.click(await screen.findByRole('button', { name: 'Stage ingest_1' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Stage source ingest_1' }));
     await screen.findByRole('alert');
-    expect(screen.getByRole('button', { name: 'Stage ingest_1' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Stage source ingest_1' })).toBeDisabled();
     await userEvent.click(screen.getByRole('button', { name: 'Refresh' }));
     await screen.findByText('ingest_1 · Staged');
-    expect(screen.queryByRole('button', { name: 'Stage ingest_1' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Stage source ingest_1' })).not.toBeInTheDocument();
     expect(writes).toBe(1);
   });
 

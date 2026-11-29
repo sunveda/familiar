@@ -26,6 +26,10 @@ function Sources() {
   const [needsRead, setNeedsRead] = useState(false);
   const [error, setError] = useState<{ cause: unknown }>();
   const [notice, setNotice] = useState<{ id: string; action: 'registered' | 'staged' }>();
+  const result = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    if (notice) result.current?.focus();
+  }, [notice]);
   const attempt = useRef<{ source: string; key: string } | null>(null);
 
   useEffect(() => {
@@ -114,7 +118,7 @@ function Sources() {
           {errorMessage(error.cause, t)} {needsRead && t('sources.recover')}
         </p>
       )}
-      <p role="status">
+      <p className="source-result" role="status" ref={result} tabIndex={-1}>
         {busy
           ? t('sources.busy')
           : notice
@@ -144,8 +148,13 @@ function Sources() {
               {item.id} · {t(`status.${item.status}`)}
             </span>
             {item.status === 'queued' && (
-              <button type="button" disabled={busy || needsRead} onClick={() => void save(item)}>
-                {t('sources.stage', { id: item.id })}
+              <button
+                type="button"
+                disabled={busy || needsRead}
+                aria-label={t('sources.stage', { id: item.id })}
+                onClick={() => void save(item)}
+              >
+                {t('sources.stageLabel')}
               </button>
             )}
           </li>
