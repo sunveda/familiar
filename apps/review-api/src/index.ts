@@ -147,7 +147,7 @@ export function createRouter(
     // Match the raw route first so an escaped slash stays inside its identifier.
     const resource =
       /^\/(families|jobs|enrollments|consents)\/([^/]+)(?:\/([^/]+))?\/?$/.exec(url) ??
-      /^\/v1\/(consents)\/([^/]+)(?:\/(revoke))?\/?$/.exec(url) ??
+      /^\/v1\/(consents)\/([^/]+)(?:\/(revoke|enrollments))?\/?$/.exec(url) ??
       /^\/v1\/(enrollments)\/([^/]+)\/?$/.exec(url);
     if (!resource) {
       json(res, 404, { error: 'not_found' });
@@ -308,7 +308,7 @@ export function createRouter(
 
     if (method === 'POST' && collection === 'consents' && action === 'enrollments') {
       res.setHeader('Cache-Control', 'private, no-store');
-      const result = startEnrollment(req, ctx, store, id);
+      const result = startEnrollment(req, ctx, store, id, url.startsWith('/v1/'));
       json(res, result.status, result.body);
       return;
     }
