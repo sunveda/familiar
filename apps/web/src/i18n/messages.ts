@@ -138,6 +138,15 @@ export const en = {
   'home.body':
     'Reference client for the Familiar review API. Only guardians with explicit consent can have a parent voice and face applied to family content. The server enforces every consent rule; this app only shows what the server allows.',
   'home.needSettings': 'Set a family id and guardian id in Dev settings first.',
+  'sources.openQueued': 'To prepare this job, open Review and select Queued lessons.',
+  'review.queued': 'Queued lessons',
+  'review.noQueued': 'No queued lessons are ready to prepare.',
+  'review.prepare': 'Prepare demo for review',
+  'review.prepareNote':
+    'The demo checks current consent before moving this lesson’s details into your review queue.',
+  'error.invalid_job_details': 'The review service returned details for an unexpected job.',
+  'error.invalid_preparation_receipt':
+    'The preparation receipt does not match this lesson. Refresh to check the current status.',
   'review.show': 'Show jobs',
   'review.decided': 'Past decisions',
   'review.noHistory': 'No approved or rejected jobs.',
@@ -329,6 +338,15 @@ export const ja: Record<MessageKey, string> = {
   'home.body':
     'Familiar レビューAPIのリファレンスクライアントです。明示的な同意を得た保護者のみ、家族のコンテンツに親の声と顔を適用できます。同意ルールはすべてサーバーが強制し、このアプリはサーバーが許可した内容を表示するだけです。',
   'home.needSettings': 'まず開発設定で家族IDと保護者IDを設定してください。',
+  'sources.openQueued':
+    'このジョブをレビュー用に準備するには、「レビュー」で「変換予約済みの教材」を選択してください。',
+  'review.queued': '変換予約済みの教材',
+  'review.noQueued': 'レビュー用に準備できる予約済みの教材はありません。',
+  'review.prepare': 'デモ教材をレビュー用に準備する',
+  'review.prepareNote': '現在の同意内容を確認して、教材の情報をレビューできる状態にします。',
+  'error.invalid_job_details': 'レビューサービスから想定と異なるジョブの情報が返されました。',
+  'error.invalid_preparation_receipt':
+    '受付結果がこの教材と一致しません。状態を再取得してください。',
   'review.show': '表示するジョブ',
   'review.decided': '過去の判断',
   'review.noHistory': '承認または却下されたジョブはありません。',

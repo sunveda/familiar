@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Familiar local guardian API",
-    "version": "1.5.0",
+    "version": "1.6.0",
     "description": "Synthetic local review service. The two demo headers are claimed identifiers. Production guardian authentication is pending."
   },
   "servers": [
@@ -1456,6 +1456,136 @@
           }
         }
       }
+    },
+    "/families/{familyId}/jobs/{jobId}/prepare-demo-review": {
+      "post": {
+        "servers": [
+          {
+            "url": "/",
+            "description": "Local review service root"
+          }
+        ],
+        "operationId": "prepareDemoReview",
+        "summary": "Prepare a queued synthetic lesson for a guardian decision.",
+        "description": "Send an empty POST for a conversion created from a staged source. The service rechecks the selected enrollment and consent. A retry while consent remains valid and the job awaits review returns the same job metadata. A refusal cancels the unfinished job. Approval and rejection are separate guardian actions. Playback is unavailable in this local demo.",
+        "parameters": [
+          {
+            "name": "familyId",
+            "in": "path",
+            "required": true,
+            "description": "Family ID encoded as a single path segment.",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "jobId",
+            "in": "path",
+            "required": true,
+            "description": "Conversion job ID from the queue receipt, encoded as a single path segment.",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The synthetic conversion is ready for a guardian decision.",
+            "headers": {
+              "Cache-Control": {
+                "description": "Guardian job metadata is private.",
+                "schema": {
+                  "const": "private, no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PreparedDemoReview"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid path identifier or nonempty request body.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "enum": ["invalid_resource_id", "unexpected_body"]
+                    }
+                  },
+                  "required": ["error"],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/IdentityRequired"
+          },
+          "403": {
+            "description": "The claimed family differs from the path or the current enrollment and consent cannot authorize preparation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "enum": ["wrong_family", "convert_refused"]
+                    }
+                  },
+                  "required": ["error"],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The local review service found no matching source-backed conversion in this family.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "enum": ["not_found"]
+                    }
+                  },
+                  "required": ["error"],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The current job state cannot be prepared for review.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "enum": ["illegal_job_status"]
+                    }
+                  },
+                  "required": ["error"],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -1723,6 +1853,76 @@
             "const": "queued"
           }
         },
+        "additionalProperties": false
+      },
+      "PreparedDemoReview": {
+        "type": "object",
+        "properties": {
+          "job": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "familyId": {
+                "type": "string",
+                "minLength": 1
+              },
+              "requestedByGuardianId": {
+                "type": "string",
+                "minLength": 1
+              },
+              "targetEnrollmentId": {
+                "type": "string",
+                "minLength": 1
+              },
+              "sourceRef": {
+                "type": "string",
+                "minLength": 1
+              },
+              "kind": {
+                "const": "convert"
+              },
+              "status": {
+                "const": "needs_review"
+              },
+              "createdAt": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "updatedAt": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "errorCode": {
+                "type": "null"
+              },
+              "previewReady": {
+                "const": true
+              },
+              "media": {
+                "const": "not_served"
+              }
+            },
+            "required": [
+              "id",
+              "familyId",
+              "requestedByGuardianId",
+              "targetEnrollmentId",
+              "sourceRef",
+              "kind",
+              "status",
+              "createdAt",
+              "updatedAt",
+              "errorCode",
+              "previewReady",
+              "media"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": ["job"],
         "additionalProperties": false
       }
     }

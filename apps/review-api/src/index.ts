@@ -29,6 +29,7 @@ import {
   revokeEnrollmentInStore,
 } from './flow';
 import { queueStagedSource, type IngestLookup } from './queue-staged-source';
+import { prepareDemoReview } from './prepare-demo-review';
 import { consentHistory } from './consent-history';
 import { demoConsentPolicy, grantFromRequest } from './grant';
 import { activateSyntheticEnrollment } from './synthetic-activation';
@@ -152,6 +153,32 @@ export function createRouter(
 
     if (method === 'GET' && (url === '/v1/enrollments' || url === '/v1/enrollments/')) {
       sendGuardianEnrollments(res, store, ctx);
+      return;
+    }
+
+    const prepare = /^\/families\/([^/]+)\/jobs\/([^/]+)\/prepare-demo-review\/?$/.exec(url);
+    if (method === 'POST' && prepare) {
+      res.setHeader('Cache-Control', 'private, no-store');
+      let familyId: string;
+      let jobId: string;
+      try {
+        familyId = decodeURIComponent(prepare[1]!);
+        jobId = decodeURIComponent(prepare[2]!);
+      } catch {
+        json(res, 400, { error: 'invalid_resource_id' });
+        return;
+      }
+      if (!assertSameFamily(ctx, familyId).ok) {
+        json(res, 403, { error: 'wrong_family' });
+        return;
+      }
+      req.once('data', () => json(res, 400, { error: 'unexpected_body' }));
+      req.once('end', () => {
+        if (res.writableEnded) return;
+        const result = prepareDemoReview(store, jobId, ctx, nowIso());
+        if (result.ok) json(res, 200, { job: toJobView(result.job) });
+        else json(res, result.status, { error: result.error });
+      });
       return;
     }
 
@@ -281,7 +308,7 @@ export function createRouter(
             nextCursor = page[page.length - 1]!.id;
             break;
           }
-          page.push(toJobView(job));
+          page.push(toJobView(job, store));
         }
         json(res, 200, { familyId: ctx.familyId, jobs: page, nextCursor });
         return;

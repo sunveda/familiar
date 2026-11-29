@@ -24,7 +24,13 @@ Pass the returned `nextCursor` to the next consent list request with URL query e
 
 Send `POST /v1/ingest-jobs/{id}/conversions` to the local review service with the family and guardian headers, a fresh `Idempotency-Key` and `{"targetEnrollmentId":"demo-enrollment"}`. The source ID comes from the ingest service. The review service fetches it over loopback and checks the current enrollment and its linked consent before queueing. A guardian may select another enrolled parent in the same family.
 
-A successful submission returns HTTP 201 with `jobId`, `ingestJobId`, `targetEnrollmentId` and the original `queued` status. Retry an interrupted submission with the same key, source and target to recover its receipt. Read `GET /jobs/{jobId}` for the current state, including cancellation after withdrawal. This operation records metadata only. The worker and guardian approval are later steps.
+A successful submission returns HTTP 201 with `jobId`, `ingestJobId`, `targetEnrollmentId` and the original `queued` status. Retry an interrupted submission with the same key, source and target to recover its receipt. Read `GET /jobs/{jobId}` for the current state, including cancellation after withdrawal.
+
+### Prepare a queued lesson for guardian review
+
+Use the conversion `jobId` returned by the queue call. The family list and job detail include `canPrepareDemoReview: true` on queued lessons eligible for preparation. Send an empty `POST /families/{familyId}/jobs/{jobId}/prepare-demo-review` with the same family and guardian headers. This route is relative to the review service root. The job's existing queue receipt ties it to the staged source.
+
+HTTP 200 returns `{"job": …}` with the original ID, `status: "needs_review"`, `previewReady: true` and `media: "not_served"`. The service checks the selected parent’s enrollment and consent before advancing the synthetic job. The job ID identifies the attempt. A retry while consent is still valid and the job awaits review returns its original preparation timestamp. A failed consent check cancels the unfinished job and returns HTTP 403 with `convert_refused`. A job already cancelled by withdrawal returns HTTP 409 with `illegal_job_status`. Following an interrupted request, read `GET /jobs/{jobId}` for the current state. A guardian approves or rejects in a separate step. [OpenAPI contract](../api/openapi.json)
 
 ## 1. Common conventions
 
@@ -62,6 +68,7 @@ A successful submission returns HTTP 201 with `jobId`, `ingestJobId`, `targetEnr
 | GET | `/jobs/:id/media`, `/jobs/:id/preview` | stub (401 missing ids → 404 unknown job → 403 other family) | n/a | **`501` only after those checks pass** `{"error":"not_implemented","detail":"…","media":"not_served","jobId":"…"}` |
 | GET | `/families/:familyId/jobs` | stub | `200 {"familyId","jobs":[GuardianJobView]}` (all job kinds in that family); a paged request adds `nextCursor` | 400 invalid query/cursor, 401, 403 |
 | GET | `/jobs/:id` | stub | `200 GuardianJobView` | 401, 403, 404 |
+| POST | `/families/:familyId/jobs/:jobId/prepare-demo-review` | family-scoped stub | `200 {"job": …}` with a synthetic lesson awaiting review | 400, 401, 403, 404, 409 |
 | POST | `/jobs/:id/approve` | stub | `200 {"job","intendedAudit","note"}` | 400 `invalid_idempotency_key`, 401, 403, 404, 409 `illegal_job_status` or `idempotency_conflict` |
 | POST | `/jobs/:id/reject` | stub | `200 {"job","intendedAudit"}` | 400 `invalid_idempotency_key`, 401, 403, 404, 409 `illegal_job_status` or `idempotency_conflict` |
 | POST | `/consents/:id/enrollments` | owning guardian and family | Empty body. Creates a pending voice-and-face record (`201`), or returns its current state on a matching keyed retry (`200`). | 400 unexpected body or invalid key, 401 missing identity, 403 insufficient scopes, 404 unknown or foreign receipt, 409 withdrawn consent or conflicting key |

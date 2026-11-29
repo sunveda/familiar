@@ -6,6 +6,7 @@ import {
   type AuthContext,
   type Job,
 } from '../../../packages/shared/src/index';
+import { conversionProfile } from './prepare-demo-review';
 import { readJsonBody } from './json-body';
 import { requestResourceId } from './request-id';
 import type { ConversionReceipt, ReviewStore } from './store';
@@ -108,17 +109,13 @@ export async function queueStagedSource(
   if (source === undefined) return failure(404, 'not_found');
   if (!validIngestJob(source, ingestJobId)) return failure(502, 'invalid_ingest_response');
   if (source.familyId !== ctx.familyId) return failure(404, 'not_found');
-  const enrollment = store.getEnrollment(targetEnrollmentId);
-  const consent = enrollment && store.getConsent(enrollment.consentRecordId);
+  const { enrollment, consent } = conversionProfile(store, targetEnrollmentId);
   const jobId = 'convert_' + randomUUID();
   const queued = queueConvertFromIngest({
     ingestJob: source,
     targetEnrollmentId,
     enrollment,
-    consent:
-      consent?.affirmationMethod === 'explicit_ui' && consent.guardianId === enrollment?.guardianId
-        ? consent
-        : undefined,
+    consent,
     // This store contains guardian enrollments only. All other target IDs fail the canonical gate.
     kidProfile: undefined,
     familyId: ctx.familyId,
@@ -133,7 +130,6 @@ export async function queueStagedSource(
     return failure(403, 'convert_refused');
   }
   const receipt: ConversionReceipt = { jobId, ingestJobId, targetEnrollmentId, status: 'queued' };
-  store.putJob(queued.job);
-  store.conversionReceipts.set(receiptKey, receipt);
+  store.recordQueuedLesson(receiptKey, receipt, queued.job);
   return { status: 201, body: receipt };
 }

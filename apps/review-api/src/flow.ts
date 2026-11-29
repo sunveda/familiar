@@ -20,12 +20,14 @@ import {
   type Job,
 } from '../../../packages/shared/src/index';
 
+import { currentLessonConsent } from './prepare-demo-review';
 import type { ReviewStore } from './store';
 
 export type GuardianJobView = Job & {
   previewReady: boolean;
   media: 'not_served';
   decisionAuditId?: string;
+  canPrepareDemoReview?: true;
 };
 
 export type FlowErrorCode =
@@ -42,16 +44,19 @@ export type FlowErrorCode =
 
 export type FlowResult<T> = { ok: true; value: T } | { ok: false; errorCode: FlowErrorCode };
 
-export function toJobView(job: Job): GuardianJobView {
+export function toJobView(job: Job, store?: ReviewStore): GuardianJobView {
   return {
     ...job,
     previewReady: job.status === 'needs_review',
+    ...(job.status === 'queued' && store?.isQueuedLesson(job) && currentLessonConsent(store, job)
+      ? { canPrepareDemoReview: true as const }
+      : {}),
     media: 'not_served',
   };
 }
 
 export function listFamilyJobs(store: ReviewStore, familyId: FamilyId): GuardianJobView[] {
-  return store.listJobs(familyId).map(toJobView);
+  return store.listJobs(familyId).map((job) => toJobView(job, store));
 }
 
 function intendedAudit(
@@ -87,7 +92,7 @@ export function getFamilyJob(
   if (familyId !== undefined && job.familyId !== familyId) {
     return fail('wrong_family');
   }
-  const view = toJobView(job);
+  const view = toJobView(job, store);
   if (job.status === 'approved' || job.status === 'rejected') {
     const kind = job.status === 'approved' ? 'review_approved' : 'review_rejected';
     const decision = store

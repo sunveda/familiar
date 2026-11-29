@@ -160,9 +160,12 @@ function ConversionForm({
       <fieldset tabIndex={-1} ref={focusOnOpen}>
         <legend>{t('sources.chooseFor', { id: sourceId })}</legend>
         {jobId ? (
-          <p tabIndex={-1} role="status" ref={receipt}>
-            {t('sources.queueReceipt', { job: jobId, source: sourceId, target })}
-          </p>
+          <>
+            <p tabIndex={-1} role="status" ref={receipt}>
+              {t('sources.queueReceipt', { job: jobId, source: sourceId, target })}
+            </p>
+            <p>{t('sources.openQueued')}</p>
+          </>
         ) : (
           <>
             <label>

@@ -138,3 +138,104 @@ describe('guardian review', () => {
     expect(screen.queryByRole('button', { name: 'Approve demo job' })).not.toBeInTheDocument();
   });
 });
+
+const queued = {
+  ...job,
+  kind: 'convert',
+  status: 'queued',
+  canPrepareDemoReview: true,
+  previewReady: false,
+};
+const ready = {
+  ...queued,
+  status: 'needs_review',
+  previewReady: true,
+  canPrepareDemoReview: undefined,
+};
+async function openQueued() {
+  await userEvent.selectOptions(screen.getByLabelText('Show jobs'), 'queued');
+  await userEvent.click(await screen.findByRole('button', { name: queued.id }));
+}
+
+describe('prepare a queued demo for guardian review', () => {
+  it('offers only eligible queued lessons and enters the existing review without recording a decision', async () => {
+    const posts: string[] = [];
+    let previews = 0;
+    mount(async (url, init) => {
+      if (url.endsWith('/jobs'))
+        return json({
+          jobs: [
+            queued,
+            { ...queued, id: 'legacy', canPrepareDemoReview: undefined },
+            { ...queued, id: 'ingest', kind: 'ingest' },
+            { ...queued, id: 'foreign', familyId: 'other' },
+            { ...queued, id: 'cancelled', status: 'cancelled' },
+          ],
+        });
+      if (init?.method === 'POST') {
+        posts.push(url);
+        expect(init.body).toBeUndefined();
+        expect(new Headers(init.headers).get('x-guardian-id')).toBe('guardian');
+        return json({ job: ready });
+      }
+      if (url.endsWith('/preview')) {
+        previews++;
+        return json({ error: 'not_implemented', media: 'not_served', jobId: job.id }, 501);
+      }
+      return json(posts.length ? ready : queued);
+    });
+    await userEvent.selectOptions(screen.getByLabelText('Show jobs'), 'queued');
+    await screen.findByRole('button', { name: queued.id });
+    for (const id of ['legacy', 'ingest', 'foreign', 'cancelled'])
+      expect(screen.queryByRole('button', { name: id })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: queued.id }));
+    await screen.findByRole('button', { name: 'Prepare demo for review' });
+    expect(previews).toBe(0);
+    expect(screen.queryByRole('button', { name: 'Approve demo job' })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Prepare demo for review' }));
+    await screen.findByRole('button', { name: 'Approve demo job' });
+    expect(screen.getByText('Awaiting review')).toBeInTheDocument();
+    expect(screen.getByText('library:sample')).toBeInTheDocument();
+    expect(posts).toEqual(['/api/families/family/jobs/job%2Fa/prepare-demo-review']);
+    expect(previews).toBe(1);
+  });
+
+  it.each(['lost', 'mismatched', 'refused'])(
+    'recovers the current status after a %s preparation response',
+    async (result) => {
+      let writes = 0;
+      let previews = 0;
+      mount(async (url, init) => {
+        if (url.endsWith('/jobs')) return json({ jobs: [queued] });
+        if (init?.method === 'POST') {
+          writes++;
+          if (result === 'lost') throw Error('lost response');
+          if (result === 'mismatched')
+            return json({ job: { ...ready, targetEnrollmentId: 'other' } });
+          return json({ error: 'convert_refused' }, 403);
+        }
+        if (url.endsWith('/preview')) {
+          previews++;
+          throw Error(url);
+        }
+        return json(
+          writes ? { ...queued, status: 'cancelled', canPrepareDemoReview: undefined } : queued,
+        );
+      });
+      await openQueued();
+      await userEvent.click(await screen.findByRole('button', { name: 'Prepare demo for review' }));
+      await screen.findByRole('alert');
+      expect(
+        screen.queryByRole('button', { name: 'Prepare demo for review' }),
+      ).not.toBeInTheDocument();
+      await userEvent.click(screen.getByRole('button', { name: 'Refresh status' }));
+      await screen.findByText('Cancelled');
+      expect(screen.queryByRole('button', { name: 'Approve demo job' })).not.toBeInTheDocument();
+      expect(
+        screen.queryByRole('button', { name: 'Prepare demo for review' }),
+      ).not.toBeInTheDocument();
+      expect(writes).toBe(1);
+      expect(previews).toBe(0);
+    },
+  );
+});
