@@ -575,11 +575,19 @@ describe('review-api HTTP stubs', () => {
     assert.equal(res.status, 200);
     const body = (await res.json()) as {
       job: { status: string; previewReady: boolean };
-      intendedAudit: { kind: string };
+      intendedAudit: { kind: string; id: string };
     };
     assert.equal(body.job.status, 'approved');
     assert.equal(body.job.previewReady, false);
     assert.equal(body.intendedAudit.kind, 'review_approved');
+
+    const reopened = await fetch(`${base}/jobs/job_1`, { headers: stubAuth });
+    assert.equal(reopened.status, 200);
+    assert.ok(body.intendedAudit.id);
+    assert.equal(
+      ((await reopened.json()) as { decisionAuditId?: string }).decisionAuditId,
+      body.intendedAudit.id,
+    );
 
     const again = await fetch(`${base}/jobs/job_1/approve`, {
       method: 'POST',

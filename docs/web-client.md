@@ -1,0 +1,48 @@
+# Web client (`apps/web`)
+
+Status: **reference client with a synthetic guardian review queue**. React 19 + Vite + TypeScript (strict), exact-pinned deps, Vitest + Testing Library. Implements the web column of [clients.md](./clients.md) against the routes in [api-contracts.md](./api-contracts.md).
+
+## Hard rules (enforced in code and tests)
+
+- **The consent gate stays server-side.** The UI never decides whether a conversion may run; it shows what the server returns and surfaces refusals.
+- **Stub auth only.** A dev-only settings screen stores a base URL, `x-family-id` and `x-guardian-id` in `localStorage`. These are not credentials. A permanent banner says so. No secrets or tokens are stored. Real auth is blocked ([auth-tenancy.md](./auth-tenancy.md)).
+- **No capture.** There is no `getUserMedia` and no file upload in this phase. Real enrollment capture is gated on the legal checklist ([consent.md](./consent.md)).
+- **No fabricated media.** Preview/media routes answer `501` after auth; the UI says preview is not available.
+- **Kids are never enrollment targets** and are never offered in any picker.
+
+## Layout
+
+```
+apps/web/
+  src/api/types.ts     wire types (local copy, no Node-only imports)
+  src/api/client.ts    typed review-api client, ApiError, fail-closed on missing ids
+  src/api/settings.ts  dev-only stub settings (localStorage)
+  src/i18n/            en + ja catalogs; test enforces identical keys/placeholders
+  src/pages/           pages; add to registry.tsx to appear in the nav
+  src/App.tsx          shell: stub banner, nav landmark, language switch, skip link
+```
+
+## Commands
+
+```bash
+npm run dev -w @familiar/web        # Vite dev server
+npm run test -w @familiar/web       # Vitest (jsdom)
+npm run build -w @familiar/web      # typecheck + production build
+```
+
+## Review a synthetic job
+
+Run `npm run start -w @familiar/review-api` in one terminal and `npm run dev -w @familiar/web` in another. Open the Vite URL. In **Dev settings**, keep `/api` and enter `demo-family` and `demo-guardian`. The dev server forwards API requests to the loopback review service on port 3000. Set `REVIEW_API_PORT` in both terminals to choose another port.
+
+Open **Review**, choose `demo-job`, and inspect its target enrollment and source reference. The local backend provides metadata and reports that playback is unavailable. Choose a demo approval or rejection, then confirm or cancel. A recorded decision shows the server's new status and audit ID. After a request error, refresh the job to see the server's current status before making another decision. Return to the queue to reload pending jobs. Select **Past decisions** to reopen approvals and rejections, including after a browser reload. Job details show the original audit ID when the local API has the matching record. History is read-only. Restarting the demo API resets its synthetic state.
+
+## Accessibility and i18n
+
+Landmarks (`banner` note, `nav`, `main`), skip link, labelled inputs, 44px targets, visible focus, `role=status` live regions, responsive layout. Strings live in `src/i18n/messages.ts` (English and Japanese). Japanese strings are a first scaffold and need a native review.
+
+## Slices
+
+1. Scaffold, typed client, dev settings, shell (this doc's baseline).
+2. Guardian queue, job details and confirmed demo decisions.
+3. Consent and enrollment UI.
+4. Convert job creation and ingest `sourceRef` form.

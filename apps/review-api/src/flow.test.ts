@@ -97,6 +97,42 @@ describe('listFamilyJobs', () => {
     );
   });
 
+  test('recovers only the matching family decision from the local audit log', () => {
+    for (const decide of [approveJob, rejectJob]) {
+      const store = createMemoryStore({ jobs: [job()] });
+      const result = decide(store, 'job_1', later, 'grd_1', 'fam_1');
+      assert.ok(result.ok);
+      const record = result.value.intendedAudit;
+      const restored = getFamilyJob(store, 'job_1', 'fam_1');
+      assert.ok(restored.ok);
+      assert.equal(restored.value.decisionAuditId, record.id);
+      assert.deepEqual(getFamilyJob(store, 'job_1', 'different-family'), {
+        ok: false,
+        errorCode: 'wrong_family',
+      });
+      const seeded = createMemoryStore({
+        jobs: [job({ status: result.value.job.status, updatedAt: later })],
+      });
+      for (const event of [
+        { ...record, id: 'other-family', familyId: 'fam_2' },
+        { ...record, id: 'other-job', subjectRef: 'job_2' },
+        { ...record, id: 'old', at },
+        {
+          ...record,
+          id: 'opposite',
+          kind:
+            record.kind === 'review_approved'
+              ? ('review_rejected' as const)
+              : ('review_approved' as const),
+        },
+      ])
+        assert.ok(seeded.recordIntendedAudit(event).ok);
+      const separate = getFamilyJob(seeded, 'job_1', 'fam_1');
+      assert.ok(separate.ok);
+      assert.equal(separate.value.decisionAuditId, undefined);
+    }
+  });
+
   test('marks needs_review jobs previewReady without serving media', () => {
     const view = toJobView(job());
     assert.equal(view.previewReady, true);
