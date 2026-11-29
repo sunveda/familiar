@@ -20,7 +20,7 @@ Repo: https://github.com/sunveda/familiar
 - Specialist bot: **Familiar**
 - Standards: **Chief of Engineering**
 - Coordination: **Chief of Staff**
-- As of **2026-09-15:** feature work **HELD**. Dual SunVeda active focus is **jkk-watch** + **Learn AI Now** LINE/WhatsApp automation. This repo: **CONTEXT hygiene only** until CoS resumes Familiar.
+- The owner resumed specification-driven development using synthetic fixtures and local substitutes for blocked integrations.
 
 ## Stack (locked / scaffold)
 
@@ -30,7 +30,11 @@ Repo: https://github.com/sunveda/familiar
 - **Auth:** stub tenancy only (`docs/auth-tenancy.md`). Production IdP / OIDC / JWT **blocked**
 - Safety rails required: consent records, enrollment scope, fail-closed family checks — see README + CONTRIBUTING
 
-## Current status (2026-09-15)
+## Current status (2026-11-30)
+
+- [Draft PR #69](https://github.com/sunveda/familiar/pull/69) lets clients page through a family’s registered lesson sources, newest first. Existing clients can still request the full list.
+
+## Historical status (2026-09-15)
 
 ### `main` (approx.)
 
