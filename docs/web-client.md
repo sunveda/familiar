@@ -115,3 +115,9 @@ Select the **Job ID** in an approved lesson’s row to open its decision in **Re
 Choose **Back to approved lessons** to reload the catalog. If consent was withdrawn while the detail was open, the historical decision can still be inspected under **Review** → **Past decisions**. The refreshed catalog omits that lesson.
 
 The catalog is a guardian view of synthetic lesson metadata. Playback, child accounts and delivery to a child remain unavailable.
+
+### Inspect recorded job activity
+
+Open a job in **Review**, including one in **Past decisions** or **Approved lessons**. Choose **Show job activity** to read the conversion and review events recorded for that job in this family. Each entry shows its event ID, kind and time, in the order the local service recorded it. To try this with the seeded demo, approve or reject `demo-job`, reopen it from **Past decisions**, and inspect the recorded decision.
+
+An empty list means the service has no qualifying events for that job. If the read fails, choose **Retry activity**. An older review service may report that activity is unavailable. **Hide job activity** closes the list. Opening it again reads the current records.

@@ -1,9 +1,7 @@
-import { fullFormats } from 'ajv-formats/dist/formats.js';
+import { isAuditTime } from './audit-time';
 import { isExternalSourceRef } from '../../../packages/shared/src/index';
 import { currentLessonConsent } from './prepare-demo-review';
 import type { ReviewStore } from './store';
-
-const approvalTime = fullFormats['date-time'] as { validate: (value: string) => boolean };
 
 interface ApprovedLesson {
   jobId: string;
@@ -27,7 +25,7 @@ export function approvedLessons(store: ReviewStore, familyId: string) {
       !event.subjectRef?.trim() ||
       event.metadata.previousStatus !== 'needs_review' ||
       event.metadata.newStatus !== 'approved' ||
-      !approvalTime.validate(event.at) ||
+      !isAuditTime(event.at) ||
       !Number.isFinite(Date.parse(event.at))
     )
       continue;

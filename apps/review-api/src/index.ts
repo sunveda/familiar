@@ -30,6 +30,7 @@ import {
 } from './flow';
 import { queueStagedSource, type IngestLookup } from './queue-staged-source';
 import { prepareDemoReview } from './prepare-demo-review';
+import { jobActivity } from './job-activity';
 import { approvedLessons } from './approved-lessons';
 import { consentHistory } from './consent-history';
 import { demoConsentPolicy, grantFromRequest } from './grant';
@@ -122,17 +123,21 @@ export function createRouter(
       return;
     }
 
-    const catalog = method === 'GET' && /^\/v1\/families\/([^/]+)\/approved-lessons\/?$/.exec(url);
-    if (catalog) res.setHeader('Cache-Control', 'private, no-store');
+    const familyRead =
+      method === 'GET' &&
+      /^\/v1\/families\/([^/]+)\/(?:approved-lessons|jobs\/([^/]+)\/activity)\/?$/.exec(url);
+    if (familyRead) res.setHeader('Cache-Control', 'private, no-store');
     const ctx = requireStubAuth(req, res);
     if (!ctx) {
       return;
     }
 
-    if (catalog) {
+    if (familyRead) {
       let familyId: string;
+      let jobId: string | undefined;
       try {
-        familyId = decodeURIComponent(catalog[1]!);
+        familyId = decodeURIComponent(familyRead[1]!);
+        if (familyRead[2] !== undefined) jobId = decodeURIComponent(familyRead[2]);
       } catch {
         json(res, 400, { error: 'invalid_resource_id' });
         return;
@@ -141,7 +146,11 @@ export function createRouter(
         json(res, 403, { error: 'wrong_family' });
         return;
       }
-      json(res, 200, approvedLessons(store, ctx.familyId));
+      if (jobId === undefined) json(res, 200, approvedLessons(store, ctx.familyId));
+      else {
+        const result = jobActivity(store, ctx.familyId, jobId);
+        json(res, result.status, result.body);
+      }
       return;
     }
 

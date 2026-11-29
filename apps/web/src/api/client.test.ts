@@ -109,3 +109,53 @@ describe('approved lesson catalog responses', () => {
     });
   });
 });
+
+describe('guardian job activity', () => {
+  const familyId = 'family /日本';
+  const jobId = 'job+/%';
+  const event = { id: 'audit-1', kind: 'convert_refused', at: '2026-11-30T01:00:00Z' };
+  const body = { familyId, jobId, events: [event] };
+  it('encodes the selected family and job, retaining duplicate events in append order', async () => {
+    const events = [event, { ...event, at: '2026-11-29T23:00:00Z' }, event];
+    const f = mockFetch(200, { ...body, events });
+    const client = createReviewApiClient({
+      baseUrl: '/api',
+      auth: { ...auth, familyId },
+      fetch: f,
+    });
+    expect(await client.getJobActivity(jobId)).toEqual(events);
+    const [url, init] = f.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe(
+      '/api/v1/families/' +
+        encodeURIComponent(familyId) +
+        '/jobs/' +
+        encodeURIComponent(jobId) +
+        '/activity',
+    );
+    expect(init.method).toBe('GET');
+    expect(init.cache).toBe('no-store');
+    expect(init.headers).toEqual({ 'x-family-id': familyId, 'x-guardian-id': auth.guardianId });
+  });
+
+  it.each([
+    ['foreign job', { ...body, jobId: 'other' }],
+    ['foreign family', { ...body, familyId: 'other' }],
+    ['extra top-level data', { ...body, consents: [] }],
+    ['missing events', { familyId, jobId }],
+    ['absent event', { ...body, events: [null] }],
+    ['invalid ID', { ...body, events: [{ ...event, id: '   ' }] }],
+    ['invalid kind', { ...body, events: [{ ...event, kind: 'unknown' }] }],
+    ['invalid date', { ...body, events: [{ ...event, at: '2027-02-29T00:00:00Z' }] }],
+    ['extra event properties', { ...body, events: [{ ...event, metadata: {} }] }],
+  ])('rejects %s', async (_case, response) => {
+    const client = createReviewApiClient({
+      baseUrl: '/api',
+      auth: { ...auth, familyId },
+      fetch: mockFetch(200, response),
+    });
+    await expect(client.getJobActivity(jobId)).rejects.toMatchObject({
+      status: 502,
+      code: 'invalid_job_activity',
+    });
+  });
+});

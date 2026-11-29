@@ -163,7 +163,12 @@ it.each([
     if (current === 'approved') expect(screen.getByText(/audit-123/)).toBeInTheDocument();
     const main = within(screen.getByRole('main'));
     const returnButton = main.getByRole('button', { name: back });
-    expect(main.getAllByRole('button')).toEqual([returnButton]);
+    expect(main.getAllByRole('button')).toEqual([
+      returnButton,
+      main.getByRole('button', {
+        name: language === 'ja' ? 'ジョブの履歴を表示' : 'Show job activity',
+      }),
+    ]);
     expect(document.querySelector('video,audio')).toBeNull();
     await userEvent.click(returnButton);
     await screen.findByText(empty);

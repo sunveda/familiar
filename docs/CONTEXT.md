@@ -31,6 +31,8 @@ Repo: https://github.com/sunveda/familiar
 
 ## Current status (2026-11-30)
 
+- [Draft PR #73](https://github.com/sunveda/familiar/pull/73) lets a guardian open the recorded conversion and review activity for one family job. Each entry shows the event ID, kind and time from the local review service. [Inspect a job’s activity](web-client.md#inspect-recorded-job-activity).
+
 - [Draft PR #72](https://github.com/sunveda/familiar/pull/72) lets guardians open a lesson’s current review record from its catalog row. They can inspect the decision audit ID and return to a freshly loaded catalog. [Inspect approved lessons](web-client.md#inspect-approved-lessons).
 
 - [Draft PR #71](https://github.com/sunveda/familiar/pull/71) adds a guardian catalog of approved synthetic lessons. Each read checks current consent and enrollment. Playback remains unavailable.

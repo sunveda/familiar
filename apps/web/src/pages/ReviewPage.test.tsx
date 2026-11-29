@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { ReviewPage } from './ReviewPage';
 import { I18nProvider } from '../i18n';
@@ -238,4 +238,82 @@ describe('prepare a queued demo for guardian review', () => {
       expect(previews).toBe(0);
     },
   );
+});
+
+describe('recorded job activity', () => {
+  const activityPath = '/api/v1/families/family/jobs/job%2Fa/activity';
+  const receipt = (events: unknown[]) => json({ familyId: 'family', jobId: job.id, events });
+  const audit = { id: 'audit-1', kind: 'convert_refused', at: '2026-11-30T00:05:00Z' };
+  it('loads historical activity on demand, tolerates an unavailable endpoint and retries only the activity read', async () => {
+    const actions: string[] = [];
+    let attempts = 0;
+    mount(async (url, init) => {
+      actions.push(init?.method + ' ' + url);
+      if (url.endsWith('/jobs')) return json({ jobs: [{ ...job, status: 'approved' }] });
+      if (url.endsWith('/job%2Fa')) return json({ ...job, status: 'approved' });
+      if (url === activityPath) {
+        attempts++;
+        if (attempts === 1) return json({ error: 'not_found' }, 404);
+        if (attempts === 2) return receipt([]);
+        return receipt([
+          audit,
+          audit,
+          { id: 'decision-5', kind: 'review_approved', at: '2026-11-29T00:00:00Z' },
+        ]);
+      }
+      throw Error(url);
+    });
+    await userEvent.selectOptions(screen.getByLabelText('Show jobs'), 'decided');
+    await userEvent.click(await screen.findByRole('button', { name: job.id }));
+    const toggle = await screen.findByRole('button', { name: 'Show job activity' });
+    const initial = actions.length;
+    expect(attempts).toBe(0);
+    await userEvent.click(toggle);
+    expect(await screen.findByRole('alert')).toHaveTextContent('unavailable');
+    await userEvent.click(screen.getByRole('button', { name: 'Retry activity' }));
+    await screen.findByText('No activity recorded for this job.');
+    await userEvent.click(screen.getByRole('button', { name: 'Hide job activity' }));
+    expect(screen.queryByRole('region', { name: 'Recorded job activity' })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Show job activity' }));
+    const rows = await within(
+      screen.getByRole('region', { name: 'Recorded job activity' }),
+    ).findAllByRole('listitem');
+    expect(rows.map((row) => row.textContent)).toEqual([
+      'Conversion refused · 2026-11-30T00:05:00Z · Event ID audit-1',
+      'Conversion refused · 2026-11-30T00:05:00Z · Event ID audit-1',
+      'Review approved · 2026-11-29T00:00:00Z · Event ID decision-5',
+    ]);
+    expect(actions.slice(initial)).toEqual(Array(3).fill('GET ' + activityPath));
+  });
+  it('discards a late activity read when the guardian records a decision', async () => {
+    let finish!: (data: Response) => void;
+    let attempts = 0;
+    mount(async (url) => {
+      if (url.endsWith('/jobs')) return json({ jobs: [job] });
+      if (url.endsWith('/job%2Fa')) return json(job);
+      if (url.endsWith('/preview'))
+        return json({ error: 'not_implemented', media: 'not_served', jobId: job.id }, 501);
+      if (url.endsWith('/reject'))
+        return json({ job: { ...job, status: 'rejected' }, intendedAudit: { id: 'decided' } });
+      if (url === activityPath) {
+        if (++attempts === 1)
+          return new Promise((resolve) => {
+            finish = resolve;
+          });
+        return receipt([{ id: 'decided', kind: 'review_rejected', at: audit.at }]);
+      }
+      throw Error(url);
+    });
+    await userEvent.click(await screen.findByRole('button', { name: job.id }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Show job activity' }));
+    await screen.findByText('Loading job activity…');
+    await userEvent.click(await screen.findByRole('button', { name: 'Reject demo job' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Confirm decision' }));
+    await screen.findByText('Rejected');
+    await act(async () => finish(receipt([audit])));
+    expect(screen.queryByText(/Event ID audit-1/)).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Show job activity' }));
+    expect(await screen.findByRole('listitem')).toHaveTextContent('Review rejected');
+    expect(attempts).toBe(2);
+  });
 });
