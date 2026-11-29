@@ -114,6 +114,7 @@ test('guardian deletion retains a retry path on storage failure and completes on
       store.intendedAudits().map((a) => a.kind),
       ['enrollment_revoked'],
     );
+    assert.equal(store.intendedAudits()[0]?.metadata.jobsCancelled, 3);
   }
   for (const id of ['q', 'r', 'review']) {
     assert.equal(store.getJob(id)?.status, 'cancelled');

@@ -198,6 +198,8 @@ export function revokeEnrollmentInStore(
   at: IsoTimestamp,
   actorGuardianId: GuardianId | null,
   familyId?: FamilyId,
+  jobCancellationReason:
+    'enrollment_revoked' | 'enrollment_deletion_requested' = 'enrollment_revoked',
 ): FlowResult<{
   enrollment: Enrollment;
   intendedAudit: AuditEvent;
@@ -222,7 +224,7 @@ export function revokeEnrollmentInStore(
     result.enrollment.familyId,
     new Set([enrollmentId]),
     at,
-    'enrollment_revoked',
+    jobCancellationReason,
   );
   const event = intendedAudit('enrollment_revoked', result.enrollment, actorGuardianId, at, {
     jobsCancelled: cancelledJobIds.length,
@@ -267,27 +269,29 @@ export function deleteEnrollmentInStore(
 
   if (actorGuardianId !== current.guardianId) return fail('not_found');
 
-  // Stop unfinished work before storage is touched, including when a later retry is needed.
-  cancelEnrollmentJobs(
-    store,
-    current.familyId,
-    new Set([current.id]),
-    at,
-    'enrollment_deletion_requested',
-  );
+  // Revoke before touching storage. That transition also cancels and counts unfinished jobs.
   let previousStatus = current.status;
+  if (current.artifactRef && current.status !== 'revoked' && current.status !== 'deleted') {
+    const revoked = revokeEnrollmentInStore(
+      store,
+      current.id,
+      at,
+      actorGuardianId,
+      current.familyId,
+      'enrollment_deletion_requested',
+    );
+    if (!revoked.ok) return revoked;
+    previousStatus = revoked.value.enrollment.status;
+  } else {
+    cancelEnrollmentJobs(
+      store,
+      current.familyId,
+      new Set([current.id]),
+      at,
+      'enrollment_deletion_requested',
+    );
+  }
   if (current.artifactRef !== null) {
-    if (current.status !== 'revoked' && current.status !== 'deleted') {
-      const revoked = revokeEnrollmentInStore(
-        store,
-        current.id,
-        at,
-        actorGuardianId,
-        current.familyId,
-      );
-      if (!revoked.ok) return revoked;
-      previousStatus = revoked.value.enrollment.status;
-    }
     try {
       const removed = store.artifacts?.delete(
         current.familyId,
