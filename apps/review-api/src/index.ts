@@ -178,21 +178,17 @@ export function createRouter(
         json(res, 404, { error: 'not_found' });
         return;
       }
-      if (
-        revokeOwnEnrollment &&
-        (req.headers['transfer-encoding'] || Number(req.headers['content-length'] ?? 0) !== 0)
-      ) {
-        req.resume();
-        json(res, 400, { error: 'unexpected_body' });
-        return;
-      }
       if (!revokeOwnEnrollment) {
         json(res, 200, { enrollment: enrollmentView(enrollment) });
         return;
       }
-      const result = revokeEnrollmentInStore(store, id, nowIso(), ctx.guardianId, ctx.familyId);
-      if (result.ok) json(res, 200, { enrollment: enrollmentView(result.value.enrollment) });
-      else json(res, statusForFlowError(result.errorCode), { error: result.errorCode });
+      req.once('data', () => json(res, 400, { error: 'unexpected_body' }));
+      req.once('end', () => {
+        if (res.writableEnded) return;
+        const result = revokeEnrollmentInStore(store, id, nowIso(), ctx.guardianId, ctx.familyId);
+        if (result.ok) json(res, 200, { enrollment: enrollmentView(result.value.enrollment) });
+        else json(res, statusForFlowError(result.errorCode), { error: result.errorCode });
+      });
       return;
     }
 

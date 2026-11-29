@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { createServer } from 'node:http';
+import { createServer, request } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { test } from 'node:test';
 import Ajv2020, { type AnySchemaObject } from 'ajv/dist/2020';
@@ -356,6 +356,26 @@ test('the published guardian consent and enrollment contract describes the runni
     await check(individual, action, 400, owner, 'post', '{}');
     assert.equal(store.getEnrollment(id)?.status, 'active');
     assert.equal(store.getJob('needs_review')?.status, 'needs_review');
+    async function chunkedRevoke(body: string): Promise<number | undefined> {
+      return new Promise((resolve, reject) => {
+        const req = request(
+          base + action,
+          {
+            headers: { ...owner, 'transfer-encoding': 'chunked' },
+            method: 'POST',
+          },
+          (res) => {
+            res.resume();
+            res.once('end', () => resolve(res.statusCode));
+          },
+        );
+        req.once('error', reject);
+        req.end(body);
+      });
+    }
+    assert.equal(await chunkedRevoke('unexpected'), 400);
+    assert.equal(store.getEnrollment(id)?.status, 'active');
+    assert.equal(await chunkedRevoke(''), 200);
     const stopped = await check(individual, action, 200, owner, 'post');
     assert.deepEqual(stopped, {
       enrollment: {
