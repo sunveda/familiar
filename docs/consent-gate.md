@@ -29,7 +29,7 @@ A convert job may run only if **all** of these hold:
 1. Job kind is `convert` (TS; Python function is convert-only)
 2. `job.targetEnrollmentId` matches the enrollment id
 3. Job, enrollment, and consent share the same `familyId`
-4. Enrollment is bound to that `ConsentRecord` by its nonblank receipt ID and by a nonblank guardian ID identifying the same subject on both records
+4. Enrollment is bound to that `ConsentRecord` by its nonblank receipt ID and by a nonblank guardian ID identifying the same subject on both records. Identifiers are compared exactly and each must contain a character outside the Unicode separator, control and format categories.
 5. Consent is unrevoked (`revokedAt === null`)
 6. Enrollment status is `active` (not `pending`, `revoked`, or `deleted`)
 7. Consent scopes include `inference_on_family_content`

@@ -11,6 +11,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from typing import Protocol
+from unicodedata import category
 
 
 class ConvertRefused(PermissionError):
@@ -26,11 +27,11 @@ class ConvertRequest:
     enrollment_id: str
     enrollment_family_id: str
     enrollment_status: str
-    consent_id: str
+    consent_id: str | None
     consent_family_id: str
     consent_revoked: bool
     consent_scopes: tuple[str, ...]
-    enrollment_consent_id: str
+    enrollment_consent_id: str | None
     enrollment_guardian_id: str | None = None
     consent_guardian_id: str | None = None
 
@@ -51,6 +52,15 @@ class DisabledConvertAbuseHook:
         return True
 
 
+def _same_bound_id(receipt_value: str | None, enrollment_value: str | None) -> bool:
+    # Mirror sameBoundId in TypeScript without normalizing either opaque identifier.
+    return (
+        isinstance(receipt_value, str)
+        and receipt_value == enrollment_value
+        and any(category(ch) not in {"Zs", "Zl", "Zp", "Cc", "Cf"} for ch in receipt_value)
+    )
+
+
 def queue_convert_job(
     request: ConvertRequest,
     *,
@@ -68,13 +78,9 @@ def queue_convert_job(
         raise ConvertRefused("enrollment is not in this family")
     if request.family_id != request.consent_family_id:
         raise ConvertRefused("consent is not in this family")
-    if (
-        not isinstance(request.consent_id, str)
-        or not request.consent_id.strip()
-        or request.enrollment_consent_id != request.consent_id
-        or not isinstance(request.consent_guardian_id, str)
-        or not request.consent_guardian_id.strip()
-        or request.enrollment_guardian_id != request.consent_guardian_id
+    if not (
+        _same_bound_id(request.consent_id, request.enrollment_consent_id)
+        and _same_bound_id(request.consent_guardian_id, request.enrollment_guardian_id)
     ):
         raise ConvertRefused("enrollment is not bound to this consent record")
     if request.consent_revoked:

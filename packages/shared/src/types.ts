@@ -200,15 +200,19 @@ export function consentIsActive(consent: ConsentRecord): boolean {
   return consent.revokedAt === null;
 }
 
-/** A receipt must explicitly identify the enrolled guardian, including on stored legacy records. */
+/** Keep ID equality exact. Separator, control and formatting characters alone identify nobody. */
+function sameBoundId(receiptValue: string, enrollmentValue: string): boolean {
+  return (
+    typeof receiptValue === 'string' &&
+    receiptValue === enrollmentValue &&
+    /[^\p{Z}\p{Cc}\p{Cf}]/u.test(receiptValue)
+  );
+}
+
 export function consentBindsEnrollment(enrollment: Enrollment, consent: ConsentRecord): boolean {
   return (
-    typeof consent.id === 'string' &&
-    consent.id.trim().length > 0 &&
-    consent.id === enrollment.consentRecordId &&
-    typeof consent.guardianId === 'string' &&
-    consent.guardianId.trim().length > 0 &&
-    consent.guardianId === enrollment.guardianId
+    sameBoundId(consent.id, enrollment.consentRecordId) &&
+    sameBoundId(consent.guardianId, enrollment.guardianId)
   );
 }
 
