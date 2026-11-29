@@ -37,8 +37,10 @@ The local demo listens on `127.0.0.1:3000`. Set `REVIEW_API_PORT` to choose anot
 ```sh
 base=http://127.0.0.1:3000
 curl -sS -H 'x-family-id: demo-family' -H 'x-guardian-id: demo-guardian' "$base/families/demo-family/jobs"
-curl -sS -X POST -H 'x-family-id: demo-family' -H 'x-guardian-id: demo-guardian' "$base/jobs/demo-job/approve"
+curl -sS -X POST -H 'Idempotency-Key: demo-decision-1' -H 'x-family-id: demo-family' -H 'x-guardian-id: demo-guardian' "$base/jobs/demo-job/approve"
 curl -sS -H 'x-family-id: demo-family' -H 'x-guardian-id: demo-guardian' "$base/jobs/demo-job"
 ```
+
+Repeat the approval command to receive the original decision and audit metadata. Use a fresh key for each new decision.
 
 Restart the process to reset the example and try rejection. The service returns JSON metadata. The job's enrollment and source references are synthetic identifiers.

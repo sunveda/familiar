@@ -21,7 +21,7 @@ Related: [architecture.md](./architecture.md) · [api-contracts.md](./api-contra
 - **Versioning:** URL major version `/v1`; additive changes within a major; breaking changes get `/v2` with an overlap window. Native apps have slow update cycles, so the server must tolerate old clients; a minimum-supported-version header/endpoint can force upgrade for safety fixes.
 - **Error model:** a single `{error, message?, ...}` envelope (today's bodies are close; unification needed, see [api-contracts.md](./api-contracts.md#4-convert-python)).
 - **Auth path replacing stub headers:** `x-guardian-id` / `x-family-id` are removed from the contract. Planned: OIDC authorization-code + PKCE via a system browser (`ASWebAuthenticationSession`, Android Custom Tabs / AppAuth, web redirect), short-lived access tokens, refresh in Keychain / Keystore-backed storage (web: httpOnly cookie via backend-for-frontend, no tokens in `localStorage`). Server derives `guardianId` and `familyId` from the verified token and a membership lookup. Step-up re-authentication for approve, revoke, delete, consent changes. IdP choice is **open** and production auth is **blocked** ([ADR 0004](./adr/0004-stub-auth-tenancy.md)).
-- **Idempotency** keys on POSTs, because mobile networks retry.
+- **Idempotency** keys on POSTs, because mobile networks retry. The local guardian approval and rejection routes accept a key and replay the original response. [Retry semantics](./api-contracts.md#retrying-a-guardian-decision)
 
 ## 3. Review UI on all three platforms
 

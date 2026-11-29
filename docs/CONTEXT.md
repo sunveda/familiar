@@ -32,6 +32,8 @@ Repo: https://github.com/sunveda/familiar
 
 ## Current status (2026-11-29)
 
+- [PR #36](https://github.com/sunveda/familiar/pull/36) adds process-lifetime retry receipts for synthetic guardian approvals and rejections.
+
 - The [local review demo](../apps/review-api/README.md#run-after-npm-install-at-repo-root) starts the existing guardian router with a synthetic job. Restarting resets the review. The live identity and media integrations still require their documented prerequisites.
 
 ## Earlier status (2026-09-15)

@@ -51,6 +51,10 @@ Caveats, stated plainly:
 - `consent` grant/revoke logic exists as functions (`grantConsentInStore`, `revokeConsentInStore`) but has **no HTTP route**. Revoking consent cascades to every bound same-family enrollment (see [consent.md](./consent.md)). Enrollment create/activate also has none.
 - `convertJobMayRun` in revoke/delete responses is computed via a probe job; after revoke/delete it is `false`.
 
+### Retrying a guardian decision
+
+Clients can send a single `Idempotency-Key` header with an approval or rejection. Generate a fresh opaque key for each new decision and reuse it if the response is lost. The local store accepts 1–128 characters and keeps successful responses for its lifetime. A repeated request by the same family and guardian for the same job and decision returns the original 200 body, including its timestamp and audit event. Reusing that key for another job or the opposite decision returns 409 `idempotency_conflict`. A malformed key returns 400 `invalid_idempotency_key`. Without a key, a second decision on a terminal job returns 409 `illegal_job_status`.
+
 Example, approve:
 
 ```http
