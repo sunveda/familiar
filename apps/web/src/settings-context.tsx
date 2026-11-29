@@ -1,5 +1,6 @@
 import { createContext, useContext, useMemo, useState, type ReactNode } from 'react';
 import { createReviewApiClient, type FetchLike, type ReviewApiClient } from './api/client';
+import { createIngestClient } from './api/ingest';
 import { loadSettings, saveSettings } from './api/settings';
 import type { ClientSettings } from './api/types';
 
@@ -7,6 +8,7 @@ interface Ctx {
   settings: ClientSettings;
   update: (s: ClientSettings) => void;
   client: ReviewApiClient;
+  ingest: ReturnType<typeof createIngestClient>;
   hasAuth: boolean;
 }
 const C = createContext<Ctx | null>(null);
@@ -28,9 +30,14 @@ export function SettingsProvider({
       }),
     [settings, fetchImpl],
   );
+  const ingest = useMemo(
+    () => createIngestClient({ baseUrl: '/ingest-api', auth: settings, fetch: fetchImpl }),
+    [settings, fetchImpl],
+  );
   const value: Ctx = {
     settings,
     client,
+    ingest,
     hasAuth: Boolean(settings.familyId.trim() && settings.guardianId.trim()),
     update: (s) => {
       saveSettings(s);
