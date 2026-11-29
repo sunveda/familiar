@@ -42,6 +42,8 @@ def _ok(**overrides: object) -> ConvertRequest:
         "consent_revoked": False,
         "consent_scopes": ("voice_enrollment", "face_enrollment", "inference_on_family_content"),
         "enrollment_consent_id": "cns_1",
+        "enrollment_guardian_id": "grd_1",
+        "consent_guardian_id": "grd_1",
     }
     base.update(overrides)
     return ConvertRequest(**base)  # type: ignore[arg-type]
@@ -54,19 +56,9 @@ def _request_from_case(case: dict[str, object]) -> ConvertRequest:
     assert isinstance(job, dict)
     assert isinstance(enrollment, dict)
     assert isinstance(consent, dict)
-    target = job.get("targetEnrollmentId")
-    revoked_at = consent.get("revokedAt")
-    return ConvertRequest(
-        family_id=str(job["familyId"]),
-        guardian_id=str(job["requestedByGuardianId"]),
-        enrollment_id="" if target is None else str(target),
-        enrollment_family_id=str(enrollment["familyId"]),
-        enrollment_status=str(enrollment["status"]),
-        consent_id=str(consent["id"]),
-        consent_family_id=str(consent["familyId"]),
-        consent_revoked=revoked_at is not None,
-        consent_scopes=tuple(consent["scopes"]),  # type: ignore[arg-type]
-        enrollment_consent_id=str(enrollment["consentRecordId"]),
+    return ConvertRequest.from_records(
+        job.get("familyId"), job.get("requestedByGuardianId"), job.get("targetEnrollmentId"),
+        enrollment, consent,
     )
 
 
@@ -109,6 +101,10 @@ class QueueConvertJobTests(unittest.TestCase):
     def test_refuses_missing_inference_scope(self) -> None:
         with self.assertRaises(ConvertRefused):
             queue_convert_job(_ok(consent_scopes=("voice_enrollment", "face_enrollment")))
+
+    def test_empty_receipt_ids_do_not_bind_records(self) -> None:
+        with self.assertRaises(ConvertRefused):
+            queue_convert_job(_ok(consent_id=" ", enrollment_consent_id=" "))
 
     def test_allows_same_family_guardian_a_targeting_guardian_b(self) -> None:
         job = queue_convert_job(_ok(guardian_id="grd_a"))

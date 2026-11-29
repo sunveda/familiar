@@ -125,6 +125,19 @@ class QueueConvertJobStoreTests(unittest.TestCase):
         self.assertEqual(result["intendedAudit"]["kind"], "convert_refused")
         self.assertEqual(list_family_convert_jobs(store, "fam_1"), [])
 
+    def test_rejects_an_unidentified_or_mismatched_consent_subject(self) -> None:
+        for owner, signer in [(None, None), ("  ", "  "), (123, 123), ("grd_1", "grd_2")]:
+            with self.subTest(owner=owner, signer=signer):
+                store = _store(
+                    enrollments=[_enrollment(guardianId=owner)],
+                    consents=[_consent(guardianId=signer)],
+                )
+                result = queue_convert_job_in_store(
+                    store, family_id="fam_1", guardian_id="grd_2", target_enrollment_id="enr_1"
+                )
+                self.assertEqual(result["errorCode"], "convert_refused")
+                self.assertEqual(store.list_jobs("fam_1", kind="convert"), [])
+
     def test_refuses_revoked_consent(self) -> None:
         store = _store(consents=[_consent(revokedAt=AT)])
         result = queue_convert_job_in_store(

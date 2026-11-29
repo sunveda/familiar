@@ -20,6 +20,8 @@
  */
 
 import {
+  consentBindsEnrollment,
+  consentHasScopes,
   consentIsActive,
   type ConsentRecord,
   type ConsentScope,
@@ -69,7 +71,7 @@ export function consentHasEnrollmentScopes(
   consent: ConsentRecord,
   modality: EnrollmentModality,
 ): boolean {
-  return enrollmentScopesForModality(modality).every((scope) => consent.scopes.includes(scope));
+  return consentHasScopes(consent, enrollmentScopesForModality(modality));
 }
 
 function fail(errorCode: EnrollmentTransitionErrorCode): EnrollmentTransitionResult {
@@ -109,7 +111,7 @@ export function activateEnrollment(
   if (familyMismatch(enrollment, consent, options?.familyId)) {
     return fail('wrong_family');
   }
-  if (enrollment.consentRecordId !== consent.id || enrollment.guardianId !== consent.guardianId) {
+  if (!consentBindsEnrollment(enrollment, consent)) {
     return fail('consent_not_bound');
   }
   if (!consentIsActive(consent)) {

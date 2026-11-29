@@ -144,17 +144,8 @@ def queue_convert_job_in_store(
         store.record_intended_audit(event)
         return {**_fail("convert_refused"), "intendedAudit": event}
 
-    request = ConvertRequest(
-        family_id=family_id,
-        guardian_id=guardian_id,
-        enrollment_id=str(enrollment["id"]),
-        enrollment_family_id=str(enrollment["familyId"]),
-        enrollment_status=str(enrollment["status"]),
-        consent_id=str(consent["id"]),
-        consent_family_id=str(consent["familyId"]),
-        consent_revoked=consent.get("revokedAt") is not None,
-        consent_scopes=tuple(consent.get("scopes") or ()),
-        enrollment_consent_id=str(enrollment.get("consentRecordId") or ""),
+    request = ConvertRequest.from_records(
+        family_id, guardian_id, target, enrollment, consent
     )
 
     try:

@@ -200,6 +200,33 @@ export function consentIsActive(consent: ConsentRecord): boolean {
   return consent.revokedAt === null;
 }
 
+/** Keep ID equality exact. Separator, control and formatting characters alone identify nobody. */
+function hasId(value: unknown): value is string {
+  return typeof value === 'string' && /[^\p{Z}\p{Cc}\p{Cf}]/u.test(value);
+}
+
+function sameBoundId(left: unknown, right: unknown): boolean {
+  return hasId(left) && left === right;
+}
+
+export function consentHasScopes(
+  consent: ConsentRecord,
+  required: readonly ConsentScope[],
+): boolean {
+  return (
+    Array.isArray(consent.scopes) &&
+    consent.scopes.every((scope) => typeof scope === 'string') &&
+    required.every((scope) => consent.scopes.includes(scope))
+  );
+}
+
+export function consentBindsEnrollment(enrollment: Enrollment, consent: ConsentRecord): boolean {
+  return (
+    sameBoundId(consent.id, enrollment.consentRecordId) &&
+    sameBoundId(consent.guardianId, enrollment.guardianId)
+  );
+}
+
 export function enrollmentAllowsInference(enrollment: Enrollment): boolean {
   return enrollment.status === 'active';
 }
@@ -223,17 +250,17 @@ export function convertJobMayRun(
   if (job.kind !== 'convert') {
     return false;
   }
-  if (job.targetEnrollmentId !== enrollment.id) {
+  if (!hasId(job.requestedByGuardianId) || !sameBoundId(job.targetEnrollmentId, enrollment.id)) {
     return false;
   }
-  if (job.familyId !== enrollment.familyId || job.familyId !== consent.familyId) {
+  if (!sameBoundId(job.familyId, enrollment.familyId) || job.familyId !== consent.familyId) {
     return false;
   }
-  if (enrollment.consentRecordId !== consent.id) {
+  if (!consentBindsEnrollment(enrollment, consent)) {
     return false;
   }
   if (!consentIsActive(consent) || !enrollmentAllowsInference(enrollment)) {
     return false;
   }
-  return consent.scopes.includes('inference_on_family_content');
+  return consentHasScopes(consent, ['inference_on_family_content']);
 }

@@ -199,6 +199,26 @@ class GateBeforeBackendTests(unittest.TestCase):
         store._consents["cns_1"]["id"] = "cns_other"  # noqa: SLF001
         self._assert_refused(store)
 
+    def test_incomplete_receipt_or_replaced_target_after_queue(self) -> None:
+        for change in ("missing_revocation", "scope_map", "target_changed"):
+            with self.subTest(change=change):
+                store = _queued_store()
+                if change == "target_changed":
+                    store._enrollments["enr_1"]["id"] = "enr_changed"
+                else:
+                    consent = _consent()
+                    if change == "missing_revocation":
+                        del consent["revokedAt"]
+                    else:
+                        consent["scopes"] = {"inference_on_family_content": True}
+                    store.put_consent(consent)
+                self._assert_refused(store)
+
+    def test_consent_subject_changed_after_queue(self) -> None:
+        store = _queued_store()
+        store.put_consent(_consent(guardianId="grd_other"))
+        self._assert_refused(store)
+
     def test_missing_inference_scope(self) -> None:
         store = _queued_store()
         store.put_consent(_consent(scopes=["voice_enrollment", "face_enrollment"]))
