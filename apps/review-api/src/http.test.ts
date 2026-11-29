@@ -229,7 +229,16 @@ describe('review-api HTTP stubs', () => {
     const familyId = 'list/family';
     const headers = { ...stubAuth, 'x-family-id': familyId };
     const target = 'list/enrollment';
-    store.putEnrollment(enrollment({ familyId, id: target }));
+    const sample = artifacts.put({
+      familyId,
+      enrollmentId: target,
+      actorGuardianId: headers['x-guardian-id'],
+      contentType: 'application/octet-stream',
+      bytes: Uint8Array.of(2),
+      at,
+    });
+    assert.ok(sample.ok);
+    store.putEnrollment(enrollment({ familyId, id: target, artifactRef: sample.artifactRef }));
     store.putEnrollment(enrollment({ familyId, id: 'other-guardian', guardianId: 'other' }));
     store.putEnrollment(enrollment({ id: 'outside-family' }));
     const url = base + '/families/' + encodeURIComponent(familyId) + '/enrollments';

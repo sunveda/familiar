@@ -31,6 +31,8 @@ Repo: https://github.com/sunveda/familiar
 
 ## Current status (2026-11-29)
 
+- [PR #55](https://github.com/sunveda/familiar/pull/55) connects the versioned guardian deletion route to the sample cleanup from [#47](https://github.com/sunveda/familiar/pull/47). An interrupted cleanup can be retried, and the original deletion time can be recovered.
+
 - [PR #54](https://github.com/sunveda/familiar/pull/54) lets a guardian revoke one enrollment and cancels its unfinished conversions in the local review store. Sibling enrollments can continue using the same receipt.
 
 - [PR #53](https://github.com/sunveda/familiar/pull/53) adds keyed enrollment creation to the versioned local API. A guardian can start from a scoped consent receipt and recover the current status after a lost response.

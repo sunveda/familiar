@@ -27,6 +27,7 @@ Guardian sequence: [docs/guardian-flow.md](../../docs/guardian-flow.md). Convert
 | `GET` | `/families/:id/enrollments` | List the current guardian’s enrollment IDs, modalities, statuses and lifecycle timestamps, including deleted records |
 | `POST` | `/v1/enrollments/:id/revoke` | Revoke one owned enrollment with an empty body. Its unfinished local conversions are cancelled. The consent receipt stays active. |
 | `POST` | `/enrollments/:id/revoke` | Shared state machine + fail closed for convert |
+| `POST` | `/v1/enrollments/:id/delete` | Delete one owned enrollment with an empty body. A 503 means sample cleanup needs another attempt. Success returns lifecycle metadata, including the original deletion time. |
 | `POST` | `/enrollments/:id/delete` | Owning guardian removes the sample and cancels unfinished conversions targeting the enrollment |
 
 Stub headers (**not production auth** — production auth is blocked): **both** `x-family-id` and `x-guardian-id` on family-scoped routes. Parsed by `@familiar/shared` `resolveAuthContextFromHeaders`. Cross-family → 403 (`assertSameFamily`); missing ids → 401. Health is public. Preview/media authenticate and authorize **before** answering 501 (401 missing ids → 404 unknown job → 403 other family → 501); they never stream bytes. Do not add JWT/OIDC verification here.

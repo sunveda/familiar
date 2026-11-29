@@ -5,7 +5,10 @@ import { test } from 'node:test';
 import Ajv2020, { type AnySchemaObject } from 'ajv/dist/2020';
 import addFormats from 'ajv-formats';
 import contract from '../../../api/openapi.json';
-import type { ConsentRecord } from '../../../packages/shared/src/index';
+import {
+  createInMemoryArtifactStore,
+  type ConsentRecord,
+} from '../../../packages/shared/src/index';
 import { createRouter } from './index';
 import { createMemoryStore } from './store';
 
@@ -29,9 +32,13 @@ test('the published guardian consent and enrollment contract describes the runni
     grantedAt: '2026-01-01T00:00:00Z',
     revokedAt: own.grantedAt,
   };
-  const store = createMemoryStore({
-    consents: [own, withdrawn, { ...own, id: 'another-guardian', guardianId: 'other' }],
-  });
+  const artifacts = createInMemoryArtifactStore();
+  const store = createMemoryStore(
+    {
+      consents: [own, withdrawn, { ...own, id: 'another-guardian', guardianId: 'other' }],
+    },
+    artifacts,
+  );
   const server = createServer(createRouter(store));
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
   const origin = 'http://127.0.0.1:' + (server.address() as AddressInfo).port;
@@ -413,6 +420,71 @@ test('the published guardian consent and enrollment contract describes the runni
       'post',
     );
     assert.deepEqual(await check(startPath, start, 200, keyed, 'post'), stoppedPending);
+    const deletePath = '/enrollments/{id}/delete';
+    const removable = 'remove /音%';
+    const deleteUrl = '/enrollments/' + encodeURIComponent(removable) + '/delete';
+    const saved = artifacts.put({
+      familyId: own.familyId,
+      enrollmentId: removable,
+      actorGuardianId: own.guardianId,
+      at: own.grantedAt,
+      bytes: Uint8Array.of(7),
+      contentType: 'application/octet-stream',
+    });
+    assert.ok(saved.ok);
+    store.putEnrollment({
+      ...bound,
+      id: removable,
+      status: 'active',
+      artifactRef: saved.artifactRef,
+    });
+    store.putJob({
+      ...sample,
+      id: 'removable-job',
+      status: 'needs_review',
+      targetEnrollmentId: removable,
+    });
+    await check(deletePath, deleteUrl, 401, {}, 'post');
+    for (const foreign of [
+      { ...owner, 'x-guardian-id': 'other' },
+      { ...owner, 'x-family-id': 'other' },
+    ])
+      await check(deletePath, deleteUrl, 404, foreign, 'post');
+    await check(deletePath, '/enrollments/missing/delete', 404, owner, 'post');
+    await check(deletePath, '/enrollments/%zz/delete', 400, owner, 'post');
+    await check(deletePath, deleteUrl, 400, owner, 'post', '{}');
+    assert.equal(store.getEnrollment(removable)?.status, 'active');
+    assert.equal(store.getJob('removable-job')?.status, 'needs_review');
+    const outage = t.mock.method(artifacts, 'delete', () => ({ ok: false, errorCode: 'io_error' }));
+    assert.deepEqual(await check(deletePath, deleteUrl, 503, owner, 'post'), {
+      error: 'artifact_cleanup_failed',
+    });
+    outage.mock.restore();
+    assert.equal(store.getEnrollment(removable)?.status, 'revoked');
+    assert.equal(store.getJob('removable-job')?.status, 'cancelled');
+    assert.ok(artifacts.get(own.familyId, removable, saved.artifactRef).ok);
+    const removed = await check(deletePath, deleteUrl, 200, owner, 'post');
+    assert.deepEqual(artifacts.get(own.familyId, removable, saved.artifactRef), {
+      ok: false,
+      errorCode: 'not_found',
+    });
+    assert.equal(removed.enrollment.status, 'deleted');
+    assert.equal(removed.enrollment.id, removable);
+    assert.ok(removed.enrollment.deletedAt);
+    assert.equal(store.getEnrollment(removable)?.artifactRef, null);
+    assert.deepEqual(await check(deletePath, deleteUrl, 200, owner, 'post'), removed);
+    assert.deepEqual(
+      await check('/enrollments/{id}', '/enrollments/' + encodeURIComponent(removable), 200),
+      removed,
+    );
+    assert.equal(
+      store
+        .intendedAudits()
+        .filter((a) => a.subjectRef === removable && a.kind === 'enrollment_deleted').length,
+      1,
+    );
+    assert.equal(store.getEnrollment(bound.id)?.status, 'pending');
+    assert.equal(store.getConsent(own.id)?.revokedAt, null);
     const encodedRevocation = await check(
       revokePath,
       '/consents/' + encoded + '/revoke',
