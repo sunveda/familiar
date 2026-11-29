@@ -109,7 +109,11 @@ test('the published guardian consent contract describes the running HTTP service
       'content-type': 'application/json',
       'idempotency-key': 'action-1',
     };
-    const input = { policyVersion: policy.version, affirmed: true, scopes: ['guardian_preview'] };
+    const input = {
+      policyVersion: policy.version,
+      affirmed: true,
+      scopes: ['voice_enrollment', 'guardian_preview'],
+    };
     const grantSchema = doc.paths['/consents'].post.requestBody.content['application/json'].schema;
     const validateGrant = ajv.compile({ components: doc.components, ...grantSchema });
     assert.ok(validateGrant(input));
@@ -122,7 +126,27 @@ test('the published guardian consent contract describes the running HTTP service
     assert.equal(validateGrant({ ...input, affirmed: false }), false);
     const body = JSON.stringify(input);
     await check('/consents', '/consents', 401, {}, 'post', body);
-    await check('/consents', '/consents', 400, owner, 'post', body);
+    for (const key of ['', 'x'.repeat(129)]) {
+      assert.deepEqual(
+        await check(
+          '/consents',
+          '/consents',
+          400,
+          { ...grantHeaders, 'idempotency-key': key },
+          'post',
+          body,
+        ),
+        { error: 'invalid_idempotency_key' },
+      );
+    }
+    await check(
+      '/consents',
+      '/consents',
+      400,
+      { ...owner, 'content-type': 'application/json' },
+      'post',
+      body,
+    );
     await check('/consents', '/consents', 415, { ...owner, 'idempotency-key': 'k' }, 'post', body);
     await check('/consents', '/consents', 413, grantHeaders, 'post', 'x'.repeat(8193));
     await check('/consents', '/consents', 400, grantHeaders, 'post', '{');
@@ -137,10 +161,30 @@ test('the published guardian consent contract describes the running HTTP service
     const created = await check('/consents', '/consents', 201, grantHeaders, 'post', body);
     assert.equal(created.consent.guardianId, own.guardianId);
     assert.deepEqual(created.consent.scopes, input.scopes);
+    const equivalent = JSON.stringify({
+      ...input,
+      scopes: ['guardian_preview', 'voice_enrollment', 'guardian_preview'],
+    });
     assert.deepEqual(
-      await check('/consents', '/consents', 200, grantHeaders, 'post', body),
+      await check('/consents', '/consents', 200, grantHeaders, 'post', equivalent),
       created,
     );
+    for (const identity of [
+      { ...owner, 'x-family-id': 'another-family' },
+      { ...owner, 'x-guardian-id': 'another-guardian' },
+    ]) {
+      const other = await check(
+        '/consents',
+        '/consents',
+        201,
+        { ...grantHeaders, ...identity },
+        'post',
+        body,
+      );
+      assert.notEqual(other.consent.id, created.consent.id);
+      assert.equal(other.consent.familyId, identity['x-family-id']);
+      assert.equal(other.consent.guardianId, identity['x-guardian-id']);
+    }
     await check(
       '/consents',
       '/consents',
