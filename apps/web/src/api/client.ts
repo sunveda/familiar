@@ -56,6 +56,7 @@ export interface ReviewApiClient {
   receiptDetails(
     id: string,
   ): Promise<{ consent: ConsentRecordView; enrollments: EnrollmentView[] }>;
+  startEnrollment(consentId: string, key: string): Promise<EnrollmentView>;
   withdrawReceipt(id: string): Promise<ConsentRecordView>;
   listReceiptEnrollments(id: string): Promise<EnrollmentView[]>;
   listJobs(): Promise<GuardianJobView[]>;
@@ -234,6 +235,29 @@ export function createReviewApiClient(opts: ClientOptions): ReviewApiClient {
         listReceiptEnrollments(id),
       ]);
       return { consent: readReceipt(record.body, id), enrollments };
+    },
+    async startEnrollment(consentId, key) {
+      if (!consentId.trim() || !key.trim())
+        throw new ApiError(400, 'invalid_enrollment_request', null);
+      const { status, body } = await request(
+        'POST',
+        '/v1/consents/' + enc(consentId) + '/enrollments',
+        { key },
+      );
+      const item = (body as { enrollment?: EnrollmentView } | null)?.enrollment;
+      if (
+        !item ||
+        typeof item.id !== 'string' ||
+        !item.id.trim() ||
+        item.modality !== 'voice_and_face' ||
+        !isReceiptTime(item.createdAt) ||
+        !['pending', 'active', 'revoked', 'deleted'].includes(item.status) ||
+        !(status === 200 || (status === 201 && item.status === 'pending')) ||
+        !(item.revokedAt === null || isReceiptTime(item.revokedAt)) ||
+        !(item.deletedAt === null || isReceiptTime(item.deletedAt))
+      )
+        throw new ApiError(502, 'invalid_enrollment_receipt', null);
+      return item;
     },
     async withdrawReceipt(id) {
       const record = await request('POST', '/v1/consents/' + enc(id) + '/revoke');

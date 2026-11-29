@@ -5,6 +5,7 @@ import { errorMessage } from '../errors';
 import { useI18n } from '../i18n';
 import { useSettings } from '../settings-context';
 import { ConsentGrant } from './ConsentGrant';
+import { EnrollmentStart } from './EnrollmentStart';
 
 function focusCancel(button: HTMLButtonElement | null) {
   button?.focus();
@@ -106,6 +107,8 @@ function ReceiptResults({
 }) {
   const { t } = useI18n();
   const [result, setResult] = useState<Result>();
+  const [starting, setStarting] = useState(false);
+  const [startedId, setStartedId] = useState<string | null>(null);
   const restoreWithdrawFocus = useRef(false);
   const [withdrawal, setWithdrawal] = useState<'idle' | 'confirm' | 'sending'>('idle');
   useEffect(() => {
@@ -184,6 +187,20 @@ function ReceiptResults({
     );
   }
   const { consent, enrollments } = result;
+  if (starting)
+    return (
+      <EnrollmentStart
+        client={client}
+        consentId={consent.id}
+        setSubmitting={setSubmitting}
+        cancel={() => setStarting(false)}
+        complete={(details, enrollmentId) => {
+          setResult(details);
+          setStartedId(enrollmentId);
+          setStarting(false);
+        }}
+      />
+    );
   return (
     <div className="review-detail">
       <h3>{consent.id}</h3>
@@ -208,6 +225,7 @@ function ReceiptResults({
         <dd>{consent.scopes.map((scope) => t(`consent.${scope}`)).join(' · ')}</dd>
       </dl>
       <h3>{t('consent.linked')}</h3>
+      {startedId && <p role="status">{t('consent.enrollmentReturned', { id: startedId })}</p>}
       {enrollments === undefined ? (
         <p role="status">{t('consent.loading')}</p>
       ) : enrollments === null ? (
@@ -224,6 +242,14 @@ function ReceiptResults({
       ) : (
         <p>{t('consent.noLinked')}</p>
       )}
+      {withdrawal === 'idle' &&
+        consent.revokedAt === null &&
+        consent.scopes.includes('voice_enrollment') &&
+        consent.scopes.includes('face_enrollment') && (
+          <button type="button" onClick={() => setStarting(true)}>
+            {t('consent.startEnrollment')}
+          </button>
+        )}
       {consent.revokedAt === null &&
         (withdrawal === 'confirm' ? (
           <fieldset>
