@@ -1,9 +1,10 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useContext, useEffect, useId, useRef, useState } from 'react';
 import { ApiError } from '../api/client';
 import type { IngestJob } from '../api/ingest';
 import { errorMessage } from '../errors';
 import { useI18n } from '../i18n';
 import { useSettings } from '../settings-context';
+import { ReviewNavigation } from '../review-navigation';
 
 interface Attempt {
   key: string;
@@ -87,6 +88,7 @@ function ConversionForm({
 }) {
   const { t } = useI18n();
   const { client } = useSettings();
+  const navigation = useContext(ReviewNavigation);
   const id = useId();
   const [attempt, setAttempt] = useState<Attempt | null>(() => readAttempt(slot));
   const [target, setTarget] = useState(attempt?.target ?? '');
@@ -164,7 +166,11 @@ function ConversionForm({
             <p tabIndex={-1} role="status" ref={receipt}>
               {t('sources.queueReceipt', { job: jobId, source: sourceId, target })}
             </p>
-            <p>{t('sources.openQueued')}</p>
+            {navigation && (
+              <button type="button" onClick={() => navigation.openJob(jobId)}>
+                {t('sources.openReviewJob')}
+              </button>
+            )}{' '}
           </>
         ) : (
           <>

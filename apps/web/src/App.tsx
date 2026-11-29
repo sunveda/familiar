@@ -2,10 +2,17 @@ import { useState } from 'react';
 import { useI18n } from './i18n';
 import type { Locale } from './i18n/messages';
 import { pages } from './pages/registry';
+import type { ClientSettings } from './api/types';
+import { ReviewNavigation } from './review-navigation';
+import { useSettings } from './settings-context';
 
 export function App() {
   const { t, locale, setLocale } = useI18n();
-  const [pageId, setPageId] = useState(pages[0]?.id ?? 'home');
+  const { settings } = useSettings();
+  const [{ pageId, job }, navigate] = useState<{
+    pageId: string;
+    job?: { id: string; settings: ClientSettings };
+  }>({ pageId: pages[0]?.id ?? 'home' });
   const page = pages.find((p) => p.id === pageId) ?? pages[0];
 
   return (
@@ -25,7 +32,7 @@ export function App() {
                 <button
                   type="button"
                   aria-current={p.id === pageId ? 'page' : undefined}
-                  onClick={() => setPageId(p.id)}
+                  onClick={() => navigate({ pageId: p.id })}
                 >
                   {t(p.labelKey)}
                 </button>
@@ -42,7 +49,14 @@ export function App() {
         </label>
       </header>
       <main id="main" tabIndex={-1}>
-        {page?.render()}
+        <ReviewNavigation.Provider
+          value={{
+            initialJobId: job?.settings === settings ? job.id : null,
+            openJob: (id) => navigate({ pageId: 'review', job: { id, settings } }),
+          }}
+        >
+          {page?.render()}
+        </ReviewNavigation.Provider>
       </main>
     </>
   );

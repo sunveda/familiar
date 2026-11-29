@@ -1,18 +1,24 @@
-import { useEffect, useRef, useState } from 'react';
+import { useContext, useEffect, useRef, useState } from 'react';
 import type { ReviewApiClient } from '../api/client';
 import type { GuardianJobView } from '../api/types';
 import { errorMessage } from '../errors';
 import { useI18n } from '../i18n';
 import { useSettings } from '../settings-context';
+import { ReviewNavigation } from '../review-navigation';
 
 export function ReviewPage() {
   const { t } = useI18n();
   const { settings, client, hasAuth } = useSettings();
+  const initialJobId = useContext(ReviewNavigation)?.initialJobId ?? null;
   return (
     <section aria-labelledby="review-title">
       <h2 id="review-title">{t('review.heading')}</h2>
       {hasAuth ? (
-        <Queue key={JSON.stringify(settings)} client={client} />
+        <Queue
+          key={JSON.stringify([settings, initialJobId])}
+          client={client}
+          initialJobId={initialJobId}
+        />
       ) : (
         <p className="warn">{t('home.needSettings')}</p>
       )}
@@ -20,15 +26,18 @@ export function ReviewPage() {
   );
 }
 
-function Queue({ client }: { client: ReviewApiClient }) {
+function Queue({ client, initialJobId }: { client: ReviewApiClient; initialJobId: string | null }) {
   const { t } = useI18n();
-  const [view, setView] = useState<'pending' | 'queued' | 'decided'>('pending');
+  const [view, setView] = useState<'pending' | 'queued' | 'decided'>(
+    initialJobId ? 'queued' : 'pending',
+  );
   const { settings } = useSettings();
   const [jobs, setJobs] = useState<GuardianJobView[]>();
-  const [selected, setSelected] = useState<string | null>(null);
+  const [selected, setSelected] = useState(initialJobId);
   const [error, setError] = useState<{ cause: unknown }>();
   const [refresh, setRefresh] = useState(0);
   useEffect(() => {
+    if (selected !== null) return;
     let current = true;
     setError(undefined);
     setJobs(undefined);
@@ -43,7 +52,7 @@ function Queue({ client }: { client: ReviewApiClient }) {
     return () => {
       current = false;
     };
-  }, [client, refresh]);
+  }, [client, refresh, selected]);
 
   if (selected !== null) {
     return (
@@ -52,10 +61,7 @@ function Queue({ client }: { client: ReviewApiClient }) {
         client={client}
         id={selected}
         history={view === 'decided'}
-        back={() => {
-          setRefresh((n) => n + 1);
-          setSelected(null);
-        }}
+        back={() => setSelected(null)}
       />
     );
   }
@@ -142,6 +148,10 @@ function JobReview({
   const [choice, setChoice] = useState<'approve' | 'reject'>();
   const [busy, setBusy] = useState(false);
   const preparing = useRef(false);
+  const heading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    heading.current?.focus();
+  }, [id]);
   const [audit, setAudit] = useState<string>();
   const [keys] = useState(() => new Map<string, string>());
 
@@ -223,7 +233,9 @@ function JobReview({
       <button type="button" disabled={busy} onClick={back}>
         {t(history ? 'review.backHistory' : 'review.back')}
       </button>
-      <h3>{id}</h3>
+      <h3 tabIndex={-1} ref={heading}>
+        {id}
+      </h3>
       {job && (
         <>
           <dl>

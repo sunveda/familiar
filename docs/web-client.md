@@ -95,6 +95,8 @@ If the response is interrupted, reopen the source in the same tab and choose **R
 
 ### Prepare a queued lesson for review
 
-[Queue a staged lesson](#queue-a-staged-lesson) and note the conversion job ID on its receipt. Open **Review**, set **Show jobs** to **Queued lessons**, and open that ID. Check the source and target enrollment, then choose **Prepare demo for review**. The review service verifies the parent’s current enrollment and consent. The same lesson opens in **Awaiting review** with metadata for a demo decision. Audio and video playback are unavailable.
+[Queue a staged lesson](#queue-a-staged-lesson) and choose **Open job in Review** on the receipt. Review opens that conversion job and reads its current status. If the enrollment was revoked after queueing, the job shows **Cancelled**. For a queued job, check the source and target enrollment, then choose **Prepare demo for review**. The review service verifies the parent’s current enrollment and consent. The same lesson opens in **Awaiting review** with metadata for a demo decision. Audio and video playback are unavailable.
+
+Use **Back to queue** to see the other queued lessons. After leaving the page or reloading the app, open **Review**, choose **Queued lessons**, and select a job to resume.
 
 After an interrupted request, choose **Refresh status**. If the lesson is awaiting review, continue with the existing demo approval or rejection controls. If it is still queued and preparation is available, try again. Withdrawing consent or revoking the enrollment cancels unfinished lessons. The original job ID lets the guardian follow the change without queuing a second conversion.
