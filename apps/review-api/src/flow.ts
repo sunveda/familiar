@@ -36,7 +36,8 @@ export type FlowErrorCode =
   | 'consent_revoked'
   | 'consent_not_bound'
   | 'missing_enrollment_scopes'
-  | 'missing_required_field';
+  | 'missing_required_field'
+  | 'artifact_cleanup_failed';
 
 export type FlowResult<T> = { ok: true; value: T } | { ok: false; errorCode: FlowErrorCode };
 
@@ -177,7 +178,7 @@ function cancelEnrollmentJobs(
   familyId: FamilyId,
   boundIds: ReadonlySet<string>,
   at: IsoTimestamp,
-  reason: 'consent_revoked' | 'enrollment_revoked',
+  reason: 'consent_revoked' | 'enrollment_revoked' | 'enrollment_deletion_requested',
 ): string[] {
   const cancelledJobIds: string[] = [];
   for (const job of store.listJobs(familyId)) {
@@ -264,16 +265,65 @@ export function deleteEnrollmentInStore(
     return fail(result.errorCode);
   }
 
+  if (actorGuardianId !== current.guardianId) return fail('not_found');
+
+  // Stop unfinished work before storage is touched, including when a later retry is needed.
+  cancelEnrollmentJobs(
+    store,
+    current.familyId,
+    new Set([current.id]),
+    at,
+    'enrollment_deletion_requested',
+  );
+  let previousStatus = current.status;
+  if (current.artifactRef !== null) {
+    if (current.status !== 'revoked' && current.status !== 'deleted') {
+      const revoked = revokeEnrollmentInStore(
+        store,
+        current.id,
+        at,
+        actorGuardianId,
+        current.familyId,
+      );
+      if (!revoked.ok) return revoked;
+      previousStatus = revoked.value.enrollment.status;
+    }
+    try {
+      const removed = store.artifacts?.delete(
+        current.familyId,
+        current.id,
+        current.artifactRef,
+        at,
+        actorGuardianId,
+      );
+      if (!removed?.ok) return fail('artifact_cleanup_failed');
+    } catch {
+      return fail('artifact_cleanup_failed');
+    }
+  }
   store.putEnrollment(result.enrollment);
   const consent = store.getConsent(result.enrollment.consentRecordId);
   const mayRun = convertMayRunAfterEnrollment(result.enrollment, consent);
-  const event = intendedAudit('enrollment_deleted', result.enrollment, actorGuardianId, at, {
-    previousStatus: current.status,
-    newStatus: result.enrollment.status,
-    artifactRefCleared: result.enrollment.artifactRef === null,
-    convertJobMayRun: mayRun,
-  });
-  store.recordIntendedAudit(event);
+  const prior =
+    current.status === 'deleted' && !current.artifactRef
+      ? store
+          .listAuditsByFamily(current.familyId)
+          .find(
+            (entry) =>
+              entry.kind === 'enrollment_deleted' &&
+              entry.subjectRef === current.id &&
+              entry.metadata.artifactRefCleared === true,
+          )
+      : undefined;
+  const event =
+    prior ??
+    intendedAudit('enrollment_deleted', result.enrollment, actorGuardianId, at, {
+      previousStatus,
+      newStatus: result.enrollment.status,
+      artifactRefCleared: result.enrollment.artifactRef === null,
+      convertJobMayRun: mayRun,
+    });
+  if (!prior) store.recordIntendedAudit(event);
 
   return {
     ok: true,

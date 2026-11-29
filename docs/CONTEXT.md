@@ -39,6 +39,8 @@ Repo: https://github.com/sunveda/familiar
 
 - [PR #49](https://github.com/sunveda/familiar/pull/49) extends the local guardian [OpenAPI contract](../api/openapi.json) with keyed consent grants and withdrawal of the acting guardian’s own receipt. Withdrawal cancels unfinished local conversions bound to the receipt.
 
+- [PR #47](https://github.com/sunveda/familiar/pull/47) connects guardian enrollment deletion to the sample store. A storage failure leaves the enrollment revoked and its reference available for retry. The runnable demo uses synthetic bytes.
+
 - [PR #46](https://github.com/sunveda/familiar/pull/46) publishes the first [OpenAPI client contract](../api/openapi.json) for versioned local guardian consent reads. HTTP conformance tests cover policy, receipt history, individual receipts and ownership checks.
 
 - [PR #45](https://github.com/sunveda/familiar/pull/45) adds a guardian’s paginated consent history to the local review API, including active and withdrawn receipts.

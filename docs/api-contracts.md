@@ -55,7 +55,7 @@ Pass the returned `nextCursor` to the next consent list request with URL query e
 | POST | `/consents/:id/enrollments` | owning guardian and family | Empty body. Creates a pending voice-and-face record (`201`), or returns its current state on a matching keyed retry (`200`). | 400 unexpected body or invalid key, 401 missing identity, 403 insufficient scopes, 404 unknown or foreign receipt, 409 withdrawn consent or conflicting key |
 | GET | `/families/:familyId/enrollments` | owning guardian and family | Lifecycle metadata for this guardian’s enrollments | 401, 403 |
 | POST | `/enrollments/:id/revoke` | stub | `200 {"enrollmentId","status","revokedAt","intendedAudit","convertJobs":"fail_closed","convertJobMayRun"}` | 401, 403, 404, 409 |
-| POST | `/enrollments/:id/delete` | stub | `200 {"enrollmentId","status","deletedAt","artifactRef","intendedAudit","convertJobs","convertJobMayRun"}` | 401, 403, 404, 409 |
+| POST | `/enrollments/:id/delete` | stub, owning guardian | `200 {"enrollmentId","status","deletedAt","artifactRef","intendedAudit","convertJobs","convertJobMayRun"}` | 401, 403, 404, 409, 503 |
 
 `GuardianJobView` = `Job` plus `previewReady` (`true` only when `status === 'needs_review'`) and `media: "not_served"`.
 

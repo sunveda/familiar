@@ -9,6 +9,7 @@ import { after, before, describe, test } from 'node:test';
 
 import {
   convertJobMayRun,
+  createInMemoryArtifactStore,
   type ConsentRecord,
   type Enrollment,
   type Job,
@@ -72,15 +73,19 @@ function consent(overrides: Partial<ConsentRecord> = {}): ConsentRecord {
 }
 
 describe('review-api HTTP stubs', () => {
-  const store = createMemoryStore({
-    jobs: [
-      job(),
-      job({ id: 'job_queued', status: 'queued' }),
-      job({ id: 'job_fam2', familyId: 'fam_2' }),
-    ],
-    enrollments: [enrollment()],
-    consents: [consent()],
-  });
+  const artifacts = createInMemoryArtifactStore();
+  const store = createMemoryStore(
+    {
+      jobs: [
+        job(),
+        job({ id: 'job_queued', status: 'queued' }),
+        job({ id: 'job_fam2', familyId: 'fam_2' }),
+      ],
+      enrollments: [enrollment()],
+      consents: [consent()],
+    },
+    artifacts,
+  );
 
   let server: Server;
   let base: string;
@@ -365,13 +370,26 @@ describe('review-api HTTP stubs', () => {
     assert.equal(decision.status, 200);
     assert.equal(((await decision.json()) as { job: Job }).job.id, id);
 
-    store.putEnrollment(enrollment({ id, familyId }));
+    const saved = artifacts.put({
+      familyId,
+      enrollmentId: id,
+      actorGuardianId: stubAuth['x-guardian-id'],
+      contentType: 'application/octet-stream',
+      bytes: Uint8Array.of(5),
+      at,
+    });
+    assert.ok(saved.ok);
+    store.putEnrollment(enrollment({ id, familyId, artifactRef: saved.artifactRef }));
     const enroll = base + '/enrollments/' + encodeURIComponent(id);
     for (const action of ['revoke', 'delete']) {
       const response = await fetch(enroll + '/' + action, { method: 'POST', headers });
       assert.equal(response.status, 200);
       assert.equal(((await response.json()) as { enrollmentId: string }).enrollmentId, id);
     }
+    assert.deepEqual(artifacts.get(familyId, id, saved.artifactRef), {
+      ok: false,
+      errorCode: 'not_found',
+    });
   });
 
   test('requires authentication before reporting an invalid encoded identifier', async () => {
