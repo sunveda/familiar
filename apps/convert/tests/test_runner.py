@@ -199,6 +199,11 @@ class GateBeforeBackendTests(unittest.TestCase):
         store._consents["cns_1"]["id"] = "cns_other"  # noqa: SLF001
         self._assert_refused(store)
 
+    def test_consent_subject_changed_after_queue(self) -> None:
+        store = _queued_store()
+        store.put_consent(_consent(guardianId="grd_other"))
+        self._assert_refused(store)
+
     def test_missing_inference_scope(self) -> None:
         store = _queued_store()
         store.put_consent(_consent(scopes=["voice_enrollment", "face_enrollment"]))

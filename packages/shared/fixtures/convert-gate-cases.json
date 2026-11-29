@@ -83,6 +83,84 @@
       }
     },
     {
+      "id": "refuses_other_guardians_consent",
+      "expectMayRun": false,
+      "appliesTo": ["typescript", "python"],
+      "notes": "The enrollment and consent identify different guardians in the same family.",
+      "job": {
+        "id": "job_1",
+        "familyId": "fam_1",
+        "requestedByGuardianId": "grd_requester",
+        "kind": "convert",
+        "status": "queued",
+        "targetEnrollmentId": "enr_1",
+        "sourceRef": null,
+        "createdAt": "2026-01-01T00:00:00.000Z",
+        "updatedAt": "2026-01-01T00:00:00.000Z",
+        "errorCode": null
+      },
+      "enrollment": {
+        "id": "enr_1",
+        "familyId": "fam_1",
+        "guardianId": "grd_enrolled",
+        "consentRecordId": "cns_1",
+        "modality": "voice_and_face",
+        "status": "active",
+        "artifactRef": null,
+        "createdAt": "2026-01-01T00:00:00.000Z",
+        "revokedAt": null,
+        "deletedAt": null
+      },
+      "consent": {
+        "id": "cns_1",
+        "familyId": "fam_1",
+        "guardianId": "grd_requester",
+        "policyVersion": "stub-0",
+        "grantedAt": "2026-01-01T00:00:00.000Z",
+        "revokedAt": null,
+        "affirmationMethod": "explicit_ui",
+        "scopes": ["voice_enrollment", "face_enrollment", "inference_on_family_content"]
+      }
+    },
+    {
+      "id": "refuses_missing_consent_subjects",
+      "expectMayRun": false,
+      "appliesTo": ["typescript", "python"],
+      "notes": "The stored enrollment and receipt both omit their subject.",
+      "job": {
+        "id": "job_1",
+        "familyId": "fam_1",
+        "requestedByGuardianId": "grd_1",
+        "kind": "convert",
+        "status": "queued",
+        "targetEnrollmentId": "enr_1",
+        "sourceRef": null,
+        "createdAt": "2026-01-01T00:00:00.000Z",
+        "updatedAt": "2026-01-01T00:00:00.000Z",
+        "errorCode": null
+      },
+      "enrollment": {
+        "id": "enr_1",
+        "familyId": "fam_1",
+        "consentRecordId": "cns_1",
+        "modality": "voice_and_face",
+        "status": "active",
+        "artifactRef": null,
+        "createdAt": "2026-01-01T00:00:00.000Z",
+        "revokedAt": null,
+        "deletedAt": null
+      },
+      "consent": {
+        "id": "cns_1",
+        "familyId": "fam_1",
+        "policyVersion": "stub-0",
+        "grantedAt": "2026-01-01T00:00:00.000Z",
+        "revokedAt": null,
+        "affirmationMethod": "explicit_ui",
+        "scopes": ["voice_enrollment", "face_enrollment", "inference_on_family_content"]
+      }
+    },
+    {
       "id": "refuses_missing_target_enrollment",
       "expectMayRun": false,
       "appliesTo": ["typescript", "python"],

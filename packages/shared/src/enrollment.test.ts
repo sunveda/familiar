@@ -133,6 +133,20 @@ describe('activateEnrollment', () => {
     assert.deepEqual(result, { ok: false, errorCode: 'consent_not_bound' });
   });
 
+  test('activation requires explicit subject and receipt identifiers', () => {
+    for (const [owner, receipt] of [
+      [' ', 'cns_1'],
+      ['grd_1', ''],
+    ] as const) {
+      const result = activateEnrollment(
+        enrollment({ guardianId: owner, consentRecordId: receipt }),
+        consent({ guardianId: owner, id: receipt }),
+        later,
+      );
+      assert.deepEqual(result, { ok: false, errorCode: 'consent_not_bound' });
+    }
+  });
+
   test('refuses activate of an already deleted enrollment', () => {
     const result = activateEnrollment(
       enrollment({ status: 'deleted', deletedAt: later, artifactRef: null }),

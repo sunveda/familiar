@@ -243,11 +243,13 @@ def queue_convert_from_ingest(
         enrollment_id=str(enrollment["id"]),
         enrollment_family_id=str(enrollment["familyId"]),
         enrollment_status=str(enrollment["status"]),
-        consent_id=str(consent["id"]),
+        consent_id=consent.get("id"),
         consent_family_id=str(consent["familyId"]),
         consent_revoked=consent.get("revokedAt") is not None,
         consent_scopes=tuple(consent.get("scopes") or ()),
-        enrollment_consent_id=str(enrollment.get("consentRecordId") or ""),
+        enrollment_consent_id=enrollment.get("consentRecordId"),
+        enrollment_guardian_id=enrollment.get("guardianId"),
+        consent_guardian_id=consent.get("guardianId"),
     )
 
     try:

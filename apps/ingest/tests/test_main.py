@@ -211,6 +211,14 @@ class ConvertHandoffTests(unittest.TestCase):
         self.assertEqual(job["requestedByGuardianId"], "grd_a")
         self.assertEqual(result["value"]["intendedAudit"]["kind"], "convert_queued")
 
+    def test_refuses_consent_from_another_guardian(self) -> None:
+        store = _staged_store(consents=[_consent(guardianId="grd_a")])
+        result = queue_convert_from_ingest(
+            store, "ing_1", "enr_1", family_id="fam_1", actor_guardian_id="grd_a"
+        )
+        self.assertEqual(result["errorCode"], "convert_refused")
+        self.assertEqual(store.list_jobs("fam_1", kind="convert"), [])
+
     def test_refuses_missing_target_enrollment_id(self) -> None:
         store = _staged_store()
         result = queue_convert_from_ingest(store, "ing_1", None, family_id="fam_1")

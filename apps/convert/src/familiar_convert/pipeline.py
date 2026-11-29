@@ -31,6 +31,8 @@ class ConvertRequest:
     consent_revoked: bool
     consent_scopes: tuple[str, ...]
     enrollment_consent_id: str
+    enrollment_guardian_id: str | None = None
+    consent_guardian_id: str | None = None
 
 
 class ConvertAbuseHook(Protocol):
@@ -66,7 +68,14 @@ def queue_convert_job(
         raise ConvertRefused("enrollment is not in this family")
     if request.family_id != request.consent_family_id:
         raise ConvertRefused("consent is not in this family")
-    if request.enrollment_consent_id != request.consent_id:
+    if (
+        not isinstance(request.consent_id, str)
+        or not request.consent_id.strip()
+        or request.enrollment_consent_id != request.consent_id
+        or not isinstance(request.consent_guardian_id, str)
+        or not request.consent_guardian_id.strip()
+        or request.enrollment_guardian_id != request.consent_guardian_id
+    ):
         raise ConvertRefused("enrollment is not bound to this consent record")
     if request.consent_revoked:
         raise ConvertRefused("consent has been revoked")

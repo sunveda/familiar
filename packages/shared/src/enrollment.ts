@@ -20,6 +20,7 @@
  */
 
 import {
+  consentBindsEnrollment,
   consentIsActive,
   type ConsentRecord,
   type ConsentScope,
@@ -109,7 +110,7 @@ export function activateEnrollment(
   if (familyMismatch(enrollment, consent, options?.familyId)) {
     return fail('wrong_family');
   }
-  if (enrollment.consentRecordId !== consent.id || enrollment.guardianId !== consent.guardianId) {
+  if (!consentBindsEnrollment(enrollment, consent)) {
     return fail('consent_not_bound');
   }
   if (!consentIsActive(consent)) {

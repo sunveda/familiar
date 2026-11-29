@@ -200,6 +200,18 @@ export function consentIsActive(consent: ConsentRecord): boolean {
   return consent.revokedAt === null;
 }
 
+/** A receipt must explicitly identify the enrolled guardian, including on stored legacy records. */
+export function consentBindsEnrollment(enrollment: Enrollment, consent: ConsentRecord): boolean {
+  return (
+    typeof consent.id === 'string' &&
+    consent.id.trim().length > 0 &&
+    consent.id === enrollment.consentRecordId &&
+    typeof consent.guardianId === 'string' &&
+    consent.guardianId.trim().length > 0 &&
+    consent.guardianId === enrollment.guardianId
+  );
+}
+
 export function enrollmentAllowsInference(enrollment: Enrollment): boolean {
   return enrollment.status === 'active';
 }
@@ -229,7 +241,7 @@ export function convertJobMayRun(
   if (job.familyId !== enrollment.familyId || job.familyId !== consent.familyId) {
     return false;
   }
-  if (enrollment.consentRecordId !== consent.id) {
+  if (!consentBindsEnrollment(enrollment, consent)) {
     return false;
   }
   if (!consentIsActive(consent) || !enrollmentAllowsInference(enrollment)) {
