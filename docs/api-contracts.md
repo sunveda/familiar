@@ -210,3 +210,9 @@ Remaining work:
 ### Read the approved lesson catalog
 
 `GET /v1/families/{familyId}/approved-lessons` returns the currently eligible lesson metadata for the authenticated family. Each item contains `jobId`, `sourceRef` and `approvedAt`, ordered by most recent approval. The response includes `familyId`, `lessons` and `media: "not_served"`. The service checks the recorded approval, current linked enrollment and consent on every call. It returns an empty list when no lesson qualifies. Guardian review history retains the original decision when a lesson later loses eligibility.
+
+### Read recorded activity for one job
+
+Send `GET /v1/families/{familyId}/jobs/{jobId}/activity` with the guardian and family headers. Encode each ID as a separate path segment. For a known job, HTTP 200 returns `familyId`, `jobId` and `events`. Each event contains only `id`, `kind` and `at`. The service returns conversion queueing, conversion refusal, review approval and review rejection records from this job’s family. The OpenAPI contract lists their wire names. [API schema](../api/openapi.json)
+
+Events appear in the order the local review service recorded them, earliest append first. A repeated event ID can describe a separate append. An empty list means the service has no qualifying entries for that job. The read uses the process-lifetime audit log and leaves job state untouched. A malformed path identifier returns HTTP 400, missing identity headers return 401, and a family path that differs from the header returns 403. Missing jobs and jobs owned by another family both return 404. If the activity store cannot complete the read, the service returns HTTP 503 with `activity_unavailable`. Retry the read to retrieve the recorded entries.

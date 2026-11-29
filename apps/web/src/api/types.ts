@@ -37,6 +37,19 @@ export interface ApprovedLesson {
   approvedAt: string;
 }
 
+export const jobActivityKinds = [
+  'convert_queued',
+  'convert_refused',
+  'review_approved',
+  'review_rejected',
+] as const;
+
+export interface JobActivityEvent {
+  id: string;
+  kind: (typeof jobActivityKinds)[number];
+  at: string;
+}
+
 export interface AuditEventLike {
   id: string;
   familyId: string;

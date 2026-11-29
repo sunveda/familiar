@@ -1,5 +1,5 @@
 import { fullFormats } from 'ajv-formats/dist/formats.js';
-import { consentScopes } from './types';
+import { consentScopes, jobActivityKinds } from './types';
 import type {
   ApprovedLesson,
   AuthSettings,
@@ -10,6 +10,7 @@ import type {
   ConsentRecordView,
   EnrollmentView,
   GuardianJobView,
+  JobActivityEvent,
 } from './types';
 
 // Use the API contract's date-time validator without bundling the schema compiler.
@@ -68,6 +69,7 @@ export interface ReviewApiClient {
   listApprovedLessons(): Promise<ApprovedLesson[]>;
   listJobs(): Promise<GuardianJobView[]>;
   getJob(id: string): Promise<GuardianJobView>;
+  getJobActivity(id: string): Promise<JobActivityEvent[]>;
   prepareDemoReview(job: GuardianJobView): Promise<void>;
   approveJob(id: string, key?: string): Promise<TransitionResult>;
   rejectJob(id: string, key?: string): Promise<TransitionResult>;
@@ -409,6 +411,35 @@ export function createReviewApiClient(opts: ClientOptions): ReviewApiClient {
       if (job?.id !== id || job.familyId !== familyId.trim())
         throw new ApiError(502, 'invalid_job_details', null);
       return job;
+    },
+    async getJobActivity(id) {
+      const { status, body } = await request(
+        'GET',
+        '/v1/families/' + enc(familyId.trim()) + '/jobs/' + enc(id) + '/activity',
+      );
+      const receipt = body as { familyId?: unknown; jobId?: unknown; events?: unknown } | null;
+      if (
+        status !== 200 ||
+        receipt?.familyId !== familyId.trim() ||
+        receipt.jobId !== id ||
+        !Array.isArray(receipt.events) ||
+        Object.keys(receipt).length !== 3
+      )
+        throw new ApiError(502, 'invalid_job_activity', null);
+
+      return receipt.events.map((value: unknown) => {
+        const event = value as Partial<JobActivityEvent> | null;
+        if (
+          typeof event?.id !== 'string' ||
+          !event.id.trim() ||
+          !event.kind ||
+          !jobActivityKinds.includes(event.kind) ||
+          !isReceiptTime(event.at) ||
+          Object.keys(event).length !== 3
+        )
+          throw new ApiError(502, 'invalid_job_activity', null);
+        return { id: event.id, kind: event.kind, at: event.at };
+      });
     },
     async prepareDemoReview(selected) {
       const { status, body } = await request(

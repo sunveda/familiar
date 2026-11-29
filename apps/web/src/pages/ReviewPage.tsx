@@ -4,6 +4,7 @@ import type { GuardianJobView } from '../api/types';
 import { errorMessage } from '../errors';
 import { useI18n } from '../i18n';
 import { useSettings } from '../settings-context';
+import { JobActivity } from './JobActivity';
 import { ReviewNavigation, type ReviewSelection } from '../review-navigation';
 
 export function ReviewPage() {
@@ -272,6 +273,7 @@ function JobReview({
             </>
           )}
           {audit && <p role="status">{t('review.recorded', { id: audit })}</p>}
+          {!busy && !error && <JobActivity key={job.status} client={client} jobId={id} />}
         </>
       )}
       {error ? (
