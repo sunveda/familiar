@@ -44,6 +44,8 @@ export interface ReviewApiClient {
   receiptDetails(
     id: string,
   ): Promise<{ consent: ConsentRecordView; enrollments: EnrollmentView[] }>;
+  withdrawReceipt(id: string): Promise<ConsentRecordView>;
+  listReceiptEnrollments(id: string): Promise<EnrollmentView[]>;
   listJobs(): Promise<GuardianJobView[]>;
   getJob(id: string): Promise<GuardianJobView>;
   approveJob(id: string, key?: string): Promise<TransitionResult>;
@@ -134,6 +136,29 @@ export function createReviewApiClient(opts: ClientOptions): ReviewApiClient {
   }
 
   const enc = encodeURIComponent;
+  function readReceipt(body: unknown, id: string) {
+    const receipt = (body as { consent?: ConsentRecordView } | null)?.consent;
+    if (receipt?.id !== id || !validReceipt(receipt))
+      throw new ApiError(502, 'invalid_receipt_details', null);
+    return receipt;
+  }
+
+  async function listReceiptEnrollments(id: string) {
+    const result = await request('GET', '/v1/consents/' + enc(id) + '/enrollments');
+    const enrollments = (result.body as { enrollments?: EnrollmentView[] } | null)?.enrollments;
+    if (
+      !Array.isArray(enrollments) ||
+      !enrollments.every(
+        (item) =>
+          item &&
+          typeof item.id === 'string' &&
+          ['pending', 'active', 'revoked', 'deleted'].includes(item.status),
+      )
+    )
+      throw new ApiError(502, 'invalid_receipt_details', null);
+    return enrollments;
+  }
+
   return {
     async health() {
       const r = await request('GET', '/health');
@@ -152,27 +177,20 @@ export function createReviewApiClient(opts: ClientOptions): ReviewApiClient {
         throw new ApiError(502, 'invalid_receipt_list', null);
       return page;
     },
+    listReceiptEnrollments,
     async receiptDetails(id) {
-      const path = '/v1/consents/' + enc(id);
-      const [record, linked] = await Promise.all([
-        request('GET', path),
-        request('GET', path + '/enrollments'),
+      const [record, enrollments] = await Promise.all([
+        request('GET', '/v1/consents/' + enc(id)),
+        listReceiptEnrollments(id),
       ]);
-      const consent = (record.body as { consent?: ConsentRecordView } | null)?.consent;
-      const enrollments = (linked.body as { enrollments?: EnrollmentView[] } | null)?.enrollments;
-      if (
-        consent?.id !== id ||
-        !validReceipt(consent) ||
-        !Array.isArray(enrollments) ||
-        !enrollments.every(
-          (item) =>
-            item &&
-            typeof item.id === 'string' &&
-            ['pending', 'active', 'revoked', 'deleted'].includes(item.status),
-        )
-      )
-        throw new ApiError(502, 'invalid_receipt_details', null);
-      return { consent, enrollments };
+      return { consent: readReceipt(record.body, id), enrollments };
+    },
+    async withdrawReceipt(id) {
+      const record = await request('POST', '/v1/consents/' + enc(id) + '/revoke');
+      const receipt = readReceipt(record.body, id);
+      if (!receipt.revokedAt || !Number.isFinite(Date.parse(receipt.revokedAt)))
+        throw new ApiError(502, 'invalid_withdrawal_receipt', null);
+      return receipt;
     },
     async listJobs() {
       const r = await request('GET', `/families/${enc(familyId)}/jobs`);

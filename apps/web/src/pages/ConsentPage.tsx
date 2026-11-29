@@ -1,9 +1,13 @@
-import { useEffect, useState } from 'react';
-import type { ReviewApiClient } from '../api/client';
-import type { ConsentPage as ReceiptList } from '../api/types';
+import { useEffect, useRef, useState } from 'react';
+import { ApiError, type ReviewApiClient } from '../api/client';
+import type { ConsentPage as ReceiptList, ConsentRecordView, EnrollmentView } from '../api/types';
 import { errorMessage } from '../errors';
 import { useI18n } from '../i18n';
 import { useSettings } from '../settings-context';
+
+function focusCancel(button: HTMLButtonElement | null) {
+  button?.focus();
+}
 
 export function ConsentPage() {
   const { client, hasAuth, settings } = useSettings();
@@ -23,19 +27,21 @@ export function ConsentPage() {
 function History({ client }: { client: ReviewApiClient }) {
   const [cursors, setCursors] = useState<(string | null)[]>([null]);
   const [id, select] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
   const [revision, refresh] = useState(0);
   const cursor = cursors[cursors.length - 1] ?? null;
   const { t } = useI18n();
   return (
     <>
       {id !== null && (
-        <button type="button" onClick={() => select(null)}>
+        <button type="button" disabled={submitting} onClick={() => select(null)}>
           {t('consent.back')}
         </button>
       )}
       <ReceiptResults
         key={JSON.stringify([cursor, id, revision])}
         client={client}
+        setSubmitting={setSubmitting}
         id={id}
         cursor={cursor}
         select={select}
@@ -47,7 +53,7 @@ function History({ client }: { client: ReviewApiClient }) {
             {t('consent.prev')}
           </button>
         )}
-        <button type="button" onClick={() => refresh((n) => n + 1)}>
+        <button type="button" disabled={submitting} onClick={() => refresh((n) => n + 1)}>
           {t('consent.refresh')}
         </button>
       </div>
@@ -57,17 +63,20 @@ function History({ client }: { client: ReviewApiClient }) {
 
 type Result =
   | { page: ReceiptList }
-  | Awaited<ReturnType<ReviewApiClient['receiptDetails']>>
+  | { consent: ConsentRecordView; enrollments?: EnrollmentView[] | null }
+  | { withdrawalUnknown: true }
   | { error: unknown };
 
 function ReceiptResults({
   client,
+  setSubmitting,
   id,
   cursor,
   select,
   next,
 }: {
   client: ReviewApiClient;
+  setSubmitting: (busy: boolean) => void;
   id: string | null;
   cursor: string | null;
   select: (value: string) => void;
@@ -75,6 +84,8 @@ function ReceiptResults({
 }) {
   const { t } = useI18n();
   const [result, setResult] = useState<Result>();
+  const restoreWithdrawFocus = useRef(false);
+  const [withdrawal, setWithdrawal] = useState<'idle' | 'confirm' | 'sending'>('idle');
   useEffect(() => {
     let current = true;
     const read =
@@ -94,6 +105,31 @@ function ReceiptResults({
     };
   }, [client, cursor, id]);
 
+  async function withdraw(receiptId: string) {
+    if (withdrawal !== 'confirm') return;
+    setWithdrawal('sending');
+    setSubmitting(true);
+    let consent: ConsentRecordView;
+    try {
+      consent = await client.withdrawReceipt(receiptId);
+    } catch (error) {
+      if (error instanceof ApiError && [400, 401, 403, 404].includes(error.status))
+        setResult({ error });
+      else setResult({ withdrawalUnknown: true });
+      return;
+    } finally {
+      setSubmitting(false);
+      setWithdrawal('idle');
+    }
+    // The service has confirmed withdrawal. Show its receipt even if the second read fails.
+    setResult({ consent });
+    const enrollments = await client.listReceiptEnrollments(receiptId).catch(() => null);
+    setResult({ consent, enrollments });
+  }
+
+  if (withdrawal === 'sending') return <p role="status">{t('consent.withdrawing')}</p>;
+  if (result && 'withdrawalUnknown' in result)
+    return <p role="alert">{t('consent.withdrawalUnknown')}</p>;
   if (!result) return <p role="status">{t('consent.loading')}</p>;
   if ('error' in result) return <p role="alert">{errorMessage(result.error, t)}</p>;
   if ('page' in result) {
@@ -150,7 +186,11 @@ function ReceiptResults({
         <dd>{consent.scopes.map((scope) => t(`consent.${scope}`)).join(' · ')}</dd>
       </dl>
       <h3>{t('consent.linked')}</h3>
-      {enrollments.length ? (
+      {enrollments === undefined ? (
+        <p role="status">{t('consent.loading')}</p>
+      ) : enrollments === null ? (
+        <p role="alert">{t('consent.linkedUnavailable')}</p>
+      ) : enrollments.length ? (
         <ul className="review-list">
           {enrollments.map((item) => (
             <li key={item.id}>
@@ -162,6 +202,39 @@ function ReceiptResults({
       ) : (
         <p>{t('consent.noLinked')}</p>
       )}
+      {consent.revokedAt === null &&
+        (withdrawal === 'confirm' ? (
+          <fieldset>
+            <legend>{t('consent.withdrawPrompt', { id: consent.id })}</legend>
+            <p>{t('consent.withdrawEffect')}</p>
+            <button
+              type="button"
+              ref={focusCancel}
+              onClick={() => {
+                restoreWithdrawFocus.current = true;
+                setWithdrawal('idle');
+              }}
+            >
+              {t('review.cancel')}
+            </button>{' '}
+            <button type="button" onClick={() => withdraw(consent.id)}>
+              {t('consent.withdrawConfirm')}
+            </button>
+          </fieldset>
+        ) : (
+          <button
+            type="button"
+            ref={(button) => {
+              if (button && restoreWithdrawFocus.current) {
+                button.focus();
+                restoreWithdrawFocus.current = false;
+              }
+            }}
+            onClick={() => setWithdrawal('confirm')}
+          >
+            {t('consent.withdraw')}
+          </button>
+        ))}
     </div>
   );
 }
