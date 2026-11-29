@@ -1,3 +1,4 @@
+import { fullFormats } from 'ajv-formats/dist/formats.js';
 import type {
   AuthSettings,
   AuditEventLike,
@@ -6,6 +7,12 @@ import type {
   EnrollmentView,
   GuardianJobView,
 } from './types';
+
+// Use the API contract's date-time validator without bundling the schema compiler.
+const receiptDateTime = fullFormats['date-time'] as { validate: (value: string) => boolean };
+function isReceiptTime(value: unknown): boolean {
+  return typeof value === 'string' && receiptDateTime.validate(value);
+}
 
 /** Thrown for any non-2xx response or refused request. `code` mirrors the server `error` field. */
 export class ApiError extends Error {
@@ -120,9 +127,9 @@ export function createReviewApiClient(opts: ClientOptions): ReviewApiClient {
       receipt.familyId === familyId &&
       receipt.guardianId === guardianId &&
       receipt.affirmationMethod === 'explicit_ui' &&
-      typeof receipt.grantedAt === 'string' &&
+      isReceiptTime(receipt.grantedAt) &&
       typeof receipt.policyVersion === 'string' &&
-      (receipt.revokedAt === null || typeof receipt.revokedAt === 'string') &&
+      (receipt.revokedAt === null || isReceiptTime(receipt.revokedAt)) &&
       Array.isArray(receipt.scopes) &&
       receipt.scopes.every((scope) =>
         [
@@ -188,8 +195,7 @@ export function createReviewApiClient(opts: ClientOptions): ReviewApiClient {
     async withdrawReceipt(id) {
       const record = await request('POST', '/v1/consents/' + enc(id) + '/revoke');
       const receipt = readReceipt(record.body, id);
-      if (!receipt.revokedAt || !Number.isFinite(Date.parse(receipt.revokedAt)))
-        throw new ApiError(502, 'invalid_withdrawal_receipt', null);
+      if (receipt.revokedAt === null) throw new ApiError(502, 'invalid_withdrawal_receipt', null);
       return receipt;
     },
     async listJobs() {

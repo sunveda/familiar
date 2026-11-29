@@ -108,7 +108,7 @@ describe('guardian consent receipt history', () => {
 });
 
 describe('withdraw an owned consent receipt', () => {
-  const withdrawnAt = '2026-03-02T16:09:03Z';
+  const withdrawnAt = '2026-03-02T16:09:03+09:00';
   const target = '/api/v1/consents/' + encodeURIComponent(receipt.id);
   const open = async () => {
     await userEvent.click(await screen.findByRole('button', { name: receipt.id }));
@@ -189,6 +189,22 @@ describe('withdraw an owned consent receipt', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Confirm withdrawal' }));
     expect(await screen.findByText('Withdrawn')).toBeVisible();
     expect(writes).toBe(2);
+  });
+
+  it('refuses a date-only withdrawal time on confirmation and on the subsequent refresh', async () => {
+    let sent = false;
+    mount(async (url, init) => {
+      if (init?.method === 'POST') sent = true;
+      if (url.includes('?')) return json({ consents: [receipt], nextCursor: null });
+      if (url.endsWith('/enrollments')) return json({ enrollments: [] });
+      return json({ consent: { ...receipt, revokedAt: sent ? '2026-03-02' : null } });
+    });
+    await open();
+    await userEvent.click(screen.getByRole('button', { name: 'Confirm withdrawal' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('outcome is unknown');
+    await userEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('invalid_receipt_details');
+    expect(screen.queryByText('Withdrawn')).toBeNull();
   });
 
   it('keeps a confirmed receipt when the linked-status refresh fails', async () => {
