@@ -17,11 +17,21 @@ export function SourcesPage() {
   );
 }
 
+function sourceIdentity(job: IngestJob) {
+  return JSON.stringify([job.id, job.sourceRef, job.requestedByGuardianId]);
+}
+
 function Sources() {
   const { t } = useI18n();
   const { ingest } = useSettings();
-  const [page, setPage] = useState<{ jobs: IngestJob[]; nextCursor: string | null }>();
+  const [page, setPage] = useState<{
+    jobs: IngestJob[];
+    nextCursor: string | null;
+    request: string[];
+  }>();
   const [anchors, setAnchors] = useState<string[]>([]);
+  // A refresh keeps the rows mounted but makes them unavailable until this read succeeds.
+  const currentPage = page?.request === anchors ? page : undefined;
   const [source, setSource] = useState('');
   const [busy, setBusy] = useState(true);
   const [needsRead, setNeedsRead] = useState(false);
@@ -48,7 +58,7 @@ function Sources() {
         if (!current) return;
         if (loaded.nextCursor !== null && anchors.includes(loaded.nextCursor))
           throw new ApiError(502, 'invalid_ingest_response', null);
-        setPage(loaded);
+        setPage({ ...loaded, request: anchors });
         setNeedsRead(false);
       } catch (cause) {
         if (current) {
@@ -67,7 +77,7 @@ function Sources() {
 
   function readPage(nextAnchors: string[], keepReceipt = false) {
     setBusy(true);
-    setPage(undefined);
+    if (nextAnchors.at(-1) !== anchors.at(-1)) setPage(undefined);
     setError(undefined);
     if (!keepReceipt) setNotice(undefined);
     focusList.current = !keepReceipt;
@@ -75,7 +85,7 @@ function Sources() {
   }
 
   async function save(target?: IngestJob) {
-    if (busy || writing.current || needsRead || !page) return;
+    if (busy || writing.current || needsRead || !currentPage) return;
     writing.current = true;
     setBusy(true);
     setError(undefined);
@@ -83,7 +93,10 @@ function Sources() {
     try {
       if (target) {
         const job = await ingest.stage(target);
-        setPage({ ...page, jobs: page.jobs.map((row) => (row.id === job.id ? job : row)) });
+        setPage({
+          ...currentPage,
+          jobs: currentPage.jobs.map((row) => (row.id === job.id ? job : row)),
+        });
         setNotice({ job, action: 'staged' });
       } else {
         const ref = source.trim();
@@ -107,7 +120,8 @@ function Sources() {
     setBusy(false);
   }
 
-  const disabled = busy || needsRead || !page;
+  const disabled = busy || needsRead || !currentPage;
+  const receiptOutsideList = notice && page && !page.jobs.some((row) => row.id === notice.job.id);
   function sourceAction(item: IngestJob) {
     if (item.status === 'staged') return <LessonConversion source={item} disabled={disabled} />;
     if (item.status === 'queued')
@@ -162,10 +176,11 @@ function Sources() {
             ? t('sources.busy')
             : ''}
       </p>
-      {notice &&
-        page &&
-        !page.jobs.some((row) => row.id === notice.job.id) &&
-        sourceAction(notice.job)}
+      {receiptOutsideList && (
+        <div key={sourceIdentity(notice.job)} hidden={!currentPage} inert={!currentPage}>
+          {sourceAction(notice.job)}
+        </div>
+      )}
       <h3 ref={listHeading} tabIndex={-1}>
         {t('sources.list')}
       </h3>
@@ -173,7 +188,7 @@ function Sources() {
         <button
           type="button"
           disabled={busy}
-          onClick={() => readPage([...anchors], !!notice && !page)}
+          onClick={() => readPage([...anchors], !!notice && (!currentPage || !!receiptOutsideList))}
         >
           {t('consent.refresh')}
         </button>
@@ -182,27 +197,27 @@ function Sources() {
             {t('sources.newer')}
           </button>
         )}
-        {page?.nextCursor && (
+        {currentPage?.nextCursor && (
           <button
             type="button"
             disabled={busy}
-            onClick={() => readPage([...anchors, page.nextCursor!])}
+            onClick={() => readPage([...anchors, currentPage.nextCursor!])}
           >
             {t('sources.older')}
           </button>
         )}
-        {!page && error && anchors.length > 0 && (
+        {!currentPage && error && anchors.length > 0 && (
           <button type="button" disabled={busy} onClick={() => readPage([])}>
             {t('sources.newest')}
           </button>
         )}
       </div>
-      {page && !page.jobs.length && (
+      {currentPage && !currentPage.jobs.length && (
         <p>{t(anchors.length ? 'sources.noOlder' : 'sources.empty')}</p>
       )}
-      <ul className="review-list">
+      <ul className="review-list" hidden={!currentPage} inert={!currentPage}>
         {page?.jobs.map((item) => (
-          <li key={item.id}>
+          <li key={sourceIdentity(item)}>
             <span>{item.sourceRef}</span>
             <span>
               {item.id} · {t(`status.${item.status}`)}

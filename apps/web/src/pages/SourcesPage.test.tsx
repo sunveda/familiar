@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import type { FetchLike } from '../api/client';
@@ -22,13 +22,11 @@ const row = {
 };
 const json = (data: object, status = 200) =>
   Response.json({ media: 'not_stored', ...data }, { status });
-function mount(fetchImpl: FetchLike, guardian = 'guardian') {
+function mount(fetchImpl: FetchLike, guardian = 'guardian', page = <SourcesPage />) {
   saveSettings({ familyId: family, guardianId: guardian, baseUrl: '/api' });
   return render(
     <I18nProvider initial="en">
-      <SettingsProvider fetchImpl={fetchImpl}>
-        <SourcesPage />
-      </SettingsProvider>
+      <SettingsProvider fetchImpl={fetchImpl}>{page}</SettingsProvider>
     </I18nProvider>,
   );
 }
@@ -187,32 +185,43 @@ describe('source history pages', () => {
     expect(writes).toEqual(['/ingest-api/jobs/' + older.id + '/stage', listPath]);
   });
 
-  it('keeps the registration receipt when a follow-up read fails and the source is older than page one', async () => {
-    const created = { ...row, id: 'saved', sourceRef: 'library:saved' };
+  it('keeps the receipt and its next action for a registration displaced beyond page one', async () => {
+    const created = { ...staged, status: 'queued' };
     let reads = 0;
-    let writes = 0;
-    mount(async (url, init) => {
-      if (url === firstPagePath && init?.method === 'GET') {
-        reads++;
-        if (reads === 2) throw Error('registration succeeded but refresh was interrupted');
-        return json({ familyId: family, jobs: sources.slice(0, 10), nextCursor: olderAnchor });
-      }
-      if (url === listPath && init?.method === 'POST') {
-        writes++;
-        return json({ job: created }, 201);
-      }
-      throw Error(url);
-    });
+    const writes: string[] = [];
+    const api = queueServer(async (target) => queued(target));
+    mount(
+      async (url, init) => {
+        if (init?.method === 'POST') writes.push(url);
+        if (url === firstPagePath && init?.method === 'GET') {
+          reads++;
+          if (reads === 2) throw Error('registration succeeded but refresh was interrupted');
+          return json({ familyId: family, jobs: sources.slice(0, 10), nextCursor: olderAnchor });
+        }
+        if (url === listPath && init?.method === 'POST') return json({ job: created }, 201);
+        if (url === '/ingest-api/jobs/staged%2Fa/stage') return json({ job: staged });
+        return api(url, init);
+      },
+      'guardian',
+      <App />,
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'Lesson sources' }));
     await screen.findByText(sources[0]!.sourceRef);
     await userEvent.type(screen.getByLabelText('Source reference'), created.sourceRef);
     await userEvent.click(screen.getByRole('button', { name: 'Register source' }));
     await screen.findByRole('alert');
-    expect(screen.getByText('Registration confirmed for saved.')).toBeInTheDocument();
-    await userEvent.click(screen.getByRole('button', { name: 'Refresh' }));
-    await screen.findByText(sources[0]!.sourceRef);
-    expect(screen.getAllByRole('listitem')).toHaveLength(10);
-    expect(await screen.findByRole('button', { name: 'Stage source saved' })).toBeEnabled();
-    expect(writes).toBe(1);
+    expect(screen.getByText('Registration confirmed for staged/a.')).toBeInTheDocument();
+    const refresh = screen.getByRole('button', { name: 'Refresh' });
+    await userEvent.click(refresh);
+    expect(within(screen.getByRole('main')).getAllByRole('listitem')).toHaveLength(10);
+    await userEvent.click(await screen.findByRole('button', { name: 'Stage source staged/a' }));
+    await userEvent.type(await openConversion(), 'my-profile');
+    await userEvent.click(screen.getByRole('button', { name: 'Queue demo conversion' }));
+    const open = { name: 'Open job in Review' };
+    await screen.findByRole('button', open);
+    await userEvent.click(refresh);
+    expect(await screen.findByRole('button', open)).toBeEnabled();
+    expect(writes).toEqual([listPath, '/ingest-api/jobs/staged%2Fa/stage', queuePath]);
   });
 
   it('retries a lost page read and returns to the newest sources when its cursor has expired', async () => {
@@ -374,7 +383,76 @@ describe('staged lesson conversion', () => {
   });
 });
 
+async function queueFromSources(fetchImpl: FetchLike) {
+  mount(fetchImpl, 'guardian', <App />);
+  await userEvent.click(screen.getByRole('button', { name: 'Lesson sources' }));
+  await userEvent.type(await openConversion(), 'my-profile');
+  await userEvent.click(screen.getByRole('button', { name: 'Queue demo conversion' }));
+  await screen.findByRole('button', { name: 'Open job in Review' });
+}
+
 describe('open a conversion receipt in Review', () => {
+  it('keeps the original receipt across a refresh and a failed read followed by retry', async () => {
+    let offline = false;
+    const writes: string[] = [];
+    const detailReads: string[] = [];
+    const jobId = 'confirmed/7';
+    const api = queueServer(async (target) => queued(target, jobId));
+    await queueFromSources(async (url, init) => {
+      if (init?.method === 'POST') writes.push(url);
+      if (url === firstPagePath && offline) throw Error('refresh interrupted');
+      if (url.startsWith('/api/jobs/')) {
+        detailReads.push(url);
+        return Response.json({
+          id: jobId,
+          familyId: family,
+          requestedByGuardianId: 'guardian',
+          kind: 'convert',
+          status: 'cancelled',
+          targetEnrollmentId: 'my-profile',
+          sourceRef: staged.sourceRef,
+          previewReady: false,
+          media: 'not_served',
+        });
+      }
+      return api(url, init);
+    });
+    const action = { name: 'Open job in Review' };
+    const refresh = screen.getByRole('button', { name: 'Refresh' });
+    await userEvent.click(refresh);
+    expect(await screen.findByRole('button', action)).toBeEnabled();
+    offline = true;
+    await userEvent.click(refresh);
+    await screen.findByRole('alert');
+    expect(screen.queryByRole('button', action)).not.toBeInTheDocument();
+    expect(detailReads).toEqual([]);
+    offline = false;
+    await userEvent.click(refresh);
+    await userEvent.click(await screen.findByRole('button', action));
+    await screen.findByText('Cancelled');
+    expect(screen.getByRole('heading', { name: jobId })).toBeInTheDocument();
+    expect(detailReads).toEqual(['/api/jobs/confirmed%2F7']);
+    expect(writes).toEqual([queuePath]);
+  });
+
+  it('drops a confirmed receipt when a refreshed source reuses the ID for another reference', async () => {
+    let current = staged;
+    const writes: string[] = [];
+    const api = queueServer(async (target) => queued(target));
+    await queueFromSources(async (url, init) => {
+      if (init?.method === 'POST') writes.push(url);
+      if (url === firstPagePath)
+        return json({ familyId: family, jobs: [current], nextCursor: null });
+      return api(url, init);
+    });
+    current = { ...staged, sourceRef: 'library:replacement' };
+    await userEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+    await screen.findByText(current.sourceRef);
+    expect(screen.queryByRole('button', { name: 'Open job in Review' })).not.toBeInTheDocument();
+    expect(await openConversion()).toHaveValue('');
+    expect(writes).toEqual([queuePath]);
+  });
+
   it.each([
     {
       language: 'en',
@@ -425,14 +503,7 @@ describe('open a conversion receipt in Review', () => {
         if (url === '/api/families/family%201/jobs') return Response.json({ jobs: [job] });
         return queue(url, init);
       };
-      saveSettings({ familyId: family, guardianId: 'guardian', baseUrl: '/api' });
-      render(
-        <I18nProvider initial="en">
-          <SettingsProvider fetchImpl={fetchImpl}>
-            <App />
-          </SettingsProvider>
-        </I18nProvider>,
-      );
+      mount(fetchImpl, 'guardian', <App />);
       await userEvent.click(screen.getByRole('button', { name: 'Lesson sources' }));
       await userEvent.type(await openConversion(), 'my-profile');
       expect(screen.queryByRole('button', { name: 'Open job in Review' })).not.toBeInTheDocument();
