@@ -125,6 +125,58 @@ describe('review-api HTTP stubs', () => {
     assert.equal(body.error, 'wrong_family');
   });
 
+  test('lists only the current guardian’s enrollment metadata and reflects deletion', async () => {
+    const familyId = 'list/family';
+    const headers = { ...stubAuth, 'x-family-id': familyId };
+    const target = 'list/enrollment';
+    store.putEnrollment(enrollment({ familyId, id: target }));
+    store.putEnrollment(enrollment({ familyId, id: 'other-guardian', guardianId: 'other' }));
+    store.putEnrollment(enrollment({ id: 'outside-family' }));
+    const url = base + '/families/' + encodeURIComponent(familyId) + '/enrollments';
+    assert.equal((await fetch(url)).status, 401);
+    assert.equal((await fetch(url, { headers: stubAuth })).status, 403);
+    const list = await fetch(url, { headers });
+    assert.equal(list.status, 200);
+    assert.equal(list.headers.get('cache-control'), 'private, no-store');
+    const summary = {
+      id: target,
+      modality: 'voice_and_face',
+      status: 'active',
+      createdAt: at,
+      revokedAt: null,
+      deletedAt: null,
+    };
+    assert.deepEqual(await list.json(), { enrollments: [summary] });
+    assert.deepEqual(
+      await (await fetch(url, { headers: { ...headers, 'x-guardian-id': 'empty' } })).json(),
+      {
+        enrollments: [],
+      },
+    );
+    for (const action of ['revoke', 'delete']) {
+      const result = await fetch(
+        base + '/enrollments/' + encodeURIComponent(target) + '/' + action,
+        {
+          method: 'POST',
+          headers,
+        },
+      );
+      assert.equal(result.status, 200);
+      const response = await (await fetch(url, { headers })).json();
+      const stored = store.getEnrollment(target)!;
+      assert.deepEqual(response, {
+        enrollments: [
+          {
+            ...summary,
+            status: action === 'revoke' ? 'revoked' : 'deleted',
+            revokedAt: stored.revokedAt,
+            deletedAt: stored.deletedAt,
+          },
+        ],
+      });
+    }
+  });
+
   test('withdraws consent across bound enrollments and unfinished local conversions', async () => {
     const familyId = 'withdraw-test',
       consentId = 'consent/withdraw',

@@ -8,6 +8,7 @@ import {
   type Enrollment,
   type EnrollmentId,
   type FamilyId,
+  type GuardianId,
   type Job,
   type JobId,
 } from '../../../packages/shared/src/index';
@@ -30,6 +31,7 @@ export interface ReviewStore {
   putJob(job: Job): void;
   getEnrollment(id: EnrollmentId): Enrollment | undefined;
   putEnrollment(enrollment: Enrollment): void;
+  listGuardianEnrollments(familyId: FamilyId, guardianId: GuardianId): Enrollment[];
   listEnrollmentsByConsent(consentId: ConsentRecordId): Enrollment[];
   getConsent(id: ConsentRecordId): ConsentRecord | undefined;
   putConsent(consent: ConsentRecord): void;
@@ -81,6 +83,11 @@ export function createMemoryStore(seed: MemorySeed = {}): ReviewStore {
     },
     putEnrollment(enrollment: Enrollment): void {
       enrollments.set(enrollment.id, enrollment);
+    },
+    listGuardianEnrollments(familyId, guardianId) {
+      return [...enrollments.values()].filter(
+        (enrollment) => enrollment.familyId === familyId && enrollment.guardianId === guardianId,
+      );
     },
     listEnrollmentsByConsent(consentId: ConsentRecordId): Enrollment[] {
       return [...enrollments.values()].filter((e) => e.consentRecordId === consentId);
