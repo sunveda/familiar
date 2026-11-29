@@ -125,6 +125,42 @@ describe('review-api HTTP stubs', () => {
     assert.equal(body.error, 'wrong_family');
   });
 
+  test('opens and decides jobs from a family queue using opaque resource IDs', async () => {
+    const familyId = 'example/family+1';
+    const id = '例 /?#%2F+';
+    const headers = { ...stubAuth, 'x-family-id': familyId };
+    store.putJob(job({ id, familyId }));
+    const list = await fetch(base + '/families/' + encodeURIComponent(familyId) + '/jobs', {
+      headers,
+    });
+    assert.equal(list.status, 200);
+    const { jobs } = (await list.json()) as { jobs: Job[] };
+    assert.equal(jobs[0]?.id, id);
+    const path = base + '/jobs/' + encodeURIComponent(jobs[0]!.id);
+    assert.equal((await fetch(path, { headers })).status, 200);
+    assert.equal((await fetch(path + '/preview', { headers })).status, 501);
+    assert.equal((await fetch(path + '/media', { headers: stubAuth })).status, 403);
+    const decision = await fetch(path + '/approve', { method: 'POST', headers });
+    assert.equal(decision.status, 200);
+    assert.equal(((await decision.json()) as { job: Job }).job.id, id);
+
+    store.putEnrollment(enrollment({ id, familyId }));
+    const enroll = base + '/enrollments/' + encodeURIComponent(id);
+    for (const action of ['revoke', 'delete']) {
+      const response = await fetch(enroll + '/' + action, { method: 'POST', headers });
+      assert.equal(response.status, 200);
+      assert.equal(((await response.json()) as { enrollmentId: string }).enrollmentId, id);
+    }
+  });
+
+  test('requires authentication before reporting an invalid encoded identifier', async () => {
+    const path = base + '/jobs/bad%';
+    assert.equal((await fetch(path)).status, 401);
+    const response = await fetch(path, { headers: stubAuth });
+    assert.equal(response.status, 400);
+    assert.deepEqual(await response.json(), { error: 'invalid_resource_id' });
+  });
+
   test('guardians can continue a filtered queue after deciding the previous job', async () => {
     const familyId = 'queue-test';
     const headers = { ...stubAuth, 'x-family-id': familyId };

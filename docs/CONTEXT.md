@@ -31,6 +31,8 @@ Repo: https://github.com/sunveda/familiar
 
 ## Current status (2026-11-29)
 
+- [PR #38](https://github.com/sunveda/familiar/pull/38) lets guardians open and decide queued jobs with encoded identifiers, including Unicode and embedded slashes.
+
 - The owner resumed specification-driven development and placed Familiar third, after Taxable and Health App. Use synthetic fixtures where an integration is blocked. CoE review and CoS merge responsibilities are described in the [development guide](development.md).
 - [PR #36](https://github.com/sunveda/familiar/pull/36) adds process-lifetime retry receipts for synthetic guardian approvals and rejections.
 

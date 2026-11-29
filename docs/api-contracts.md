@@ -57,6 +57,8 @@ Caveats, stated plainly:
 
 Each request reads current job states. A guardian can approve the anchor job and continue past it because the cursor identifies the job independently of its status. Refresh from the first page to see earlier jobs newly awaiting review. Both stub auth headers and family authorization apply before query or cursor validation. An unknown or foreign anchor yields `400 invalid_job_cursor`. Malformed limits, duplicate parameters and unknown statuses yield `400 invalid_job_query`. Requests without pagination or filtering continue to return the original complete list and response shape.
 
+Encode each family, job or enrollment identifier as one URL path segment (for example with `encodeURIComponent`). The API decodes the identifier once, including literal percent signs, Unicode and embedded slashes. An authenticated request with a malformed escape returns HTTP 400 and `invalid_resource_id`.
+
 ### Retrying a guardian decision
 
 Clients can send a single `Idempotency-Key` header with an approval or rejection. Generate a fresh opaque key for each new decision and reuse it if the response is lost. The local store accepts 1–128 characters and keeps successful responses for its lifetime. A repeated request by the same family and guardian for the same job and decision returns the original 200 body, including its timestamp and audit event. Reusing that key for another job or the opposite decision returns 409 `idempotency_conflict`. A malformed key returns 400 `invalid_idempotency_key`. Without a key, a second decision on a terminal job returns 409 `illegal_job_status`.
