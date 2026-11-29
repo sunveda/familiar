@@ -56,3 +56,9 @@ Landmarks (`banner` note, `nav`, `main`), skip link, labelled inputs, 44px targe
 2. Guardian queue, job details and confirmed demo decisions.
 3. Consent and enrollment UI.
 4. Convert job creation and ingest `sourceRef` form.
+
+### Start a pending demo enrollment
+
+In **Consent & enrollment**, open an active receipt that includes both voice and face enrollment. Choose **Start demo enrollment**, review the receipt ID, and confirm. The demo service creates a pending metadata record. The receipt shows the returned enrollment after checking its linked list. It collects no media. Additional inference or preview purposes are separate selections.
+
+If the result is uncertain, **Retry the same enrollment** reuses the original request key. Once the service has returned the enrollment ID, retry only reloads the receipt and linked list. If you leave the screen or reload the browser, reopen the receipt and check its linked enrollments before starting another. A withdrawal in another tab takes effect on the service and is reflected when the receipt is refreshed.

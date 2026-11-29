@@ -405,3 +405,101 @@ describe('granting explicit demo consent', () => {
     expect(screen.queryByRole('button', { name: 'Open receipt details' })).toBeNull();
   });
 });
+
+describe('starting a pending enrollment from its consent receipt', () => {
+  const eligible = { ...receipt, scopes: ['voice_enrollment', 'face_enrollment'] };
+  const item = {
+    id: 'enrollment-1',
+    modality: 'voice_and_face',
+    status: 'pending',
+    createdAt: '2026-01-01T01:00:00Z',
+    revokedAt: null,
+    deletedAt: null,
+  };
+  const target = '/api/v1/consents/' + encodeURIComponent(receipt.id);
+  async function selectReceipt() {
+    await userEvent.click(await screen.findByRole('button', { name: receipt.id }));
+    await screen.findByRole('heading', { name: 'Linked enrollments' });
+  }
+  it.each([
+    receipt,
+    { ...eligible, scopes: ['face_enrollment'] },
+    { ...eligible, revokedAt: item.createdAt },
+  ])('offers no enrollment start for a withdrawn or insufficient receipt', async (scoped) => {
+    mount(async (url) =>
+      url.includes('?')
+        ? json({ consents: [scoped], nextCursor: null })
+        : url.endsWith('/enrollments')
+          ? json({ enrollments: [] })
+          : json({ consent: scoped }),
+    );
+    await selectReceipt();
+    expect(screen.queryByRole('button', { name: 'Start demo enrollment' })).toBeNull();
+  });
+  it('cancels without writing and retries a lost response with the original key and empty body', async () => {
+    const keys: string[] = [];
+    mount(async (url, init) => {
+      if (url.includes('?')) return json({ consents: [eligible], nextCursor: null });
+      if (url.endsWith(target)) return json({ consent: eligible });
+      expect(url).toBe(target + '/enrollments');
+      if (init?.method === 'POST') {
+        expect(init.body).toBeUndefined();
+        const k = new Headers(init.headers).get('Idempotency-Key');
+        expect(k).toBeTruthy();
+        keys.push(k!);
+        if (keys.length === 1) throw new Error('response lost after commit');
+        if (keys.length === 2) return json({ error: 'slow_down' }, 429);
+        return json({ enrollment: item }, 200);
+      }
+      return json({ enrollments: keys.length ? [item] : [] });
+    });
+    await selectReceipt();
+    const button = (name: string) => screen.getByRole('button', { name });
+    await userEvent.click(button('Start demo enrollment'));
+    await userEvent.click(button('Cancel'));
+    expect(keys).toHaveLength(0);
+    await userEvent.click(button('Start demo enrollment'));
+    await userEvent.click(button('Create pending enrollment'));
+    for (let n = 0; n < 2; n++)
+      await userEvent.click(
+        await screen.findByRole('button', { name: 'Retry the same enrollment' }),
+      );
+    expect(
+      await screen.findByText('Enrollment linked to this receipt: enrollment-1'),
+    ).toBeVisible();
+    expect(screen.getByText('Pending', { exact: true })).toBeVisible();
+    expect(keys).toHaveLength(3);
+    expect(new Set(keys).size).toBe(1);
+  });
+  it('retries the scoped read alone after a confirmed write and reflects a later withdrawal', async () => {
+    let writes = 0,
+      reads = 0;
+    const ended = { ...eligible, revokedAt: item.createdAt };
+    mount(async (url, init) => {
+      if (url.includes('?')) return json({ consents: [eligible], nextCursor: null });
+      if (url.endsWith(target)) return json({ consent: writes ? ended : eligible });
+      if (init?.method === 'POST') {
+        writes++;
+        return json({ enrollment: item }, 201);
+      }
+      if (!writes) return json({ enrollments: [] });
+      reads++;
+      return json({
+        enrollments:
+          reads === 1
+            ? [{ ...item, id: 'unrelated' }]
+            : [{ ...item, status: 'revoked', revokedAt: item.createdAt }],
+      });
+    });
+    await selectReceipt();
+    await userEvent.click(screen.getByRole('button', { name: 'Start demo enrollment' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Create pending enrollment' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('unconfirmed');
+    expect(screen.queryByText('unrelated')).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Retry the same enrollment' }));
+    expect(await screen.findByText('Withdrawn', { exact: true })).toBeVisible();
+    expect(screen.getByText('Revoked', { exact: true })).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Start demo enrollment' })).toBeNull();
+    expect(writes).toBe(1);
+  });
+});
