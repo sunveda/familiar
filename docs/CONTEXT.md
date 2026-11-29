@@ -31,6 +31,8 @@ Repo: https://github.com/sunveda/familiar
 
 ## Current status (2026-11-29)
 
+- [PR #54](https://github.com/sunveda/familiar/pull/54) lets a guardian revoke one enrollment and cancels its unfinished conversions in the local review store. Sibling enrollments can continue using the same receipt.
+
 - [PR #53](https://github.com/sunveda/familiar/pull/53) adds keyed enrollment creation to the versioned local API. A guardian can start from a scoped consent receipt and recover the current status after a lost response.
 
 - [PR #52](https://github.com/sunveda/familiar/pull/52) publishes the guardian's enrollment list and status detail in the local versioned API. Both reads use the same metadata view as the unversioned family list. Withdrawing consent changes the status visible on the next read.

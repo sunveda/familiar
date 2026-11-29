@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Familiar local guardian consent and enrollment",
-    "version": "1.3.0",
+    "version": "1.4.0",
     "description": "Synthetic local review service. The two demo headers are claimed identifiers. Production guardian authentication is pending."
   },
   "servers": [
@@ -765,6 +765,123 @@
             }
           }
         }
+      }
+    },
+    "/enrollments/{id}/revoke": {
+      "post": {
+        "operationId": "revokeGuardianEnrollment",
+        "summary": "Revoke one of the acting guardian’s enrollments and cancel its unfinished local conversion jobs.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Opaque enrollment identifier encoded as a single path segment.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The revoked enrollment and its original revocation timestamp.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/EnrollmentDetail"
+                    },
+                    {
+                      "properties": {
+                        "enrollment": {
+                          "properties": {
+                            "status": {
+                              "const": "revoked"
+                            },
+                            "revokedAt": {
+                              "type": "string",
+                              "format": "date-time"
+                            }
+                          },
+                          "type": "object"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "description": "Enrollment metadata is private.",
+                "schema": {
+                  "type": "string",
+                  "enum": ["private, no-store"]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/IdentityRequired"
+          },
+          "400": {
+            "description": "The identifier is malformed or a body was supplied.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["error"],
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "enum": ["invalid_resource_id", "unexpected_body"]
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The enrollment is missing or belongs to a different guardian or family.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["error"],
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "enum": ["not_found"]
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A deleted enrollment cannot be revoked.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["error"],
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "enum": ["already_deleted"]
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        },
+        "description": "Send an empty request body. The consent receipt stays active if it was active before the request. Retrying a revoked enrollment returns the original revocation time."
       }
     }
   },

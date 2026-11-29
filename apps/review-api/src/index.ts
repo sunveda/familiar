@@ -148,7 +148,7 @@ export function createRouter(
     const resource =
       /^\/(families|jobs|enrollments|consents)\/([^/]+)(?:\/([^/]+))?\/?$/.exec(url) ??
       /^\/v1\/(consents)\/([^/]+)(?:\/(revoke|enrollments))?\/?$/.exec(url) ??
-      /^\/v1\/(enrollments)\/([^/]+)\/?$/.exec(url);
+      /^\/v1\/(enrollments)\/([^/]+)(?:\/(revoke))?\/?$/.exec(url);
     if (!resource) {
       json(res, 404, { error: 'not_found' });
       return;
@@ -162,7 +162,12 @@ export function createRouter(
       return;
     }
 
-    if (method === 'GET' && collection === 'enrollments' && !action && url.startsWith('/v1/')) {
+    const revokeOwnEnrollment = method === 'POST' && action === 'revoke';
+    if (
+      collection === 'enrollments' &&
+      url.startsWith('/v1/') &&
+      ((method === 'GET' && !action) || revokeOwnEnrollment)
+    ) {
       res.setHeader('Cache-Control', 'private, no-store');
       const enrollment = store.getEnrollment(id);
       if (
@@ -173,7 +178,17 @@ export function createRouter(
         json(res, 404, { error: 'not_found' });
         return;
       }
-      json(res, 200, { enrollment: enrollmentView(enrollment) });
+      if (!revokeOwnEnrollment) {
+        json(res, 200, { enrollment: enrollmentView(enrollment) });
+        return;
+      }
+      req.once('data', () => json(res, 400, { error: 'unexpected_body' }));
+      req.once('end', () => {
+        if (res.writableEnded) return;
+        const result = revokeEnrollmentInStore(store, id, nowIso(), ctx.guardianId, ctx.familyId);
+        if (result.ok) json(res, 200, { enrollment: enrollmentView(result.value.enrollment) });
+        else json(res, statusForFlowError(result.errorCode), { error: result.errorCode });
+      });
       return;
     }
 

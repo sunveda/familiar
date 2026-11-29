@@ -28,6 +28,8 @@ Illegal by design: anything → `pending` (create-only); `deleted → *` (termin
 
 Consent revocation in review-api (`revokeConsentInStore`) cascades: every same-family enrollment bound to that consent becomes `revoked` (see [consent.md](./consent.md)). The pure `revokeConsent` helper alone only sets `revokedAt`; convert still fails closed because `convertJobMayRun` checks consent directly.
 
+In the review store, revoking one enrollment also cancels its queued, running and review-pending conversion jobs with `enrollment_revoked`. A repeat preserves the revocation timestamp and checks for outstanding jobs again. Withdrawing the receipt applies the same cancellation to all bound enrollments with `consent_revoked`.
+
 ## 2. Ingest job (`kind: 'ingest'`)
 
 ```mermaid
