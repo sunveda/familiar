@@ -25,7 +25,8 @@ export function approvedLessons(store: ReviewStore, familyId: string) {
       !event.subjectRef?.trim() ||
       event.metadata.previousStatus !== 'needs_review' ||
       event.metadata.newStatus !== 'approved' ||
-      !isAuditTime(event.at)
+      !isAuditTime(event.at) ||
+      !Number.isFinite(Date.parse(event.at))
     )
       continue;
     const job = store.getJob(event.subjectRef);

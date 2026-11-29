@@ -10,6 +10,7 @@ const familyId = 'family/%2F';
 const jobId = 'lesson /音%2F';
 const early = '2026-11-30T10:00:00.000Z';
 const later = '2026-11-30T10:00:01.000Z';
+const leapSecond = '2016-12-31T23:59:60Z';
 const headers = { 'x-family-id': familyId, 'x-guardian-id': 'guardian' };
 const job: Job = {
   id: jobId,
@@ -61,6 +62,7 @@ test('activity exposes scoped job events in append order and preserves repeated 
     audit('wrong-family', 'review_approved', later, { familyId: 'another-family' }),
     audit('shared-id', 'convert_refused', early),
     audit('same-subject-enrollment', 'enrollment_deleted', early),
+    audit('leap-second', 'convert_queued', leapSecond),
     audit('invalid-time', 'convert_refused', '2026-02-30T10:00:00Z'),
     audit('decision', 'review_rejected', early),
     audit('decision', 'review_approved', later),
@@ -76,6 +78,7 @@ test('activity exposes scoped job events in append order and preserves repeated 
     events: [
       { id: 'shared-id', kind: 'convert_queued', at: later },
       { id: 'shared-id', kind: 'convert_refused', at: early },
+      { id: 'leap-second', kind: 'convert_queued', at: leapSecond },
       { id: 'decision', kind: 'review_rejected', at: early },
       { id: 'decision', kind: 'review_approved', at: later },
     ],
