@@ -31,6 +31,8 @@ Repo: https://github.com/sunveda/familiar
 
 ## Current status (2026-11-29)
 
+- [PR #45](https://github.com/sunveda/familiar/pull/45) adds a guardian’s paginated consent history to the local review API, including active and withdrawn receipts.
+
 - [PR #44](https://github.com/sunveda/familiar/pull/44) lets guardians start a pending local enrollment from their own consent receipt. Keyed retries return the current record. Capture and activation remain planned.
 
 - [PR #43](https://github.com/sunveda/familiar/pull/43) adds an owner-scoped enrollment list to the local guardian review API. It reflects revocation and deletion and exposes only lifecycle metadata.

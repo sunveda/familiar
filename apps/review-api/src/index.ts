@@ -27,6 +27,7 @@ import {
   revokeConsentInStore,
   revokeEnrollmentInStore,
 } from './flow';
+import { consentHistory } from './consent-history';
 import { demoConsentPolicy, grantFromRequest } from './grant';
 import { enrollmentView, startEnrollment } from './start-enrollment';
 import { createMemoryStore, type ReviewStore } from './store';
@@ -101,6 +102,13 @@ export function createRouter(
 
     if (method === 'GET' && url === '/consent-policy') {
       json(res, 200, demoConsentPolicy);
+      return;
+    }
+
+    if (method === 'GET' && url === '/consents') {
+      res.setHeader('Cache-Control', 'private, no-store');
+      const result = consentHistory(store, ctx, new URLSearchParams(req.url?.slice(url.length)));
+      json(res, result.status, result.body);
       return;
     }
 

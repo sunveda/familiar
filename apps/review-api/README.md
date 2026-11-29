@@ -18,6 +18,7 @@ Guardian sequence: [docs/guardian-flow.md](../../docs/guardian-flow.md). Convert
 | `POST` | `/jobs/:id/approve` | `needs_review` → `approved`; appends `review_approved` |
 | `POST` | `/jobs/:id/reject` | `needs_review` → `rejected`; appends `review_rejected` |
 | `GET` | `/consent-policy` | Show the demo policy version and offered scopes |
+| `GET` | `/consents` | List the current guardian’s receipts, newest first. Filter by `status=active` or `status=withdrawn` and page using `limit` and `cursor`. |
 | `POST` | `/consents` | Record a guardian’s explicit scope selections |
 | `GET` | `/consents/:id` | Reopen the granting guardian’s current receipt, including its withdrawal time |
 | `POST` | `/consents/:id/revoke` | Withdraw consent, revoke bound enrollments and cancel unfinished conversions in this review store |

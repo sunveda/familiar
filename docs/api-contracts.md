@@ -33,6 +33,7 @@ Derived from code in [`apps/review-api/src/index.ts`](../apps/review-api/src/ind
 | --- | --- | --- | --- | --- |
 | GET | `/consent-policy` | stub guardian | `200` with the synthetic version and offered scope descriptions | 401 |
 | POST | `/consents` | stub guardian | `201` with the guardian's consent record, or `200` on a matching keyed retry | 400, 401, 409, 413, 415 |
+| GET | `/consents` | granting guardian and family | `200 {"consents": […], "nextCursor": …}` | 400 invalid query or cursor, 401 missing identity |
 | GET | `/consents/:id` | granting guardian and family | `200 {"consent": …}` containing the current grant and withdrawal time, with `Cache-Control: private, no-store` | 400 malformed ID, 401 missing identity, 404 unknown or outside the guardian’s scope |
 | POST | `/consents/:id/revoke` | family-scoped stub | `200` with consent ID, original withdrawal time, newly revoked enrollment IDs, cancelled local job IDs and a metadata-only audit event | 401, 403, 404 |
 | GET | `/health` | none | `200 {"ok":true,"service":"review-api","ml":false,"media":"not_served"}` | none |
@@ -56,6 +57,12 @@ Caveats, stated plainly:
 - Approve/reject require only a same-family caller; there is no check that the caller is a guardian record (no directory exists) and no kid/guardian distinction beyond claimed headers.
 - Consent withdrawal uses the same-family route above. Retrying preserves the withdrawal time and also repairs unfinished local conversions that were added after withdrawal. The local grant route accepts explicit affirmation for the current demo policy. Guardians can create pending metadata from their own active consent. Capture sessions and activation are planned. [Withdrawal behavior](./consent.md)
 - `convertJobMayRun` in revoke/delete responses is computed via a probe job; after revoke/delete it is `false`.
+
+### Consent history
+
+`GET /consents` returns `{ consents, nextCursor }` under the current stub family and guardian headers. Each row has the same fields as the individual receipt. Results are newest first by grant instant, then ascending receipt ID. Omit `status` to include all receipts, or use `active` or `withdrawn`. The default page size is 25 and `limit` accepts 1–100. Pass the URL-encoded last receipt ID from `nextCursor` to continue. A null cursor ends the list.
+
+Withdrawing a receipt between page requests preserves its position as a cursor. Refresh from the first page to see new grants. Authentication precedes query validation. Unknown and out-of-scope cursors share the same `400 invalid_consent_cursor` response. Invalid filters, limits, unknown parameters and repeated parameters return `400 invalid_consent_query`.
 
 ### Paging the guardian queue
 
