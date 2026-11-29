@@ -1,6 +1,6 @@
 # Web client (`apps/web`)
 
-Status: **reference client, stub level**. React 19 + Vite + TypeScript (strict), exact-pinned deps, Vitest + Testing Library. Implements the web column of [clients.md](./clients.md) against the routes in [api-contracts.md](./api-contracts.md).
+Status: **reference client with a synthetic guardian review queue**. React 19 + Vite + TypeScript (strict), exact-pinned deps, Vitest + Testing Library. Implements the web column of [clients.md](./clients.md) against the routes in [api-contracts.md](./api-contracts.md).
 
 ## Hard rules (enforced in code and tests)
 
@@ -30,7 +30,11 @@ npm run test -w @familiar/web       # Vitest (jsdom)
 npm run build -w @familiar/web      # typecheck + production build
 ```
 
-`baseUrl` defaults to `/api`. review-api currently has no server entry point, so run against a mock or your own harness; the Python services have loopback entry points ([python-services.md](./python-services.md)).
+## Review a synthetic job
+
+Run `npm run start -w @familiar/review-api` in one terminal and `npm run dev -w @familiar/web` in another. Open the Vite URL. In **Dev settings**, keep `/api` and enter `demo-family` and `demo-guardian`. The dev server forwards API requests to the loopback review service on port 3000. Set `REVIEW_API_PORT` in both terminals to choose another port.
+
+Open **Review**, choose `demo-job`, and inspect its target enrollment and source reference. The local backend provides metadata and reports that playback is unavailable. Choose a demo approval or rejection, then confirm or cancel. A recorded decision shows the server's new status and audit ID. After a request error, refresh the job to see the server's current status before making another decision. Return to the queue to reload pending jobs. Restart the demo API to reset its synthetic state.
 
 ## Accessibility and i18n
 
@@ -39,6 +43,6 @@ Landmarks (`banner` note, `nav`, `main`), skip link, labelled inputs, 44px targe
 ## Slices
 
 1. Scaffold, typed client, dev settings, shell (this doc's baseline).
-2. Guardian review UI (planned in the same series).
+2. Guardian queue, job details and confirmed demo decisions.
 3. Consent and enrollment UI.
 4. Convert job creation and ingest `sourceRef` form.

@@ -124,3 +124,33 @@ td {
     padding: 8px;
   }
 }
+
+.review-list {
+  list-style: none;
+  padding: 0;
+}
+.review-list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+  padding: 0.6rem 0;
+  border-bottom: 1px solid #ccc;
+}
+.review-list,
+.review-detail {
+  overflow-wrap: anywhere;
+}
+.review-detail dl {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 0.5rem 1rem;
+  padding: 1rem;
+  background: #fff;
+}
+.review-detail dt {
+  font-weight: 600;
+}
+.review-detail dd {
+  margin: 0;
+}
