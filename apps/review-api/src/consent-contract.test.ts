@@ -380,6 +380,34 @@ test('the published guardian consent and enrollment contract describes the runni
       assert.deepEqual(first, await check('/enrollments/{id}', detail, 200));
       const active = store.getEnrollment(id)!;
       assert.equal(active.status, 'active');
+      cleanupOnly.putEnrollment(active);
+      assert.deepEqual(
+        activateSyntheticEnrollment(
+          cleanupOnly,
+          id,
+          {
+            familyId: own.familyId,
+            guardianId: own.guardianId,
+            mode: 'stub',
+          },
+          own.grantedAt,
+        ),
+        { status: 200, body: first },
+      );
+      cleanupOnly.putConsent({ ...own, revokedAt: own.grantedAt });
+      assert.equal(
+        activateSyntheticEnrollment(
+          cleanupOnly,
+          id,
+          {
+            familyId: own.familyId,
+            guardianId: own.guardianId,
+            mode: 'stub',
+          },
+          own.grantedAt,
+        ).status,
+        409,
+      );
       assert.ok(active.artifactRef);
       const saved = artifacts.get(own.familyId, id, active.artifactRef);
       assert.ok(saved.ok);

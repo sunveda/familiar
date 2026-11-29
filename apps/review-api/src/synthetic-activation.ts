@@ -35,13 +35,13 @@ export function activateSyntheticEnrollment(
     return transition.errorCode === 'consent_revoked'
       ? { status: 409, body: { error: 'consent_revoked' } }
       : { status: 403, body: { error: 'insufficient_consent' } };
-  if (!store.syntheticSamples) return { status: 503, body: { error: 'sample_unavailable' } };
   if (enrollment.status === 'active') {
     if (enrollment.artifactRef?.contentType !== markerType)
       return { status: 409, body: { error: 'illegal_transition' } };
     return { status: 200, body: { enrollment: enrollmentView(enrollment) } };
   }
   if (enrollment.artifactRef) return { status: 409, body: { error: 'illegal_transition' } };
+  if (!store.syntheticSamples) return { status: 503, body: { error: 'sample_unavailable' } };
   let sample;
   try {
     sample = store.syntheticSamples.put({
