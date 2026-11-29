@@ -199,7 +199,7 @@ def queue_convert_from_ingest(
         return _fail("kid_profile_not_target")
 
     stamp = _now(at)
-    actor = actor_guardian_id or str(ingest_job["requestedByGuardianId"])
+    actor = actor_guardian_id if actor_guardian_id is not None else ingest_job.get("requestedByGuardianId")
     enrollment = store.get_enrollment(target)
     if enrollment is None:
         refused_job = {
@@ -237,19 +237,8 @@ def queue_convert_from_ingest(
         store.record_intended_audit(event)
         return {**_fail("convert_refused"), "intendedAudit": event}
 
-    request = ConvertRequest(
-        family_id=str(ingest_job["familyId"]),
-        guardian_id=actor,
-        enrollment_id=str(enrollment["id"]),
-        enrollment_family_id=str(enrollment["familyId"]),
-        enrollment_status=str(enrollment["status"]),
-        consent_id=consent.get("id"),
-        consent_family_id=str(consent["familyId"]),
-        consent_revoked=consent.get("revokedAt") is not None,
-        consent_scopes=tuple(consent.get("scopes") or ()),
-        enrollment_consent_id=enrollment.get("consentRecordId"),
-        enrollment_guardian_id=enrollment.get("guardianId"),
-        consent_guardian_id=consent.get("guardianId"),
+    request = ConvertRequest.from_records(
+        ingest_job.get("familyId"), actor, target, enrollment, consent
     )
 
     try:

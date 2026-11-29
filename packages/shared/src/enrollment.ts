@@ -21,6 +21,7 @@
 
 import {
   consentBindsEnrollment,
+  consentHasScopes,
   consentIsActive,
   type ConsentRecord,
   type ConsentScope,
@@ -70,7 +71,7 @@ export function consentHasEnrollmentScopes(
   consent: ConsentRecord,
   modality: EnrollmentModality,
 ): boolean {
-  return enrollmentScopesForModality(modality).every((scope) => consent.scopes.includes(scope));
+  return consentHasScopes(consent, enrollmentScopesForModality(modality));
 }
 
 function fail(errorCode: EnrollmentTransitionErrorCode): EnrollmentTransitionResult {

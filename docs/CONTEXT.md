@@ -32,7 +32,7 @@ Repo: https://github.com/sunveda/familiar
 
 ## Current status (2026-11-29)
 
-- [PR #48](https://github.com/sunveda/familiar/pull/48) checks the enrolled guardian against the consent signer in the shared convert gate, ingest handoff and Python runner. A requester in the same family can still select a different guardian who has consented.
+- [PR #48](https://github.com/sunveda/familiar/pull/48) checks the enrolled guardian against the consent signer in the shared convert gate, ingest handoff and Python runner. The gate also requires an explicit unrevoked state, a list of scopes and an exact target record. A requester in the same family can still select a different guardian who has consented.
 
 ## Earlier status (2026-09-15)
 

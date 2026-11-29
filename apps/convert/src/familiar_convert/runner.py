@@ -46,8 +46,8 @@ def _gate(
     abuse_hook: ConvertAbuseHook | None,
 ) -> str | None:
     """Return None if the job may run, else a short refusal reason code."""
-    target = str(job.get("targetEnrollmentId") or "").strip()
-    if not target:
+    target = job.get("targetEnrollmentId")
+    if not isinstance(target, str) or not target.strip():
         return "missing_target_enrollment"
     if store.get_kid_profile(target) is not None:
         return "kid_profile_not_target"
@@ -57,19 +57,8 @@ def _gate(
     consent = store.get_consent(str(enrollment.get("consentRecordId") or ""))
     if consent is None:
         return "consent_missing"
-    request = ConvertRequest(
-        family_id=str(job["familyId"]),
-        guardian_id=str(job["requestedByGuardianId"]),
-        enrollment_id=str(enrollment["id"]),
-        enrollment_family_id=str(enrollment["familyId"]),
-        enrollment_status=str(enrollment["status"]),
-        consent_id=consent.get("id"),
-        consent_family_id=str(consent["familyId"]),
-        consent_revoked=consent.get("revokedAt") is not None,
-        consent_scopes=tuple(consent.get("scopes") or ()),
-        enrollment_consent_id=enrollment.get("consentRecordId"),
-        enrollment_guardian_id=enrollment.get("guardianId"),
-        consent_guardian_id=consent.get("guardianId"),
+    request = ConvertRequest.from_records(
+        job.get("familyId"), job.get("requestedByGuardianId"), target, enrollment, consent
     )
     try:
         queue_convert_job(request, abuse_hook=abuse_hook)

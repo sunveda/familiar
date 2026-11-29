@@ -180,7 +180,7 @@
       "enrollment": {
         "id": "enr_1",
         "familyId": "fam_1",
-        "guardianId": "\ufeff",
+        "guardianId": "﻿",
         "consentRecordId": "cns_1",
         "modality": "voice_and_face",
         "status": "active",
@@ -192,7 +192,7 @@
       "consent": {
         "id": "cns_1",
         "familyId": "fam_1",
-        "guardianId": "\ufeff",
+        "guardianId": "﻿",
         "policyVersion": "stub-0",
         "grantedAt": "2026-01-01T00:00:00.000Z",
         "revokedAt": null,
@@ -459,6 +459,207 @@
       },
       "enrollment": {
         "id": "enr_1",
+        "familyId": "fam_1",
+        "guardianId": "grd_1",
+        "consentRecordId": "cns_1",
+        "modality": "voice_and_face",
+        "status": "active",
+        "artifactRef": null,
+        "createdAt": "2026-01-01T00:00:00.000Z",
+        "revokedAt": null,
+        "deletedAt": null
+      },
+      "consent": {
+        "id": "cns_1",
+        "familyId": "fam_1",
+        "guardianId": "grd_1",
+        "policyVersion": "stub-0",
+        "grantedAt": "2026-01-01T00:00:00.000Z",
+        "revokedAt": null,
+        "affirmationMethod": "explicit_ui",
+        "scopes": ["voice_enrollment", "face_enrollment", "inference_on_family_content"]
+      }
+    },
+    {
+      "id": "refuses_missing_revocation_evidence",
+      "expectMayRun": false,
+      "appliesTo": ["typescript", "python"],
+      "notes": "An active receipt must explicitly carry revokedAt null.",
+      "job": {
+        "id": "job_1",
+        "familyId": "fam_1",
+        "requestedByGuardianId": "grd_1",
+        "kind": "convert",
+        "status": "queued",
+        "targetEnrollmentId": "enr_1",
+        "sourceRef": null,
+        "createdAt": "2026-01-01T00:00:00.000Z",
+        "updatedAt": "2026-01-01T00:00:00.000Z",
+        "errorCode": null
+      },
+      "enrollment": {
+        "id": "enr_1",
+        "familyId": "fam_1",
+        "guardianId": "grd_1",
+        "consentRecordId": "cns_1",
+        "modality": "voice_and_face",
+        "status": "active",
+        "artifactRef": null,
+        "createdAt": "2026-01-01T00:00:00.000Z",
+        "revokedAt": null,
+        "deletedAt": null
+      },
+      "consent": {
+        "id": "cns_1",
+        "familyId": "fam_1",
+        "guardianId": "grd_1",
+        "policyVersion": "stub-0",
+        "grantedAt": "2026-01-01T00:00:00.000Z",
+        "affirmationMethod": "explicit_ui",
+        "scopes": ["voice_enrollment", "face_enrollment", "inference_on_family_content"]
+      }
+    },
+    {
+      "id": "refuses_scope_map",
+      "expectMayRun": false,
+      "appliesTo": ["typescript", "python"],
+      "notes": "A scope map is not a list of granted scope names.",
+      "job": {
+        "id": "job_1",
+        "familyId": "fam_1",
+        "requestedByGuardianId": "grd_1",
+        "kind": "convert",
+        "status": "queued",
+        "targetEnrollmentId": "enr_1",
+        "sourceRef": null,
+        "createdAt": "2026-01-01T00:00:00.000Z",
+        "updatedAt": "2026-01-01T00:00:00.000Z",
+        "errorCode": null
+      },
+      "enrollment": {
+        "id": "enr_1",
+        "familyId": "fam_1",
+        "guardianId": "grd_1",
+        "consentRecordId": "cns_1",
+        "modality": "voice_and_face",
+        "status": "active",
+        "artifactRef": null,
+        "createdAt": "2026-01-01T00:00:00.000Z",
+        "revokedAt": null,
+        "deletedAt": null
+      },
+      "consent": {
+        "id": "cns_1",
+        "familyId": "fam_1",
+        "guardianId": "grd_1",
+        "policyVersion": "stub-0",
+        "grantedAt": "2026-01-01T00:00:00.000Z",
+        "revokedAt": null,
+        "affirmationMethod": "explicit_ui",
+        "scopes": {
+          "inference_on_family_content": true
+        }
+      }
+    },
+    {
+      "id": "refuses_matching_empty_family",
+      "expectMayRun": false,
+      "appliesTo": ["typescript", "python"],
+      "notes": "Matching blank family fields do not identify a tenant.",
+      "job": {
+        "id": "job_1",
+        "familyId": " ",
+        "requestedByGuardianId": "grd_1",
+        "kind": "convert",
+        "status": "queued",
+        "targetEnrollmentId": "enr_1",
+        "sourceRef": null,
+        "createdAt": "2026-01-01T00:00:00.000Z",
+        "updatedAt": "2026-01-01T00:00:00.000Z",
+        "errorCode": null
+      },
+      "enrollment": {
+        "id": "enr_1",
+        "familyId": " ",
+        "guardianId": "grd_1",
+        "consentRecordId": "cns_1",
+        "modality": "voice_and_face",
+        "status": "active",
+        "artifactRef": null,
+        "createdAt": "2026-01-01T00:00:00.000Z",
+        "revokedAt": null,
+        "deletedAt": null
+      },
+      "consent": {
+        "id": "cns_1",
+        "familyId": " ",
+        "guardianId": "grd_1",
+        "policyVersion": "stub-0",
+        "grantedAt": "2026-01-01T00:00:00.000Z",
+        "revokedAt": null,
+        "affirmationMethod": "explicit_ui",
+        "scopes": ["voice_enrollment", "face_enrollment", "inference_on_family_content"]
+      }
+    },
+    {
+      "id": "refuses_unidentified_requester",
+      "expectMayRun": false,
+      "appliesTo": ["typescript", "python"],
+      "notes": "The requester can differ from the subject but must be identified.",
+      "job": {
+        "id": "job_1",
+        "familyId": "fam_1",
+        "requestedByGuardianId": "",
+        "kind": "convert",
+        "status": "queued",
+        "targetEnrollmentId": "enr_1",
+        "sourceRef": null,
+        "createdAt": "2026-01-01T00:00:00.000Z",
+        "updatedAt": "2026-01-01T00:00:00.000Z",
+        "errorCode": null
+      },
+      "enrollment": {
+        "id": "enr_1",
+        "familyId": "fam_1",
+        "guardianId": "grd_1",
+        "consentRecordId": "cns_1",
+        "modality": "voice_and_face",
+        "status": "active",
+        "artifactRef": null,
+        "createdAt": "2026-01-01T00:00:00.000Z",
+        "revokedAt": null,
+        "deletedAt": null
+      },
+      "consent": {
+        "id": "cns_1",
+        "familyId": "fam_1",
+        "guardianId": "grd_1",
+        "policyVersion": "stub-0",
+        "grantedAt": "2026-01-01T00:00:00.000Z",
+        "revokedAt": null,
+        "affirmationMethod": "explicit_ui",
+        "scopes": ["voice_enrollment", "face_enrollment", "inference_on_family_content"]
+      }
+    },
+    {
+      "id": "refuses_record_different_from_target",
+      "expectMayRun": false,
+      "appliesTo": ["typescript", "python"],
+      "notes": "The stored enrollment must identify the explicitly selected target.",
+      "job": {
+        "id": "job_1",
+        "familyId": "fam_1",
+        "requestedByGuardianId": "grd_1",
+        "kind": "convert",
+        "status": "queued",
+        "targetEnrollmentId": "enr_1",
+        "sourceRef": null,
+        "createdAt": "2026-01-01T00:00:00.000Z",
+        "updatedAt": "2026-01-01T00:00:00.000Z",
+        "errorCode": null
+      },
+      "enrollment": {
+        "id": "different-target",
         "familyId": "fam_1",
         "guardianId": "grd_1",
         "consentRecordId": "cns_1",

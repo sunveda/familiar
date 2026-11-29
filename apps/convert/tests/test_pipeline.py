@@ -56,21 +56,9 @@ def _request_from_case(case: dict[str, object]) -> ConvertRequest:
     assert isinstance(job, dict)
     assert isinstance(enrollment, dict)
     assert isinstance(consent, dict)
-    target = job.get("targetEnrollmentId")
-    revoked_at = consent.get("revokedAt")
-    return ConvertRequest(
-        family_id=str(job["familyId"]),
-        guardian_id=str(job["requestedByGuardianId"]),
-        enrollment_id="" if target is None else str(target),
-        enrollment_family_id=str(enrollment["familyId"]),
-        enrollment_status=str(enrollment["status"]),
-        consent_id=str(consent["id"]),
-        consent_family_id=str(consent["familyId"]),
-        consent_revoked=revoked_at is not None,
-        consent_scopes=tuple(consent["scopes"]),  # type: ignore[arg-type]
-        enrollment_consent_id=enrollment["consentRecordId"],
-        enrollment_guardian_id=enrollment.get("guardianId"),
-        consent_guardian_id=consent.get("guardianId"),
+    return ConvertRequest.from_records(
+        job.get("familyId"), job.get("requestedByGuardianId"), job.get("targetEnrollmentId"),
+        enrollment, consent,
     )
 
 
