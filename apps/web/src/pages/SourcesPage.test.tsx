@@ -182,6 +182,32 @@ describe('staged lesson conversion', () => {
     expect(keys).toEqual([keys[0], keys[0]]);
   });
 
+  it('keeps the retry key when a successful response arrives after navigating away', async () => {
+    const keys: string[] = [];
+    let finish!: (response: Response) => void;
+    const api = queueServer(async (target, key) => {
+      keys.push(key);
+      if (keys.length === 1)
+        return new Promise<Response>((resolve) => {
+          finish = resolve;
+        });
+      return queued(target);
+    });
+    const first = mount(api);
+    await userEvent.type(await openConversion(), 'my-profile');
+    await userEvent.click(screen.getByRole('button', { name: 'Queue demo conversion' }));
+    first.unmount();
+    finish(queued('my-profile'));
+    mount(api);
+    expect(await openConversion()).toHaveValue('my-profile');
+    await userEvent.click(screen.getByRole('button', { name: 'Retry the same request' }));
+    await screen.findByText(
+      'Demo job job-7 was queued for source staged/a with enrollment my-profile.',
+    );
+    expect(keys).toHaveLength(2);
+    expect(keys[1]).toBe(keys[0]);
+  });
+
   it('allows another explicit choice after a lost response is followed by a consent refusal', async () => {
     const keys: string[] = [];
     mount(

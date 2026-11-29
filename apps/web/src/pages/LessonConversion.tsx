@@ -113,8 +113,16 @@ function ConversionForm({
     };
   }, [client]);
   useEffect(() => {
-    if (jobId) receipt.current?.focus();
-  }, [jobId]);
+    if (jobId) {
+      // Retire the key only once a mounted form has rendered the receipt.
+      remember(slot, null);
+      receipt.current?.focus();
+    }
+  }, [jobId, slot]);
+
+  useEffect(() => {
+    if (error && !attempt) remember(slot, null);
+  }, [error, attempt, slot]);
 
   async function submit() {
     if (busy.current || disabled || !target.trim() || jobId) return;
@@ -127,13 +135,11 @@ function ConversionForm({
       setTarget(write.target);
       remember(slot, write);
       const job = await client.queueConversion(sourceId, write.target, write.key);
-      remember(slot, null);
       setAttempt(null);
       setJobId(job);
     } catch (cause) {
       // The service replays a successful receipt before evaluating a fresh refusal.
       if (cause instanceof ApiError && [400, 401, 403, 404, 409, 413, 415].includes(cause.status)) {
-        remember(slot, null);
         setAttempt(null);
       }
       setError({ cause });
