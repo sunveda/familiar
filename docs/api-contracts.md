@@ -2,7 +2,9 @@
 
 Derived from code in [`apps/review-api/src/index.ts`](../apps/review-api/src/index.ts), [`apps/ingest/.../http.py`](../apps/ingest/src/familiar_ingest/http.py) and [`apps/convert/.../http.py`](../apps/convert/src/familiar_convert/http.py). These are **stub, in-memory** HTTP surfaces: no persistence, no ML, no media. All example ids and values are synthetic.
 
-The local review service publishes its first OpenAPI 3.1 contract at `GET /v1/openapi.json`. The document covers three GET operations: `/v1/consent-policy`, `/v1/consents` and `/v1/consents/{id}`. Both claimed demo identity headers are required on each read. Receipt pages and details return `Cache-Control: private, no-store`. The existing unversioned routes use the same handlers. [OpenAPI document](../api/openapi.json)
+The local review service publishes its OpenAPI 3.1 contract at `GET /v1/openapi.json`. Clients can read the synthetic policy, list and reopen receipts, grant consent and withdraw their own receipt. Each operation requires the claimed family and guardian headers. Receipt responses carry `Cache-Control: private, no-store`. [OpenAPI document](../api/openapi.json)
+
+Send the current policy version, affirmative selection and chosen scopes to `POST /v1/consents` with a fresh `Idempotency-Key` per grant. A retry with the same scopes returns the current receipt, including a later withdrawal. A different selection with the same key returns 409. Call `POST /v1/consents/{id}/revoke` to withdraw a receipt. That action returns the updated receipt and preserves the original withdrawal time on retry. The unversioned family-scoped demo withdrawal still returns cascade details.
 
 Pass the returned `nextCursor` to the next list request with URL query encoding. Encode a receipt ID as one path segment for a detail request. A missing or foreign receipt returns 404. A withdrawn receipt retains its original grant details and reports its withdrawal timestamp.
 
@@ -170,7 +172,7 @@ Exported from `packages/shared`: `convertJobMayRun`, `activateEnrollment`, `revo
 
 Remaining work:
 
-- Expand the consent-read OpenAPI 3.1 contract to the other services and generate TypeScript, Swift and Kotlin clients ([ADR 0009](./adr/0009-client-stack.md), [clients.md](./clients.md#2-shared-api-contract)); versioned under `/v1`; conformance tests against the Python and TS servers.
+- Expand the consent OpenAPI 3.1 contract to the other services and generate TypeScript, Swift and Kotlin clients ([ADR 0009](./adr/0009-client-stack.md), [clients.md](./clients.md#2-shared-api-contract)); versioned under `/v1`; conformance tests against the Python and TS servers.
 - Unify response envelopes (ingest bare job vs convert wrapped), structured error schema, pagination for other list routes, idempotency keys on additional POST routes.
 - Replace stub headers with IdP-verified bearer tokens; derive `guardianId`/`familyId` from the token, never from client-supplied headers.
 - New endpoints: family/guardian/kid-profile management, consent grant, production withdrawal with verified identity, enrollment create/activate with capture upload sessions, presigned upload initiation and completion, job output preview/stream (guardian-auth only), release.

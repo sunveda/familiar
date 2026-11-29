@@ -1,8 +1,8 @@
 {
   "openapi": "3.1.0",
   "info": {
-    "title": "Familiar local guardian consent reads",
-    "version": "1.0.0",
+    "title": "Familiar local guardian consent",
+    "version": "1.1.0",
     "description": "Synthetic local review service. The two demo headers are claimed identifiers. Production guardian authentication is pending."
   },
   "servers": [
@@ -116,6 +116,172 @@
             }
           }
         }
+      },
+      "post": {
+        "operationId": "grantConsent",
+        "summary": "Record the current guardian’s explicit selection of consent scopes.",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "description": "One key per affirmative action, scoped to the claimed guardian and family. Reuse it for a retry during this demo process.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "description": "UTF-8 JSON with a maximum body size of 8192 bytes.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConsentGrant"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "New consent receipt.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConsentDetail"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "description": "Private receipt metadata is never cached.",
+                "schema": {
+                  "type": "string",
+                  "enum": ["private, no-store"]
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Existing receipt for a matching retry, including any withdrawal time.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConsentDetail"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "description": "Private receipt metadata is never cached.",
+                "schema": {
+                  "type": "string",
+                  "enum": ["private, no-store"]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request, key or selected policy is invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["error"],
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "enum": [
+                        "invalid_grant",
+                        "invalid_json",
+                        "invalid_idempotency_key",
+                        "missing_required_field"
+                      ]
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/IdentityRequired"
+          },
+          "409": {
+            "description": "The key already identifies a different grant.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["error"],
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "enum": ["idempotency_conflict"]
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The grant exceeds 8192 bytes.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["error"],
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "enum": ["grant_too_large"]
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "The content type must be application/json.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["error"],
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "enum": ["expected_json"]
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The grant could not be recorded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["error"],
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "enum": ["grant_not_recorded"]
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/consents/{id}": {
@@ -185,6 +351,123 @@
                     "error": {
                       "type": "string",
                       "enum": ["not_found"]
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/consents/{id}/revoke": {
+      "post": {
+        "operationId": "withdrawOwnConsent",
+        "summary": "Withdraw the current guardian’s receipt and return its current state.",
+        "description": "Applies the local cascade to bound enrollments and unfinished conversions. Repeating the action retains the original withdrawal timestamp.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Opaque receipt identifier encoded as a single path segment.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Withdrawn receipt.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ConsentDetail"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "consent": {
+                          "type": "object",
+                          "properties": {
+                            "revokedAt": {
+                              "type": "string",
+                              "format": "date-time"
+                            }
+                          }
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "description": "Private receipt metadata is never cached.",
+                "schema": {
+                  "type": "string",
+                  "enum": ["private, no-store"]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The identifier is malformed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["error"],
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "enum": ["invalid_resource_id"]
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/IdentityRequired"
+          },
+          "404": {
+            "description": "The receipt is missing or belongs to a different guardian or family.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["error"],
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "enum": ["not_found"]
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The local enrollment cascade could not complete.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["error", "consentId"],
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "enum": ["illegal_transition", "already_deleted"]
+                    },
+                    "consentId": {
+                      "type": "string"
                     }
                   },
                   "additionalProperties": false
@@ -348,6 +631,30 @@
           }
         },
         "additionalProperties": false
+      },
+      "ConsentGrant": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["policyVersion", "affirmed", "scopes"],
+        "properties": {
+          "policyVersion": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Submit the version returned by the consent-policy operation. The service rejects stale versions."
+          },
+          "affirmed": {
+            "type": "boolean",
+            "const": true
+          },
+          "scopes": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "$ref": "#/components/schemas/ConsentScope"
+            },
+            "description": "Selected purposes. The service normalizes duplicates and scope order."
+          }
+        }
       }
     }
   }
