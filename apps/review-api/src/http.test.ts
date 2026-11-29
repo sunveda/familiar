@@ -498,4 +498,89 @@ describe('review-api HTTP stubs', () => {
     });
     assert.equal(res.status, 403);
   });
+  test('grant records only explicitly selected scopes and a retry cannot revive withdrawn consent', async () => {
+    const headers = {
+      ...stubAuth,
+      'content-type': 'application/json',
+      'idempotency-key': 'selected-scopes',
+    };
+    const policy = (await (await fetch(base + '/consent-policy', { headers })).json()) as {
+      version: string;
+      synthetic: boolean;
+    };
+    assert.equal(policy.synthetic, true);
+    const grant = (scopes: string[], guardian = 'grd_1') =>
+      fetch(base + '/consents', {
+        method: 'POST',
+        headers: { ...headers, 'x-guardian-id': guardian },
+        body: JSON.stringify({ policyVersion: policy.version, affirmed: true, scopes }),
+      });
+    const both = ['face_enrollment', 'voice_enrollment'];
+    const replies = await Promise.all([grant(both), grant([...both].reverse())]);
+    assert.deepEqual(replies.map((r) => r.status).sort(), [200, 201]);
+    const [original, retry] = await Promise.all(
+      replies.map(async (r) => ((await r.json()) as { consent: ConsentRecord }).consent),
+    );
+    assert.ok(original);
+    assert.deepEqual(retry, original);
+    assert.deepEqual(original.scopes, ['voice_enrollment', 'face_enrollment']);
+    assert.equal(original.guardianId, 'grd_1');
+    assert.equal(original.familyId, 'fam_1');
+    assert.equal(original.affirmationMethod, 'explicit_ui');
+    assert.equal((await grant(['guardian_preview'])).status, 409);
+    assert.equal((await grant(both, 'grd_other')).status, 201);
+    assert.equal(
+      (await fetch(base + '/consents/' + original.id + '/revoke', { method: 'POST', headers }))
+        .status,
+      200,
+    );
+    const replay = await grant(both);
+    assert.equal(replay.status, 200);
+    const current = ((await replay.json()) as { consent: ConsentRecord }).consent;
+    assert.ok(current.revokedAt);
+    assert.equal(current.grantedAt, original.grantedAt);
+    assert.equal(
+      store
+        .intendedAudits()
+        .filter((a) => a.subjectRef === original.id && a.kind === 'consent_granted').length,
+      1,
+    );
+  });
+
+  test('grant requires a current policy, affirmative action, and known scopes from the acting guardian', async () => {
+    const valid = { policyVersion: 'demo-only', scopes: ['guardian_preview'], affirmed: true };
+    const headers = { ...stubAuth, 'content-type': 'application/json' };
+    const initial = store.intendedAudits().length;
+    for (const input of [
+      { ...valid, affirmed: false },
+      { ...valid, policyVersion: 'older' },
+      { ...valid, scopes: [] },
+      { ...valid, scopes: ['unknown'] },
+      { ...valid, guardianId: 'someone-else' },
+      { policyVersion: 'demo-only', scopes: ['guardian_preview'] },
+    ]) {
+      assert.equal(
+        (await fetch(base + '/consents', { method: 'POST', headers, body: JSON.stringify(input) }))
+          .status,
+        400,
+      );
+    }
+    assert.equal(
+      (await fetch(base + '/consents', { method: 'POST', headers, body: '{' })).status,
+      400,
+    );
+    assert.equal(
+      (await fetch(base + '/consents', { method: 'POST', headers, body: ' '.repeat(9000) })).status,
+      413,
+    );
+    assert.equal(
+      (await fetch(base + '/consents', { method: 'POST', headers: stubAuth, body: 'x' })).status,
+      415,
+    );
+    assert.equal(
+      (await fetch(base + '/consents', { method: 'POST', body: JSON.stringify(valid) })).status,
+      401,
+    );
+    assert.equal(store.intendedAudits().length, initial);
+  });
 });
