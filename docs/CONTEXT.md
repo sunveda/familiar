@@ -31,6 +31,8 @@ Repo: https://github.com/sunveda/familiar
 
 ## Current status (2026-11-30)
 
+- [Draft PR #71](https://github.com/sunveda/familiar/pull/71) adds a guardian catalog of approved synthetic lessons. Each read checks current consent and enrollment. Playback remains unavailable.
+
 - [Draft PR #70](https://github.com/sunveda/familiar/pull/70) lets guardians browse newer and older lesson sources. The web client supports both the paged ingest service and earlier local demos.
 
 - [Draft PR #68](https://github.com/sunveda/familiar/pull/68) connects a queued lesson’s receipt to its current job in Review. The guardian can check the source, enrollment and status before choosing whether to prepare the demo.

@@ -1,6 +1,7 @@
 import { fullFormats } from 'ajv-formats/dist/formats.js';
 import { consentScopes } from './types';
 import type {
+  ApprovedLesson,
   AuthSettings,
   AuditEventLike,
   ConsentPage,
@@ -64,6 +65,7 @@ export interface ReviewApiClient {
   listReceiptEnrollments(id: string): Promise<EnrollmentView[]>;
   activeEnrollmentIds(): Promise<string[]>;
   queueConversion(sourceId: string, targetEnrollmentId: string, key: string): Promise<string>;
+  listApprovedLessons(): Promise<ApprovedLesson[]>;
   listJobs(): Promise<GuardianJobView[]>;
   getJob(id: string): Promise<GuardianJobView>;
   prepareDemoReview(job: GuardianJobView): Promise<void>;
@@ -362,6 +364,38 @@ export function createReviewApiClient(opts: ClientOptions): ReviewApiClient {
       )
         throw new ApiError(502, 'invalid_conversion_receipt', null);
       return receipt.jobId;
+    },
+    async listApprovedLessons() {
+      const { status, body } = await request(
+        'GET',
+        '/v1/families/' + enc(familyId.trim()) + '/approved-lessons',
+      );
+      const catalog = body as { familyId?: unknown; media?: unknown; lessons?: unknown } | null;
+      if (
+        status !== 200 ||
+        catalog?.familyId !== familyId.trim() ||
+        catalog.media !== 'not_served' ||
+        !Array.isArray(catalog.lessons) ||
+        Object.keys(catalog).length !== 3
+      )
+        throw new ApiError(502, 'invalid_approved_lessons', null);
+
+      const ids = new Set<string>();
+      return catalog.lessons.map((value: unknown) => {
+        const row = value as Partial<ApprovedLesson> | null;
+        if (
+          typeof row?.jobId !== 'string' ||
+          !row.jobId.trim() ||
+          ids.has(row.jobId) ||
+          typeof row.sourceRef !== 'string' ||
+          !row.sourceRef.trim() ||
+          !isReceiptTime(row.approvedAt) ||
+          Object.keys(row).length !== 3
+        )
+          throw new ApiError(502, 'invalid_approved_lessons', null);
+        ids.add(row.jobId);
+        return { jobId: row.jobId, sourceRef: row.sourceRef, approvedAt: row.approvedAt };
+      });
     },
     async listJobs() {
       const r = await request('GET', `/families/${enc(familyId)}/jobs`);

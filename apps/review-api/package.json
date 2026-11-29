@@ -10,10 +10,10 @@
     "start": "tsc -p tsconfig.json --outDir dist --noEmit false && node dist/apps/review-api/src/demo.js"
   },
   "dependencies": {
-    "@familiar/shared": "*"
+    "@familiar/shared": "*",
+    "ajv-formats": "^3.0.1"
   },
   "devDependencies": {
-    "ajv": "^8.20.0",
-    "ajv-formats": "^3.0.1"
+    "ajv": "^8.20.0"
   }
 }

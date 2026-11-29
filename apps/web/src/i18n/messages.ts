@@ -6,6 +6,14 @@ export const en = {
   'nav.home': 'Home',
   'nav.settings': 'Dev settings',
   'nav.review': 'Review',
+  'nav.approved': 'Approved lessons',
+  'approved.description': 'This catalog shows lesson details only. Playback is unavailable.',
+  'approved.loading': 'Loading approved lessons…',
+  'approved.empty': 'No approved lessons.',
+  'approved.job': 'Job ID',
+  'approved.at': 'Approved at',
+  'error.invalid_approved_lessons':
+    'The service returned an unexpected approved lesson catalog. Refresh to try again.',
   'nav.sources': 'Lesson sources',
   'sources.heading': 'Stage a lesson source',
   'sources.description':
@@ -215,6 +223,14 @@ export const ja: Record<MessageKey, string> = {
   'nav.home': 'ホーム',
   'nav.settings': '開発設定',
   'nav.review': 'レビュー',
+  'nav.approved': '承認済みの教材',
+  'approved.description': 'この一覧には教材の情報のみ表示されます。動画や音声は再生できません。',
+  'approved.loading': '承認済みの教材を読み込んでいます…',
+  'approved.empty': '承認済みの教材はありません。',
+  'approved.job': 'ジョブID',
+  'approved.at': '承認日時',
+  'error.invalid_approved_lessons':
+    '承認済みの教材一覧を確認できませんでした。再読み込みしてください。',
   'nav.sources': '教材の参照先',
   'sources.heading': '教材の参照先を準備する',
   'sources.description':

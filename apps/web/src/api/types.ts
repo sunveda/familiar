@@ -31,6 +31,12 @@ export interface GuardianJobView {
   canPrepareDemoReview?: true;
 }
 
+export interface ApprovedLesson {
+  jobId: string;
+  sourceRef: string;
+  approvedAt: string;
+}
+
 export interface AuditEventLike {
   id: string;
   familyId: string;

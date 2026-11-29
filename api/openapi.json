@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Familiar local guardian API",
-    "version": "1.6.0",
+    "version": "1.7.0",
     "description": "Synthetic local review service. The two demo headers are claimed identifiers. Production guardian authentication is pending."
   },
   "servers": [
@@ -1586,6 +1586,83 @@
           }
         }
       }
+    },
+    "/families/{familyId}/approved-lessons": {
+      "get": {
+        "operationId": "listApprovedLessons",
+        "summary": "List approved lesson metadata for guardians in the claimed family.",
+        "description": "Reads the current catalog of eligible, guardian-approved lessons. The response contains source references and approval times. The local service provides no media playback.",
+        "parameters": [
+          {
+            "name": "familyId",
+            "in": "path",
+            "required": true,
+            "description": "Family ID encoded as a single path segment.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "pattern": "\\S"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Current approved lessons for this family. An empty array means no lessons qualify.",
+            "headers": {
+              "Cache-Control": {
+                "description": "Guardian catalog metadata is private.",
+                "schema": {
+                  "const": "private, no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApprovedLessons"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The family identifier is malformed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "const": "invalid_resource_id"
+                    }
+                  },
+                  "required": ["error"],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/IdentityRequired"
+          },
+          "403": {
+            "description": "The path identifies a different family from the claimed family header.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "const": "wrong_family"
+                    }
+                  },
+                  "required": ["error"],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -1923,6 +2000,48 @@
           }
         },
         "required": ["job"],
+        "additionalProperties": false
+      },
+      "ApprovedLessons": {
+        "type": "object",
+        "properties": {
+          "familyId": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "\\S"
+          },
+          "lessons": {
+            "type": "array",
+            "description": "One entry per eligible approved job. Sorted by most recent approval, then by ascending job ID for equal approval times.",
+            "items": {
+              "type": "object",
+              "properties": {
+                "jobId": {
+                  "type": "string",
+                  "minLength": 1,
+                  "pattern": "\\S"
+                },
+                "sourceRef": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "Opaque registered lesson reference.",
+                  "pattern": "\\S"
+                },
+                "approvedAt": {
+                  "type": "string",
+                  "format": "date-time"
+                }
+              },
+              "required": ["jobId", "sourceRef", "approvedAt"],
+              "additionalProperties": false
+            },
+            "uniqueItems": true
+          },
+          "media": {
+            "const": "not_served"
+          }
+        },
+        "required": ["familyId", "lessons", "media"],
         "additionalProperties": false
       }
     }

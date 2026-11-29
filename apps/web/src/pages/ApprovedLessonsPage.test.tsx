@@ -1,0 +1,100 @@
+import { act, render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { expect, it } from 'vitest';
+import { App } from '../App';
+import type { FetchLike } from '../api/client';
+import { saveSettings } from '../api/settings';
+import { I18nProvider } from '../i18n';
+import { SettingsProvider } from '../settings-context';
+
+const familyId = 'family /first';
+const guardianId = 'reader';
+const newest = {
+  jobId: 'recent',
+  sourceRef: 'library:math',
+  approvedAt: '2026-11-30T09:30:00+09:00',
+};
+const earlier = {
+  jobId: 'older',
+  sourceRef: 'https://example.invalid/lesson',
+  approvedAt: '2026-11-29T08:00:00Z',
+};
+const endpoint = (family: string) =>
+  '/api/v1/families/' + encodeURIComponent(family) + '/approved-lessons';
+const response = (family: string, lessons: (typeof newest)[]) =>
+  Response.json({ familyId: family, lessons, media: 'not_served' });
+
+function mount(fetchImpl: FetchLike) {
+  saveSettings({ baseUrl: '/api', familyId, guardianId });
+  render(
+    <I18nProvider initial="en">
+      <SettingsProvider fetchImpl={fetchImpl}>
+        <App />
+      </SettingsProvider>
+    </I18nProvider>,
+  );
+}
+
+it('shows approved metadata in order and clears unavailable approvals during a refresh', async () => {
+  const requests: string[] = [];
+  let finishRefresh!: (value: Response) => void;
+  mount(async (url, init) => {
+    requests.push(init?.method + ' ' + url);
+    expect(new Headers(init?.headers).get('x-family-id')).toBe(familyId);
+    expect(new Headers(init?.headers).get('x-guardian-id')).toBe(guardianId);
+    if (requests.length === 1) return response(familyId, [newest, earlier]);
+    if (requests.length === 2)
+      return new Promise((resolve) => {
+        finishRefresh = resolve;
+      });
+    return response(familyId, []);
+  });
+  await userEvent.click(screen.getByRole('button', { name: 'Approved lessons' }));
+  const main = within(screen.getByRole('main'));
+  const first = await main.findByText(newest.sourceRef);
+  const second = main.getByText(earlier.sourceRef);
+  expect(first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(main.getByText(newest.jobId)).toBeInTheDocument();
+  expect(document.querySelector('time')?.dateTime).toBe(newest.approvedAt);
+  expect(main.queryByRole('link')).not.toBeInTheDocument();
+  expect(document.querySelector('video, audio')).toBeNull();
+  const refresh = main.getByRole('button', { name: 'Refresh' });
+  expect(main.getAllByRole('button')).toEqual([refresh]);
+  await userEvent.click(refresh);
+  expect(main.queryByText(earlier.sourceRef)).not.toBeInTheDocument();
+  await act(async () => finishRefresh(Response.json({ error: 'wrong_family' }, { status: 403 })));
+  await main.findByRole('alert');
+  expect(main.queryByText(newest.sourceRef)).not.toBeInTheDocument();
+  await userEvent.click(main.getByRole('button', { name: 'Refresh' }));
+  await main.findByText('No approved lessons.');
+  await userEvent.selectOptions(screen.getByLabelText('Language'), 'ja');
+  expect(main.getByText('承認済みの教材はありません。')).toBeInTheDocument();
+  expect(requests).toEqual(Array(3).fill('GET ' + endpoint(familyId)));
+});
+
+it('keeps a late result for a previous family out of the current catalog', async () => {
+  const requests: string[] = [];
+  let finishFirst!: (value: Response) => void;
+  const secondFamily = 'other-family';
+  mount(async (url, init) => {
+    requests.push(init?.method + ' ' + url);
+    if (url === endpoint(familyId))
+      return new Promise((resolve) => {
+        finishFirst = resolve;
+      });
+    expect(new Headers(init?.headers).get('x-family-id')).toBe(secondFamily);
+    return response(secondFamily, []);
+  });
+  await userEvent.click(screen.getByRole('button', { name: 'Approved lessons' }));
+  await userEvent.click(screen.getByRole('button', { name: 'Dev settings' }));
+  const familyInput = screen.getByLabelText('Family id');
+  await userEvent.clear(familyInput);
+  await userEvent.type(familyInput, secondFamily);
+  await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+  await userEvent.click(screen.getByRole('button', { name: 'Approved lessons' }));
+  await screen.findByText('No approved lessons.');
+  await act(async () => finishFirst(response(familyId, [newest])));
+  expect(screen.queryByText(newest.sourceRef)).not.toBeInTheDocument();
+  expect(screen.getByText('No approved lessons.')).toBeInTheDocument();
+  expect(requests).toEqual(['GET ' + endpoint(familyId), 'GET ' + endpoint(secondFamily)]);
+});

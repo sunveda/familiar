@@ -68,3 +68,44 @@ describe('review-api client', () => {
     await expect(c.health()).rejects.toMatchObject({ status: 0, code: 'network_error' });
   });
 });
+
+describe('approved lesson catalog responses', () => {
+  const lesson = {
+    jobId: 'job-1',
+    sourceRef: 'library:lesson-1',
+    approvedAt: '2026-11-30T09:30:00+09:00',
+  };
+  const catalog = { familyId: auth.familyId, lessons: [lesson], media: 'not_served' };
+  it.each([
+    ['another family', { ...catalog, familyId: 'another' }],
+    ['missing media marker', { familyId: auth.familyId, lessons: [lesson] }],
+    ['wrong media marker', { ...catalog, media: 'playback' }],
+    ['unexpected envelope field', { ...catalog, playbackUrl: 'https://example.invalid' }],
+    ['missing lesson list', { ...catalog, lessons: null }],
+    ['blank job ID', { ...catalog, lessons: [{ ...lesson, jobId: ' ' }] }],
+    ['missing source', { ...catalog, lessons: [{ ...lesson, sourceRef: null }] }],
+    [
+      'unexpected lesson field',
+      { ...catalog, lessons: [{ ...lesson, targetEnrollmentId: 'parent' }] },
+    ],
+    ['invalid approval time', { ...catalog, lessons: [{ ...lesson, approvedAt: 'yesterday' }] }],
+    [
+      'nonexistent approval day',
+      { ...catalog, lessons: [{ ...lesson, approvedAt: '2026-02-30T12:00:00Z' }] },
+    ],
+    [
+      'repeated job ID',
+      { ...catalog, lessons: [lesson, { ...lesson, sourceRef: 'library:another' }] },
+    ],
+  ])('rejects %s', async (_label, response) => {
+    const client = createReviewApiClient({
+      baseUrl: '/api',
+      auth,
+      fetch: mockFetch(200, response),
+    });
+    await expect(client.listApprovedLessons()).rejects.toMatchObject({
+      status: 502,
+      code: 'invalid_approved_lessons',
+    });
+  });
+});

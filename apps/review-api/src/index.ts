@@ -30,6 +30,7 @@ import {
 } from './flow';
 import { queueStagedSource, type IngestLookup } from './queue-staged-source';
 import { prepareDemoReview } from './prepare-demo-review';
+import { approvedLessons } from './approved-lessons';
 import { consentHistory } from './consent-history';
 import { demoConsentPolicy, grantFromRequest } from './grant';
 import { activateSyntheticEnrollment } from './synthetic-activation';
@@ -121,8 +122,26 @@ export function createRouter(
       return;
     }
 
+    const catalog = method === 'GET' && /^\/v1\/families\/([^/]+)\/approved-lessons\/?$/.exec(url);
+    if (catalog) res.setHeader('Cache-Control', 'private, no-store');
     const ctx = requireStubAuth(req, res);
     if (!ctx) {
+      return;
+    }
+
+    if (catalog) {
+      let familyId: string;
+      try {
+        familyId = decodeURIComponent(catalog[1]!);
+      } catch {
+        json(res, 400, { error: 'invalid_resource_id' });
+        return;
+      }
+      if (!assertSameFamily(ctx, familyId).ok) {
+        json(res, 403, { error: 'wrong_family' });
+        return;
+      }
+      json(res, 200, approvedLessons(store, ctx.familyId));
       return;
     }
 
