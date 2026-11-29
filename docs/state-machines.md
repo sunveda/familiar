@@ -57,6 +57,7 @@ stateDiagram-v2
   running --> needs_review: complete
   running --> failed: fail
   running --> cancelled: cancel
+  needs_review --> cancelled: bound consent withdrawn in review store
   needs_review --> approved: guardian approve
   needs_review --> rejected: guardian reject
   approved --> [*]
@@ -72,6 +73,7 @@ stateDiagram-v2
 | `running → needs_review` | convert `/complete` | status `running` | same |
 | `running → failed` | convert `/fail` | status `running`; default errorCode `convert_failed` | same |
 | `queued\|running → cancelled` | convert `/cancel` | status `queued` or `running` | same |
+| `queued\|running\|needs_review → cancelled` | review-api consent withdrawal | same-family convert job targets an enrollment bound to the withdrawn consent | Other jobs keep their existing status |
 | `needs_review → approved \| rejected` | review-api `/approve`, `/reject` | job exists, same family, status `needs_review` | `not_found`, `wrong_family`, `illegal_job_status` |
 
 `JobStatus` also contains `staged` (ingest only). `JobKind` includes `review`, but no code creates review-kind jobs.

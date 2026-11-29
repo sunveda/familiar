@@ -62,6 +62,8 @@ A family can enroll any number of consented voice+face profiles. Guardian A may 
 | Revoke consent | `ConsentRecord.revokedAt` set; **every** enrollment in the same family bound to that consent becomes `revoked` (cascade, see below); convert jobs fail closed at the gate |
 | Delete enrollment | Status `deleted`; artifact bytes deleted from the enrollment store; refs must not remain usable |
 
+The guardian demo exposes `POST /consents/:id/revoke` under its existing family-scoped stub authentication. In the review process, withdrawal cancels queued, running and awaiting-review conversions targeting an enrollment bound to the consent. Cancelled jobs carry `consent_revoked` and can no longer be approved. The original withdrawal time is retained on retries. Historical decisions remain in the store. The standalone Python worker uses its own memory, so notifying a separately running worker still requires shared persistence or a transport.
+
 ### Consent revoke cascade (review-api `revokeConsentInStore`)
 
 - Scope: enrollments with `consentRecordId` equal to the revoked consent **and** the same `familyId`. Enrollments bound to other consents are untouched. An enrollment in another family that happens to reference the id is never modified (it already fails the convert gate on family mismatch).

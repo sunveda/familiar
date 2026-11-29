@@ -45,7 +45,7 @@ Shared rules: consent is **affirmative and explicit** (`affirmationMethod: 'expl
 | Policy text | **[placeholder, counsel]** wording and languages (ja/en) | same | same |
 | Guardian vs kid | Consent and enrollment only in guardian-authenticated session; kid profile creation is guardian-managed metadata, never a capture target | same | same |
 | Re-consent | Triggered when `policyVersion` changes or scopes expand; old consent keeps old scopes only; blocked actions explain why | same | same |
-| Revoke | Settings → Consent → Revoke (step-up auth). Cascade to enrollments and in-flight jobs is **planned server behavior** (today gate just fails closed) | same | same |
+| Revoke | Settings → Consent → Revoke (step-up auth). The local review API revokes bound enrollments and cancels their unfinished conversions. Cross-worker propagation and production step-up auth are planned | same | same |
 
 **Liveness / same-person check at enrollment (planned, design open):** guard against enrolling someone else's face/voice. Proposal: guided live capture (random head-turn and spoken random phrase) performed in-app, bound to the authenticated guardian session; server-side checks that the voice and face in the capture correspond to one live person and, where feasible, to the guardian's verified identity. Method, vendor and false-accept targets are **unverified/undecided**; no third-party service may receive biometrics without a security/legal decision ([security doc](./security-and-threat-model.md)). Pre-recorded or uploaded enrollment media is rejected for v1. Whether enrollment of a second guardian must be performed by that guardian on their own device is a recommended rule.
 

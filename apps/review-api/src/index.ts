@@ -24,6 +24,7 @@ import {
   toJobView,
   mediaNotServedBody,
   rejectJob,
+  revokeConsentInStore,
   revokeEnrollmentInStore,
 } from './flow';
 import { createMemoryStore, type ReviewStore } from './store';
@@ -97,7 +98,7 @@ export function createRouter(
     }
 
     // Match the raw route first so an escaped slash stays inside its identifier.
-    const resource = /^\/(families|jobs|enrollments)\/([^/]+)(?:\/([^/]+))?\/?$/.exec(url);
+    const resource = /^\/(families|jobs|enrollments|consents)\/([^/]+)(?:\/([^/]+))?\/?$/.exec(url);
     if (!resource) {
       json(res, 404, { error: 'not_found' });
       return;
@@ -227,6 +228,23 @@ export function createRouter(
         return;
       }
       json(res, 200, result.value);
+      return;
+    }
+
+    if (method === 'POST' && collection === 'consents' && action === 'revoke') {
+      const result = revokeConsentInStore(store, id, nowIso(), ctx.guardianId, ctx.familyId);
+      if (!result.ok) {
+        json(res, statusForFlowError(result.errorCode), { error: result.errorCode, consentId: id });
+        return;
+      }
+      const { consent, revokedEnrollments, cancelledJobIds, intendedAudit } = result.value;
+      json(res, 200, {
+        consentId: consent.id,
+        revokedAt: consent.revokedAt,
+        revokedEnrollmentIds: revokedEnrollments.map((e) => e.id),
+        cancelledJobIds,
+        intendedAudit,
+      });
       return;
     }
 
