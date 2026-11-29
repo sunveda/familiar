@@ -31,6 +31,8 @@ Repo: https://github.com/sunveda/familiar
 
 ## Current status (2026-11-29)
 
+- [PR #59](https://github.com/sunveda/familiar/pull/59) adds confirmed consent withdrawal to the [local web client](web-client.md#inspect-consent-and-linked-enrollments). A guardian can check the returned receipt and updated enrollment statuses, including after a lost response.
+
 - [PR #58](https://github.com/sunveda/familiar/pull/58) connects the [web consent receipt history](web-client.md#inspect-consent-and-linked-enrollments) to the versioned guardian API. The guardian can page through receipts and inspect linked enrollment statuses after withdrawal.
 
 - [PR #57](https://github.com/sunveda/familiar/pull/57) lets guardians inspect enrollments linked to a specific consent receipt before and after withdrawal through the [local API](api-contracts.md).

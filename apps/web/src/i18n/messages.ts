@@ -23,6 +23,16 @@ export const en = {
   'consent.noLinked': 'No enrollments use this receipt.',
   'consent.loading': 'Loading consent records…',
   'consent.refresh': 'Refresh',
+  'consent.withdraw': 'Withdraw consent',
+  'consent.withdrawPrompt': 'Withdraw consent for receipt {id}?',
+  'consent.withdrawEffect':
+    'This revokes the enrollments linked to this receipt and cancels their unfinished conversions in the local review service.',
+  'consent.withdrawConfirm': 'Confirm withdrawal',
+  'consent.withdrawing': 'Withdrawing consent…',
+  'consent.withdrawalUnknown':
+    'The withdrawal outcome is unknown. Refresh this receipt to check its current status before trying again.',
+  'consent.linkedUnavailable':
+    'Consent was withdrawn. Refresh to load the current enrollment statuses.',
   'consent.pending': 'Pending',
   'consent.revoked': 'Revoked',
   'consent.deleted': 'Deleted',
@@ -108,6 +118,15 @@ export const ja: Record<MessageKey, string> = {
   'consent.noLinked': 'この同意に紐づく登録はありません。',
   'consent.loading': '同意記録を読み込み中…',
   'consent.refresh': '再読み込み',
+  'consent.withdraw': '同意を撤回',
+  'consent.withdrawPrompt': '同意記録 {id} の同意を撤回しますか？',
+  'consent.withdrawEffect':
+    'この同意に紐づく登録が無効になり、ローカルのレビューサービスで未完了の変換が取り消されます。',
+  'consent.withdrawConfirm': '撤回を確定',
+  'consent.withdrawing': '同意を撤回しています…',
+  'consent.withdrawalUnknown':
+    '撤回の結果を確認できませんでした。再度操作する前に、同意記録を再読み込みして現在の状態を確認してください。',
+  'consent.linkedUnavailable': '同意は撤回されました。再読み込みして登録の状態を確認してください。',
   'consent.pending': '登録待ち',
   'consent.revoked': '無効化済み',
   'consent.deleted': '削除済み',
