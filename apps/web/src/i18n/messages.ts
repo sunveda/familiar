@@ -18,6 +18,18 @@ export const en = {
   'consent.enrollmentUnknown':
     'The result is unconfirmed. Retry this request to recover the same enrollment, or refresh the receipt to inspect its linked enrollments.',
   'consent.retryEnrollment': 'Retry the same enrollment',
+  'consent.deleteOne': 'Delete enrollment {id}',
+  'consent.deleteOnePrompt': 'Delete enrollment {id}?',
+  'consent.deleteOneEffect':
+    'This permanently removes this enrollment’s stored sample and cancels its unfinished conversions. The consent receipt and other enrollments keep their current status.',
+  'consent.deleteOneConfirm': 'Confirm enrollment deletion',
+  'consent.deletingOne': 'Deleting enrollment {id}…',
+  'consent.deleteOneUnknown':
+    'Deletion of {id} could not be confirmed. Use Refresh to check its current status.',
+  'consent.deletedOne': 'Enrollment {id} was deleted at',
+  'consent.cleanupFailed':
+    'Sample cleanup for {id} is incomplete. Retry cleanup to finish deleting this enrollment.',
+  'consent.retryCleanup': 'Retry cleanup for {id}',
   'consent.revokeOne': 'Revoke enrollment {id}',
   'consent.revokeOnePrompt': 'Revoke enrollment {id}?',
   'consent.revokeOneEffect':
@@ -143,6 +155,18 @@ export const ja: Record<MessageKey, string> = {
   'consent.enrollmentUnknown':
     '結果を確認できませんでした。同じリクエストを再試行するか、同意記録を再読み込みして紐づく登録を確認してください。',
   'consent.retryEnrollment': '同じ登録を再試行',
+  'consent.deleteOne': '登録 {id} を削除',
+  'consent.deleteOnePrompt': '登録 {id} を削除しますか？',
+  'consent.deleteOneEffect':
+    'この登録の保存済みサンプルを完全に削除し、未完了の変換を中止します。同意記録と他の登録の状態は維持されます。',
+  'consent.deleteOneConfirm': 'この登録の削除を確定',
+  'consent.deletingOne': '登録 {id} を削除しています…',
+  'consent.deleteOneUnknown':
+    '登録 {id} の削除を確認できませんでした。「更新」で現在の状態を確認してください。',
+  'consent.deletedOne': '登録 {id} の削除日時',
+  'consent.cleanupFailed':
+    '登録 {id} のサンプルの削除が完了していません。削除を再試行してください。',
+  'consent.retryCleanup': '登録 {id} の削除を再試行',
   'consent.revokeOne': '登録 {id} を取り消す',
   'consent.revokeOnePrompt': '登録 {id} を取り消しますか？',
   'consent.revokeOneEffect':

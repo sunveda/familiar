@@ -56,6 +56,7 @@ export interface ReviewApiClient {
   receiptDetails(
     id: string,
   ): Promise<{ consent: ConsentRecordView; enrollments: EnrollmentView[] }>;
+  deleteLinkedEnrollment(id: string): Promise<string>;
   revokeLinkedEnrollment(id: string): Promise<string>;
   startEnrollment(consentId: string, key: string): Promise<EnrollmentView>;
   withdrawReceipt(id: string): Promise<ConsentRecordView>;
@@ -161,7 +162,8 @@ export function createReviewApiClient(opts: ClientOptions): ReviewApiClient {
         (item) =>
           item &&
           typeof item.id === 'string' &&
-          ['pending', 'active', 'revoked', 'deleted'].includes(item.status),
+          ['pending', 'active', 'revoked', 'deleted'].includes(item.status) &&
+          (item.status !== 'deleted' || isReceiptTime(item.deletedAt)),
       )
     )
       throw new ApiError(502, 'invalid_receipt_details', null);
@@ -259,6 +261,18 @@ export function createReviewApiClient(opts: ClientOptions): ReviewApiClient {
       )
         throw new ApiError(502, 'invalid_enrollment_receipt', null);
       return item;
+    },
+    async deleteLinkedEnrollment(id) {
+      const { status, body } = await request('POST', '/v1/enrollments/' + enc(id) + '/delete');
+      const item = (body as { enrollment?: EnrollmentView } | null)?.enrollment;
+      if (
+        status !== 200 ||
+        item?.id !== id ||
+        item.status !== 'deleted' ||
+        !isReceiptTime(item.deletedAt)
+      )
+        throw new ApiError(502, 'invalid_deletion_receipt', null);
+      return item.deletedAt;
     },
     async revokeLinkedEnrollment(id) {
       const { status, body } = await request('POST', '/v1/enrollments/' + enc(id) + '/revoke');

@@ -29,7 +29,9 @@ Repo: https://github.com/sunveda/familiar
 - **Auth:** stub tenancy only (`docs/auth-tenancy.md`). Production IdP / OIDC / JWT **blocked**
 - Safety rails required: consent records, enrollment scope, fail-closed family checks — see README + CONTRIBUTING
 
-## Current status (2026-11-29)
+## Current status (2026-11-30)
+
+- [PR #63](https://github.com/sunveda/familiar/pull/63) lets a guardian [delete a linked demo enrollment](web-client.md#delete-one-enrollment), retry incomplete sample cleanup, and recover the original deletion time from the receipt.
 
 - [PR #62](https://github.com/sunveda/familiar/pull/62) connects the local web receipt to [individual enrollment revocation](web-client.md#revoke-one-enrollment). Guardians can check the selected ID and recover its current status after a lost response.
 
