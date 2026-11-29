@@ -31,6 +31,8 @@ Repo: https://github.com/sunveda/familiar
 
 ## Current status (2026-11-30)
 
+- [Draft PR #72](https://github.com/sunveda/familiar/pull/72) lets guardians open a lesson’s current review record from its catalog row. They can inspect the decision audit ID and return to a freshly loaded catalog. [Inspect approved lessons](web-client.md#inspect-approved-lessons).
+
 - [Draft PR #71](https://github.com/sunveda/familiar/pull/71) adds a guardian catalog of approved synthetic lessons. Each read checks current consent and enrollment. Playback remains unavailable.
 
 - [Draft PR #70](https://github.com/sunveda/familiar/pull/70) lets guardians browse newer and older lesson sources. The web client supports both the paged ingest service and earlier local demos.

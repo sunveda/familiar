@@ -1,7 +1,13 @@
 import { createContext } from 'react';
 
-/** A receipt can open its job in the Review page in the current app session. */
+export interface ReviewSelection {
+  id: string;
+  from: 'sources' | 'approved';
+}
+
+/** Selection stays in the current guardian session. Its origin determines the review controls. */
 export const ReviewNavigation = createContext<{
-  initialJobId: string | null;
-  openJob: (id: string) => void;
+  initialJob: ReviewSelection | null;
+  openJob: (id: string, from: ReviewSelection['from']) => void;
+  backToApproved: () => void;
 } | null>(null);

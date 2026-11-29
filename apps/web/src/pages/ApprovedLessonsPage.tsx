@@ -1,16 +1,23 @@
-import { useEffect, useState } from 'react';
+import { useContext, useEffect, useRef, useState } from 'react';
 import type { ReviewApiClient } from '../api/client';
 import type { ApprovedLesson } from '../api/types';
 import { errorMessage } from '../errors';
 import { useI18n } from '../i18n';
+import { ReviewNavigation } from '../review-navigation';
 import { useSettings } from '../settings-context';
 
 export function ApprovedLessonsPage() {
   const { t } = useI18n();
   const { settings, hasAuth, client } = useSettings();
+  const heading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    heading.current?.focus();
+  }, []);
   return (
     <section aria-labelledby="approved-title">
-      <h2 id="approved-title">{t('nav.approved')}</h2>
+      <h2 id="approved-title" tabIndex={-1} ref={heading}>
+        {t('nav.approved')}
+      </h2>
       {hasAuth ? (
         <Catalog key={JSON.stringify(settings)} client={client} />
       ) : (
@@ -22,6 +29,7 @@ export function ApprovedLessonsPage() {
 
 function Catalog({ client }: { client: ReviewApiClient }) {
   const { t } = useI18n();
+  const navigation = useContext(ReviewNavigation);
   const [revision, setRevision] = useState(0);
   const [result, setResult] = useState<{ lessons: ApprovedLesson[] } | { error: unknown }>();
   useEffect(() => {
@@ -73,7 +81,19 @@ function Catalog({ client }: { client: ReviewApiClient }) {
             {result.lessons.map((lesson) => (
               <tr key={lesson.jobId}>
                 <td>{lesson.sourceRef}</td>
-                <td>{lesson.jobId}</td>
+                <td>
+                  {navigation ? (
+                    <button
+                      type="button"
+                      aria-label={t('approved.openDecision', { id: lesson.jobId })}
+                      onClick={() => navigation.openJob(lesson.jobId, 'approved')}
+                    >
+                      {lesson.jobId}
+                    </button>
+                  ) : (
+                    lesson.jobId
+                  )}
+                </td>
                 <td>
                   <time dateTime={lesson.approvedAt}>{lesson.approvedAt}</time>
                 </td>

@@ -11,6 +11,8 @@ export const en = {
   'approved.loading': 'Loading approved lessons…',
   'approved.empty': 'No approved lessons.',
   'approved.job': 'Job ID',
+  'approved.openDecision': 'View review decision for {id}',
+  'approved.back': 'Back to approved lessons',
   'approved.at': 'Approved at',
   'error.invalid_approved_lessons':
     'The service returned an unexpected approved lesson catalog. Refresh to try again.',
@@ -228,6 +230,8 @@ export const ja: Record<MessageKey, string> = {
   'approved.loading': '承認済みの教材を読み込んでいます…',
   'approved.empty': '承認済みの教材はありません。',
   'approved.job': 'ジョブID',
+  'approved.openDecision': 'ジョブ {id} のレビュー結果を表示',
+  'approved.back': '承認済みの教材に戻る',
   'approved.at': '承認日時',
   'error.invalid_approved_lessons':
     '承認済みの教材一覧を確認できませんでした。再読み込みしてください。',
