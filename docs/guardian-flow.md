@@ -35,6 +35,8 @@ Canonical transitions live in [`packages/shared/src/enrollment.ts`](../packages/
 
 **Illegal:** any → `pending` (create-only); `deleted` → anything (terminal); `revoked` → `active` (no reactivation — create a new enrollment); `active` → `pending`. Activate without consent, with the wrong family, or on a deleted record **fails closed**.
 
+The loopback demo exercises activation with an empty `POST /v1/enrollments/{id}/activate-sample`. After validating the guardian’s current demo receipt, it puts a fixed three-byte marker in the synthetic artifact store. Deletion erases that marker. Actual capture is a separate integration.
+
 Delete **nulls** `artifactRef`. This repo never stores sample bytes.
 
 ## Review (guardian only)

@@ -92,18 +92,22 @@ function familyMismatch(
 
 /**
  * pending → active. Fail closed without unrevoked, bound, same-family consent
- * that includes the enrollment scopes for this modality.
+ * that includes the enrollment scopes for this modality. An idempotent retry may
+ * accept an active enrollment after the same consent checks.
  */
 export function activateEnrollment(
   enrollment: Enrollment,
   consent: ConsentRecord,
   _at: IsoTimestamp,
-  options?: { familyId?: FamilyId },
+  options?: { familyId?: FamilyId; acceptActive?: boolean },
 ): EnrollmentTransitionResult {
   if (enrollment.status === 'deleted') {
     return fail('already_deleted');
   }
-  if (!canTransitionEnrollment(enrollment.status, 'active')) {
+  if (
+    !canTransitionEnrollment(enrollment.status, 'active') &&
+    !(options?.acceptActive && enrollment.status === 'active')
+  ) {
     return fail('illegal_transition');
   }
   if (familyMismatch(enrollment, consent, options?.familyId)) {

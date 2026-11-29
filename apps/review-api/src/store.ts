@@ -22,12 +22,16 @@ interface ReviewReceipt {
   intendedAudit: AuditEvent;
 }
 
+type CleanupAdapter = Pick<EnrollmentArtifactStore, 'delete'>;
+type SyntheticStorage = { syntheticSamples: EnrollmentArtifactStore; auditLog: AuditLog };
+
 /**
  * In-memory stub store. Not production persistence.
  * Audit events go through the shared process-lifetime AuditLog.
  */
 export interface ReviewStore {
-  readonly artifacts: Pick<EnrollmentArtifactStore, 'delete'> | undefined;
+  readonly artifacts: CleanupAdapter | undefined;
+  readonly syntheticSamples: Pick<EnrollmentArtifactStore, 'put'> | undefined;
   listJobs(familyId: FamilyId): Job[];
   getJob(jobId: JobId): Job | undefined;
   putJob(job: Job): void;
@@ -54,12 +58,14 @@ export interface MemorySeed {
 
 export function createMemoryStore(
   seed: MemorySeed = {},
-  artifacts?: Pick<EnrollmentArtifactStore, 'delete'>,
+  storage?: CleanupAdapter | SyntheticStorage,
 ): ReviewStore {
+  const demo = storage && 'syntheticSamples' in storage ? storage : undefined;
+  const artifacts = storage && 'syntheticSamples' in storage ? storage.syntheticSamples : storage;
+  const auditLog = demo?.auditLog ?? createAuditLog();
   const jobs = new Map<JobId, Job>();
   const enrollments = new Map<EnrollmentId, Enrollment>();
   const consents = new Map<ConsentRecordId, ConsentRecord>();
-  const auditLog = createAuditLog();
   const recorded: AuditEvent[] = [];
 
   for (const job of seed.jobs ?? []) {
@@ -74,6 +80,7 @@ export function createMemoryStore(
 
   return {
     artifacts,
+    syntheticSamples: demo?.syntheticSamples,
     auditLog,
     reviewReceipts: new Map(),
     listJobs(familyId: FamilyId): Job[] {
