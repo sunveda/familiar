@@ -30,7 +30,11 @@ Repo: https://github.com/sunveda/familiar
 - **Auth:** stub tenancy only (`docs/auth-tenancy.md`). Production IdP / OIDC / JWT **blocked**
 - Safety rails required: consent records, enrollment scope, fail-closed family checks — see README + CONTRIBUTING
 
-## Current status (2026-09-15)
+## Current status (2026-11-29)
+
+- The [local review demo](../apps/review-api/README.md#run-after-npm-install-at-repo-root) starts the existing guardian router with a synthetic job. Restarting resets the review. The live identity and media integrations still require their documented prerequisites.
+
+## Earlier status (2026-09-15)
 
 ### `main` (approx.)
 

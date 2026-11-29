@@ -7,7 +7,7 @@
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "tsc -p tsconfig.json --outDir dist-test --rootDir ../.. --noEmit false && node --test dist-test/apps/review-api/src/*.test.js",
-    "start": "node -e \"console.log('review-api stub: typecheck only; no production server')\""
+    "start": "tsc -p tsconfig.json --outDir dist --noEmit false && node dist/apps/review-api/src/demo.js"
   },
   "dependencies": {
     "@familiar/shared": "*"

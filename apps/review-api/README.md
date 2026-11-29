@@ -30,3 +30,15 @@ In-memory store only. `AuditEvent`s append to the shared in-memory `AuditLog` (p
 npm run start -w @familiar/review-api
 npm test -w @familiar/review-api
 ```
+
+
+The local demo listens on `127.0.0.1:3000`. Set `REVIEW_API_PORT` to choose another port. One synthetic job starts in `needs_review`. List it, approve it, then inspect its new status.
+
+```sh
+base=http://127.0.0.1:3000
+curl -sS -H 'x-family-id: demo-family' -H 'x-guardian-id: demo-guardian' "$base/families/demo-family/jobs"
+curl -sS -X POST -H 'x-family-id: demo-family' -H 'x-guardian-id: demo-guardian' "$base/jobs/demo-job/approve"
+curl -sS -H 'x-family-id: demo-family' -H 'x-guardian-id: demo-guardian' "$base/jobs/demo-job"
+```
+
+Restart the process to reset the example and try rejection. The service returns JSON metadata. The job's enrollment and source references are synthetic identifiers.

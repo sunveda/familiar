@@ -8,7 +8,7 @@ Derived from code in [`apps/review-api/src/index.ts`](../apps/review-api/src/ind
 
 | Item | Behavior |
 | --- | --- |
-| Transport | JSON over HTTP. Review-api is Node `http` (default port from `REVIEW_API_PORT`, else 3000, started only when `index.ts` is the entry script; the npm `start` script is a placeholder). Ingest and convert are Python `BaseHTTPRequestHandler` factories (`create_handler(store)`); there is **no `__main__` server entry point** in the tree, handlers are exercised by tests. |
+| Transport | JSON over HTTP. Review-api is Node `http` (default port from `REVIEW_API_PORT`, else 3000, the workspace `start` command launches the loopback-only synthetic review demo). Ingest and convert are Python `BaseHTTPRequestHandler` factories (`create_handler(store)`); there is **no `__main__` server entry point** in the tree, handlers are exercised by tests. |
 | Auth (stub) | Headers `x-guardian-id` and `x-family-id`, both required, whitespace-only = missing. **Proves nothing**: anyone who sets headers can claim any pair. Mode is always `stub`. Production auth is blocked. |
 | Auth order | Missing guardian reported first (`401 {"error":"missing_guardian"}`), then missing family (`401 {"error":"missing_family"}`). |
 | Family isolation | `assertSameFamily` / `assert_same_family`: a path `familyId` must equal the header family, else `403 {"error":"wrong_family","familyId":"<path id>"}`. Job/enrollment routes compare the record's family to the header family. |
