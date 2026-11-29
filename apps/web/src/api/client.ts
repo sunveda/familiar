@@ -13,7 +13,7 @@ import type {
 
 // Use the API contract's date-time validator without bundling the schema compiler.
 const receiptDateTime = fullFormats['date-time'] as { validate: (value: string) => boolean };
-function isReceiptTime(value: unknown): boolean {
+function isReceiptTime(value: unknown): value is string {
   return typeof value === 'string' && receiptDateTime.validate(value);
 }
 
@@ -56,6 +56,7 @@ export interface ReviewApiClient {
   receiptDetails(
     id: string,
   ): Promise<{ consent: ConsentRecordView; enrollments: EnrollmentView[] }>;
+  revokeLinkedEnrollment(id: string): Promise<string>;
   startEnrollment(consentId: string, key: string): Promise<EnrollmentView>;
   withdrawReceipt(id: string): Promise<ConsentRecordView>;
   listReceiptEnrollments(id: string): Promise<EnrollmentView[]>;
@@ -258,6 +259,20 @@ export function createReviewApiClient(opts: ClientOptions): ReviewApiClient {
       )
         throw new ApiError(502, 'invalid_enrollment_receipt', null);
       return item;
+    },
+    async revokeLinkedEnrollment(id) {
+      const { status, body } = await request('POST', '/v1/enrollments/' + enc(id) + '/revoke');
+      const item = (body as { enrollment?: EnrollmentView } | null)?.enrollment;
+      if (
+        status !== 200 ||
+        !item ||
+        item.id !== id ||
+        item.status !== 'revoked' ||
+        !isReceiptTime(item.revokedAt) ||
+        item.deletedAt !== null
+      )
+        throw new ApiError(502, 'invalid_revocation_receipt', null);
+      return item.revokedAt;
     },
     async withdrawReceipt(id) {
       const record = await request('POST', '/v1/consents/' + enc(id) + '/revoke');

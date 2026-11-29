@@ -5,6 +5,7 @@ import { errorMessage } from '../errors';
 import { useI18n } from '../i18n';
 import { useSettings } from '../settings-context';
 import { ConsentGrant } from './ConsentGrant';
+import { EnrollmentRevocation, focusRevocationControl } from './EnrollmentRevocation';
 import { EnrollmentStart } from './EnrollmentStart';
 
 function focusCancel(button: HTMLButtonElement | null) {
@@ -107,6 +108,9 @@ function ReceiptResults({
 }) {
   const { t } = useI18n();
   const [result, setResult] = useState<Result>();
+  const restoreEnrollmentFocus = useRef<string | null>(null);
+  const [revocation, setRevocation] = useState<{ id: string; at: string } | null>(null);
+  const [revokingId, setRevokingId] = useState<string | null>(null);
   const [starting, setStarting] = useState(false);
   const [startedId, setStartedId] = useState<string | null>(null);
   const restoreWithdrawFocus = useRef(false);
@@ -187,6 +191,27 @@ function ReceiptResults({
     );
   }
   const { consent, enrollments } = result;
+  if (revokingId !== null)
+    return (
+      <EnrollmentRevocation
+        client={client}
+        id={revokingId}
+        cancel={() => {
+          restoreEnrollmentFocus.current = revokingId;
+          setRevokingId(null);
+        }}
+        onRevoked={async (at) => {
+          // Keep the confirmed time on screen if the separate receipt read fails.
+          const details = await client.receiptDetails(consent.id).catch(() => null);
+          const item = details?.enrollments.find((e) => e.id === revokingId);
+          if (!details || !item || (item.status !== 'revoked' && item.status !== 'deleted')) return;
+          setResult(details);
+          setRevocation({ id: revokingId, at });
+          setRevokingId(null);
+        }}
+        setSubmitting={setSubmitting}
+      />
+    );
   if (starting)
     return (
       <EnrollmentStart
@@ -225,6 +250,12 @@ function ReceiptResults({
         <dd>{consent.scopes.map((scope) => t(`consent.${scope}`)).join(' · ')}</dd>
       </dl>
       <h3>{t('consent.linked')}</h3>
+      {revocation && (
+        <p role="status" ref={focusRevocationControl} tabIndex={-1}>
+          {t('consent.revokedOne', { id: revocation.id })}{' '}
+          <time dateTime={revocation.at}>{revocation.at}</time>
+        </p>
+      )}
       {startedId && <p role="status">{t('consent.enrollmentReturned', { id: startedId })}</p>}
       {enrollments === undefined ? (
         <p role="status">{t('consent.loading')}</p>
@@ -236,6 +267,20 @@ function ReceiptResults({
             <li key={item.id}>
               <span>{item.id}</span>
               <span>{t(`consent.${item.status}`)}</span>
+              {withdrawal === 'idle' && (item.status === 'pending' || item.status === 'active') && (
+                <button
+                  type="button"
+                  ref={(button) => {
+                    if (button && restoreEnrollmentFocus.current === item.id) {
+                      button.focus();
+                      restoreEnrollmentFocus.current = null;
+                    }
+                  }}
+                  onClick={() => setRevokingId(item.id)}
+                >
+                  {t('consent.revokeOne', { id: item.id })}
+                </button>
+              )}
             </li>
           ))}
         </ul>
