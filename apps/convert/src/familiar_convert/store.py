@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from threading import RLock
 from typing import Any
 
 from familiar_convert.audit import AuditLog
@@ -24,6 +25,7 @@ class ConvertStore:
         consents: list[Consent] | None = None,
         kid_profiles: list[KidProfile] | None = None,
     ) -> None:
+        self.lock = RLock()
         self._jobs: dict[str, Job] = {}
         self._enrollments: dict[str, Enrollment] = {}
         self._consents: dict[str, Consent] = {}
@@ -59,28 +61,32 @@ class ConvertStore:
         return dict(job) if job else None
 
     def put_job(self, job: Job) -> None:
-        self._jobs[str(job["id"])] = dict(job)
+        with self.lock:
+            self._jobs[str(job["id"])] = dict(job)
 
     def get_enrollment(self, enrollment_id: str) -> Enrollment | None:
         row = self._enrollments.get(enrollment_id)
         return dict(row) if row else None
 
     def put_enrollment(self, enrollment: Enrollment) -> None:
-        self._enrollments[str(enrollment["id"])] = dict(enrollment)
+        with self.lock:
+            self._enrollments[str(enrollment["id"])] = dict(enrollment)
 
     def get_consent(self, consent_id: str) -> Consent | None:
         row = self._consents.get(consent_id)
         return dict(row) if row else None
 
     def put_consent(self, consent: Consent) -> None:
-        self._consents[str(consent["id"])] = dict(consent)
+        with self.lock:
+            self._consents[str(consent["id"])] = dict(consent)
 
     def get_kid_profile(self, kid_profile_id: str) -> KidProfile | None:
         row = self._kid_profiles.get(kid_profile_id)
         return dict(row) if row else None
 
     def put_kid_profile(self, kid: KidProfile) -> None:
-        self._kid_profiles[str(kid["id"])] = dict(kid)
+        with self.lock:
+            self._kid_profiles[str(kid["id"])] = dict(kid)
 
     def record_intended_audit(self, event: AuditEvent) -> dict[str, Any]:
         return self._audit.append(event)

@@ -200,6 +200,25 @@ class ConvertHttpTests(unittest.TestCase):
         self.assertEqual(status, 403)
         self.assertEqual(body["error"], "wrong_family")
 
+    def test_run_and_complete_recheck_consent_before_advancing(self) -> None:
+        for action in ("run", "complete"):
+            with self.subTest(action=action):
+                self.store.put_consent(_consent())
+                _, created = self._json(
+                    "POST", "/families/fam_1/jobs", {"targetEnrollmentId": "enr_1"}, STUB_AUTH,
+                )
+                job_id = created["job"]["id"]
+                if action == "complete":
+                    self.assertEqual(self._json("POST", f"/jobs/{job_id}/run", {}, STUB_AUTH)[0], 200)
+                self.store.put_consent({**_consent(), "revokedAt": AT})
+                path = f"/jobs/{job_id}/{action}"
+                status, body = self._json("POST", path, {}, STUB_AUTH)
+                self.assertEqual((status, body["error"]), (400, "convert_refused"))
+                self.assertEqual(self.store.get_job(job_id)["status"], "cancelled")
+                self.assertEqual(self._json("POST", path, {}, STUB_AUTH)[0], 409)
+                audits = self.store.list_audits_by_job(job_id)
+                self.assertEqual([a["kind"] for a in audits], ["convert_queued", "convert_refused"])
+
     def test_run_complete_cancel(self) -> None:
         _, created = self._json(
             "POST",

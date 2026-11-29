@@ -18,7 +18,7 @@ from familiar_convert.backend import (  # noqa: E402
     StageContext,
     StageResult,
 )
-from familiar_convert.jobs import queue_convert_job_in_store  # noqa: E402
+from familiar_convert.jobs import cancel_convert_job, queue_convert_job_in_store  # noqa: E402
 from familiar_convert.runner import run_convert_job  # noqa: E402
 from familiar_convert.store import create_memory_store  # noqa: E402
 
@@ -269,6 +269,35 @@ class GateBeforeBackendTests(unittest.TestCase):
         backend = RevokeAfterVoiceBackend(store)
         result = run_convert_job(store, "cvt_1", backend, family_id="fam_1", at=AT)
         self.assertFalse(result["ok"])
+        self.assertEqual(backend.calls, [("voice", "cvt_1")])
+        self.assertEqual(store.get_job("cvt_1")["status"], "cancelled")
+
+    def test_revocation_during_face_discards_results_before_review(self) -> None:
+        store = _queued_store()
+
+        class RevokeDuringFace(MockBackend):
+            def face_stage(self, ctx: StageContext) -> StageResult:
+                result = super().face_stage(ctx)
+                store.put_consent(_consent(revokedAt=AT))
+                return result
+
+        result = run_convert_job(store, "cvt_1", RevokeDuringFace(), family_id="fam_1", at=AT)
+        self.assertEqual(result["errorCode"], "convert_refused")
+        self.assertNotIn("value", result)
+        self.assertEqual(store.get_job("cvt_1")["status"], "cancelled")
+
+    def test_cancellation_during_voice_prevents_face_dispatch(self) -> None:
+        store = _queued_store()
+
+        class CancelDuringVoice(MockBackend):
+            def voice_stage(self, ctx: StageContext) -> StageResult:
+                result = super().voice_stage(ctx)
+                cancel_convert_job(store, ctx.job_id, family_id=ctx.family_id)
+                return result
+
+        backend = CancelDuringVoice()
+        result = run_convert_job(store, "cvt_1", backend, family_id="fam_1", at=AT)
+        self.assertEqual(result, {"ok": False, "errorCode": "illegal_job_status"})
         self.assertEqual(backend.calls, [("voice", "cvt_1")])
         self.assertEqual(store.get_job("cvt_1")["status"], "cancelled")
 
