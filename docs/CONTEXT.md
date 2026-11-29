@@ -31,6 +31,8 @@ Repo: https://github.com/sunveda/familiar
 
 ## Current status (2026-11-29)
 
+- [PR #62](https://github.com/sunveda/familiar/pull/62) connects the local web receipt to [individual enrollment revocation](web-client.md#revoke-one-enrollment). Guardians can check the selected ID and recover its current status after a lost response.
+
 - [PR #61](https://github.com/sunveda/familiar/pull/61) connects the [web receipt](web-client.md#start-a-pending-demo-enrollment) to pending voice-and-face enrollment. The guardian confirms the receipt, can recover an uncertain attempt, and sees its current linked metadata. No capture is performed.
 
 - [PR #60](https://github.com/sunveda/familiar/pull/60) lets guardians [record an explicitly scoped demo grant](web-client.md#grant-consent-in-the-local-demo) from the consent screen. A lost response can be retried with the same selection and key.

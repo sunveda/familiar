@@ -18,6 +18,15 @@ export const en = {
   'consent.enrollmentUnknown':
     'The result is unconfirmed. Retry this request to recover the same enrollment, or refresh the receipt to inspect its linked enrollments.',
   'consent.retryEnrollment': 'Retry the same enrollment',
+  'consent.revokeOne': 'Revoke enrollment {id}',
+  'consent.revokeOnePrompt': 'Revoke enrollment {id}?',
+  'consent.revokeOneEffect':
+    'This cancels unfinished conversions for this enrollment. The consent receipt and other enrollments keep their current status.',
+  'consent.revokeOneConfirm': 'Confirm enrollment revocation',
+  'consent.revokingOne': 'Revoking enrollment {id}…',
+  'consent.revokeOneUnknown':
+    'Revocation of {id} could not be confirmed. Use Refresh to check its current status.',
+  'consent.revokedOne': 'Enrollment {id} was revoked at',
   'consent.enrollmentReturned': 'Enrollment linked to this receipt: {id}',
   'consent.newGrant': 'New demo consent',
   'consent.demoPolicy': 'Synthetic consent policy',
@@ -134,6 +143,15 @@ export const ja: Record<MessageKey, string> = {
   'consent.enrollmentUnknown':
     '結果を確認できませんでした。同じリクエストを再試行するか、同意記録を再読み込みして紐づく登録を確認してください。',
   'consent.retryEnrollment': '同じ登録を再試行',
+  'consent.revokeOne': '登録 {id} を取り消す',
+  'consent.revokeOnePrompt': '登録 {id} を取り消しますか？',
+  'consent.revokeOneEffect':
+    'この登録を使用する未完了の変換を中止します。同意記録と他の登録の状態は変わりません。',
+  'consent.revokeOneConfirm': 'この登録の取り消しを確定',
+  'consent.revokingOne': '登録 {id} を取り消しています…',
+  'consent.revokeOneUnknown':
+    '登録 {id} の取り消しを確認できませんでした。更新して現在の状態を確認してください。',
+  'consent.revokedOne': '登録 {id} の取り消し日時',
   'consent.enrollmentReturned': 'この同意記録に紐づく登録：{id}',
   'consent.newGrant': 'デモ用の同意を新規作成',
   'consent.demoPolicy': 'デモ用の同意ポリシー',

@@ -524,3 +524,119 @@ describe('starting a pending enrollment from its consent receipt', () => {
     expect(writes).toBe(1);
   });
 });
+
+describe('revoke one linked enrollment', () => {
+  const target = 'enrollment/選択+%';
+  const revokedAt = '2026-11-29T12:10:00Z';
+  const enrollment = {
+    id: target,
+    status: 'pending',
+    modality: 'voice_and_face',
+    createdAt: receipt.grantedAt,
+    revokedAt: null,
+    deletedAt: null,
+  };
+  const sibling = { ...enrollment, id: 'sibling', status: 'active' };
+  const revoked = { ...enrollment, status: 'revoked', revokedAt };
+  const open = async () => {
+    await userEvent.click(await screen.findByRole('button', { name: receipt.id }));
+    await userEvent.click(
+      await screen.findByRole('button', { name: 'Revoke enrollment ' + target }),
+    );
+  };
+  const confirm = () =>
+    userEvent.click(screen.getByRole('button', { name: 'Confirm enrollment revocation' }));
+
+  it('cancels without writing, confirms the selected ID, and leaves its sibling available', async () => {
+    let writes = 0;
+    mount(async (url, init) => {
+      if (url.includes('?')) return json({ consents: [receipt], nextCursor: null });
+      if (init?.method === 'POST') {
+        expect(url).toBe('/api/v1/enrollments/' + encodeURIComponent(target) + '/revoke');
+        expect(init.body).toBeUndefined();
+        expect(init.headers).toMatchObject({
+          'x-family-id': 'family',
+          'x-guardian-id': 'guardian',
+        });
+        writes++;
+        return json({ enrollment: revoked });
+      }
+      if (url.endsWith('/enrollments'))
+        return json({ enrollments: [writes ? revoked : enrollment, sibling] });
+      return json({ consent: receipt });
+    });
+    await open();
+    expect(screen.getByRole('button', { name: 'Cancel' })).toHaveFocus();
+    await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(writes).toBe(0);
+    expect(screen.getByRole('button', { name: 'Revoke enrollment ' + target })).toHaveFocus();
+    await userEvent.click(screen.getByRole('button', { name: 'Revoke enrollment ' + target }));
+    await confirm();
+    expect(await screen.findByText(revokedAt)).toBeVisible();
+    expect(await screen.findByRole('button', { name: 'Revoke enrollment sibling' })).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Revoke enrollment ' + target })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Withdraw consent' })).toBeVisible();
+    expect(writes).toBe(1);
+  });
+
+  it('keeps the confirmed time when the follow-up read fails, then refreshes without a repeat write', async () => {
+    let writes = 0;
+    let failRead = true;
+    mount(async (url, init) => {
+      if (url.includes('?')) return json({ consents: [receipt], nextCursor: null });
+      if (init?.method === 'POST') {
+        writes++;
+        return json({ enrollment: revoked });
+      }
+      if (url.endsWith('/enrollments')) {
+        if (writes && failRead) return json({ error: 'temporarily_unavailable' }, 503);
+        return json({ enrollments: [writes ? revoked : enrollment, sibling] });
+      }
+      return json({ consent: receipt });
+    });
+    await open();
+    await confirm();
+    expect(await screen.findByText(revokedAt)).toBeVisible();
+    expect(screen.queryByRole('alert')).toBeNull();
+    failRead = false;
+    await userEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+    expect(await screen.findByRole('button', { name: 'Revoke enrollment sibling' })).toBeVisible();
+    expect(writes).toBe(1);
+  });
+
+  it.each(['lost response', 'wrong id', 'invalid timestamp', 'wrong status', 'already deleted'])(
+    'uses a scoped read to settle a %s without sending another mutation',
+    async (failure) => {
+      let writes = 0;
+      mount(async (url, init) => {
+        if (url.includes('?')) return json({ consents: [receipt], nextCursor: null });
+        if (init?.method === 'POST') {
+          writes++;
+          if (failure === 'lost response') throw new TypeError('connection lost');
+          const invalid =
+            failure === 'wrong id'
+              ? { id: sibling.id }
+              : failure === 'invalid timestamp'
+                ? { revokedAt: 'unknown' }
+                : failure === 'wrong status'
+                  ? { status: 'active' }
+                  : { deletedAt: revokedAt };
+          return json({ enrollment: { ...revoked, ...invalid } });
+        }
+        if (url.endsWith('/enrollments'))
+          return json({ enrollments: [writes ? revoked : enrollment, sibling] });
+        return json({ consent: receipt });
+      });
+      await open();
+      await confirm();
+      expect(await screen.findByRole('alert')).toHaveTextContent('could not be confirmed');
+      expect(screen.queryByText(revokedAt)).toBeNull();
+      await userEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+      expect(
+        await screen.findByRole('button', { name: 'Revoke enrollment sibling' }),
+      ).toBeVisible();
+      expect(screen.queryByRole('button', { name: 'Revoke enrollment ' + target })).toBeNull();
+      expect(writes).toBe(1);
+    },
+  );
+});
