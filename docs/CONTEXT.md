@@ -32,6 +32,8 @@ Repo: https://github.com/sunveda/familiar
 
 ## Current status (2026-11-29)
 
+- [PR #51](https://github.com/sunveda/familiar/pull/51) lets a guardian reopen past approvals and rejections from the [web review screen](web-client.md#review-a-synthetic-job) and recover the recorded audit ID while the local service is running.
+
 - [PR #50](https://github.com/sunveda/familiar/pull/50) connects the [web guardian review queue](web-client.md#review-a-synthetic-job) to the local synthetic API. Guardians inspect an enrollment, confirm a demo decision and see its recorded status and audit ID.
 
 ## Earlier status (2026-09-15)

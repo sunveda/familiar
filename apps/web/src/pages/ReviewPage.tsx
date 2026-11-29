@@ -22,6 +22,7 @@ export function ReviewPage() {
 
 function Queue({ client }: { client: ReviewApiClient }) {
   const { t } = useI18n();
+  const [view, setView] = useState<'pending' | 'decided'>('pending');
   const [jobs, setJobs] = useState<GuardianJobView[]>();
   const [selected, setSelected] = useState<string | null>(null);
   const [error, setError] = useState<{ cause: unknown }>();
@@ -32,7 +33,7 @@ function Queue({ client }: { client: ReviewApiClient }) {
     setJobs(undefined);
     client.listJobs().then(
       (items) => {
-        if (current) setJobs(items.filter((item) => item.status === 'needs_review'));
+        if (current) setJobs(items);
       },
       (cause) => {
         if (current) setError({ cause });
@@ -49,6 +50,7 @@ function Queue({ client }: { client: ReviewApiClient }) {
         key={selected}
         client={client}
         id={selected}
+        history={view === 'decided'}
         back={() => {
           setRefresh((n) => n + 1);
           setSelected(null);
@@ -56,23 +58,39 @@ function Queue({ client }: { client: ReviewApiClient }) {
       />
     );
   }
+  const visible = jobs?.filter((job) =>
+    view === 'pending'
+      ? job.status === 'needs_review'
+      : job.status === 'approved' || job.status === 'rejected',
+  );
   return (
     <>
+      <label>
+        {t('review.show')}
+        <select
+          value={view}
+          onChange={(event) => setView(event.target.value === 'decided' ? 'decided' : 'pending')}
+        >
+          <option value="pending">{t('status.needs_review')}</option>
+          <option value="decided">{t('review.decided')}</option>
+        </select>
+      </label>
       {error ? (
         <p className="err" role="alert">
           {errorMessage(error.cause, t)}
         </p>
-      ) : !jobs ? (
+      ) : !visible ? (
         <p role="status">{t('review.loading')}</p>
-      ) : !jobs.length ? (
-        <p role="status">{t('review.empty')}</p>
+      ) : !visible.length ? (
+        <p role="status">{t(view === 'decided' ? 'review.noHistory' : 'review.empty')}</p>
       ) : (
         <ul className="review-list">
-          {jobs.map((job) => (
+          {visible.map((job) => (
             <li key={job.id}>
               <button type="button" onClick={() => setSelected(job.id)}>
                 {job.id}
               </button>
+              {view === 'decided' && <span>{t(`status.${job.status}`)}</span>}
               <span>
                 {t('review.enrollment')} · {job.targetEnrollmentId ?? '—'}
               </span>
@@ -90,10 +108,12 @@ function Queue({ client }: { client: ReviewApiClient }) {
 function JobReview({
   client,
   id,
+  history,
   back,
 }: {
   client: ReviewApiClient;
   id: string;
+  history: boolean;
   back: () => void;
 }) {
   const { t } = useI18n();
@@ -118,7 +138,9 @@ function JobReview({
       if (!current) return;
       if (updated.id !== id) throw new Error('Unexpected job in review response');
       setJob(updated);
+      setAudit(updated.decisionAuditId);
       if (
+        !history &&
         updated.status === 'needs_review' &&
         updated.previewReady &&
         updated.media === 'not_served'
@@ -134,10 +156,11 @@ function JobReview({
     return () => {
       current = false;
     };
-  }, [client, id, refresh]);
+  }, [client, id, refresh, history]);
 
   async function decide() {
-    if (!choice || previewState !== 'demo' || job?.status !== 'needs_review' || busy) return;
+    if (history || !choice || previewState !== 'demo' || job?.status !== 'needs_review' || busy)
+      return;
     setBusy(true);
     try {
       const key = keys.get(choice) ?? crypto.randomUUID();
@@ -163,7 +186,7 @@ function JobReview({
   return (
     <div className="review-detail">
       <button type="button" disabled={busy} onClick={back}>
-        {t('review.back')}
+        {t(history ? 'review.backHistory' : 'review.back')}
       </button>
       <h3>{id}</h3>
       {job && (
@@ -191,6 +214,7 @@ function JobReview({
       ) : !job ? (
         <p role="status">{t('review.loading')}</p>
       ) : (
+        !history &&
         job.status === 'needs_review' && (
           <>
             <p className="warn">{t('review.noMedia')}</p>

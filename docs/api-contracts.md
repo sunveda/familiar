@@ -42,6 +42,8 @@ Derived from code in [`apps/review-api/src/index.ts`](../apps/review-api/src/ind
 
 `GuardianJobView` = `Job` plus `previewReady` (`true` only when `status === 'needs_review'`) and `media: "not_served"`.
 
+On an individual approved or rejected job, `GET /jobs/:id` also returns `decisionAuditId` when the local audit log contains the matching family, job, decision and update time. Seeded jobs can have a terminal status without an audit record.
+
 Error bodies: job routes `{"error":"…","jobId":"…"}`; enrollment routes `{"error":"…","enrollmentId":"…","convertJobs":"fail_closed"}`.
 
 Caveats, stated plainly:

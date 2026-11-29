@@ -34,7 +34,7 @@ npm run build -w @familiar/web      # typecheck + production build
 
 Run `npm run start -w @familiar/review-api` in one terminal and `npm run dev -w @familiar/web` in another. Open the Vite URL. In **Dev settings**, keep `/api` and enter `demo-family` and `demo-guardian`. The dev server forwards API requests to the loopback review service on port 3000. Set `REVIEW_API_PORT` in both terminals to choose another port.
 
-Open **Review**, choose `demo-job`, and inspect its target enrollment and source reference. The local backend provides metadata and reports that playback is unavailable. Choose a demo approval or rejection, then confirm or cancel. A recorded decision shows the server's new status and audit ID. After a request error, refresh the job to see the server's current status before making another decision. Return to the queue to reload pending jobs. Restart the demo API to reset its synthetic state.
+Open **Review**, choose `demo-job`, and inspect its target enrollment and source reference. The local backend provides metadata and reports that playback is unavailable. Choose a demo approval or rejection, then confirm or cancel. A recorded decision shows the server's new status and audit ID. After a request error, refresh the job to see the server's current status before making another decision. Return to the queue to reload pending jobs. Select **Past decisions** to reopen approvals and rejections, including after a browser reload. Job details show the original audit ID when the local API has the matching record. History is read-only. Restarting the demo API resets its synthetic state.
 
 ## Accessibility and i18n
 

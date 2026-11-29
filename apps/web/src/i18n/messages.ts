@@ -13,6 +13,10 @@ export const en = {
   'home.body':
     'Reference client for the Familiar review API. Only guardians with explicit consent can have a parent voice and face applied to family content. The server enforces every consent rule; this app only shows what the server allows.',
   'home.needSettings': 'Set a family id and guardian id in Dev settings first.',
+  'review.show': 'Show jobs',
+  'review.decided': 'Past decisions',
+  'review.noHistory': 'No approved or rejected jobs.',
+  'review.backHistory': 'Back to past decisions',
   'review.heading': 'Guardian review',
   'review.loading': 'Loading review details…',
   'review.noDecision': 'Demo decisions are unavailable for this job.',
@@ -72,6 +76,10 @@ export const ja: Record<MessageKey, string> = {
   'home.body':
     'Familiar レビューAPIのリファレンスクライアントです。明示的な同意を得た保護者のみ、家族のコンテンツに親の声と顔を適用できます。同意ルールはすべてサーバーが強制し、このアプリはサーバーが許可した内容を表示するだけです。',
   'home.needSettings': 'まず開発設定で家族IDと保護者IDを設定してください。',
+  'review.show': '表示するジョブ',
+  'review.decided': '過去の判断',
+  'review.noHistory': '承認または却下されたジョブはありません。',
+  'review.backHistory': '過去の判断に戻る',
   'review.heading': '保護者レビュー',
   'review.loading': 'レビュー情報を読み込み中…',
   'review.noDecision': 'このジョブではデモの判断を記録できません。',

@@ -25,6 +25,7 @@ import type { ReviewStore } from './store';
 export type GuardianJobView = Job & {
   previewReady: boolean;
   media: 'not_served';
+  decisionAuditId?: string;
 };
 
 export type FlowErrorCode =
@@ -85,7 +86,18 @@ export function getFamilyJob(
   if (familyId !== undefined && job.familyId !== familyId) {
     return fail('wrong_family');
   }
-  return { ok: true, value: toJobView(job) };
+  const view = toJobView(job);
+  if (job.status === 'approved' || job.status === 'rejected') {
+    const kind = job.status === 'approved' ? 'review_approved' : 'review_rejected';
+    const decision = store
+      .listAuditsByJob(job.id)
+      .find(
+        (event) =>
+          event.familyId === job.familyId && event.kind === kind && event.at === job.updatedAt,
+      );
+    if (decision) view.decisionAuditId = decision.id;
+  }
+  return { ok: true, value: view };
 }
 
 export function approveJob(

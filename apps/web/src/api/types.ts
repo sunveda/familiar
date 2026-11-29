@@ -27,6 +27,7 @@ export interface GuardianJobView {
   errorCode: string | null;
   previewReady: boolean;
   media: 'not_served';
+  decisionAuditId?: string;
 }
 
 export interface AuditEventLike {
