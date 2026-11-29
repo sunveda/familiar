@@ -25,6 +25,7 @@ export function startEnrollment(
   ctx: AuthContext,
   store: ReviewStore,
   consentId: string,
+  requireKey: boolean,
 ) {
   const consent = store.getConsent(consentId);
   if (!consent || consent.guardianId !== ctx.guardianId || consent.familyId !== ctx.familyId) {
@@ -34,7 +35,7 @@ export function startEnrollment(
     req.resume();
     return { status: 400, body: { error: 'unexpected_body' } };
   }
-  const id = requestResourceId('enrollment', req, ctx);
+  const id = requestResourceId('enrollment', req, ctx, requireKey);
   if (!id) return { status: 400, body: { error: 'invalid_idempotency_key' } };
   const existing = store.getEnrollment(id);
   if (existing) {

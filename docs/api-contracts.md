@@ -6,6 +6,8 @@ The local review service publishes its OpenAPI 3.1 contract at `GET /v1/openapi.
 
 Send the current policy version, affirmative selection and chosen scopes to `POST /v1/consents` with a fresh `Idempotency-Key` per grant. A retry with the same scopes returns the current receipt, including a later withdrawal. A different selection with the same key returns 409. Call `POST /v1/consents/{id}/revoke` to withdraw a receipt. That action returns the updated receipt and preserves the original withdrawal time on retry. The unversioned family-scoped demo withdrawal still returns cascade details.
 
+Start a pending enrollment with `POST /v1/consents/{id}/enrollments`. Send an empty body and a fresh `Idempotency-Key` after selecting an active receipt with both voice and face enrollment scopes. The first successful request returns 201. A retry with the same key and receipt returns 200 with the current status, including revocation. A fresh attempt on a withdrawn receipt returns 409.
+
 Call `GET /v1/enrollments` to list the current guardian's enrollments, then `GET /v1/enrollments/{id}` to refresh a status after withdrawal. Encode the ID as one URL path segment. Both return lifecycle metadata (ID, modality, status and timestamps) in the claimed family. An empty list returns 200. A missing or foreign enrollment returns 404. The loopback demo seeds `demo-enrollment` for `demo-guardian` in `demo-family`.
 
 Pass the returned `nextCursor` to the next consent list request with URL query encoding. Encode a receipt ID as one path segment for a detail request. A missing or foreign receipt returns 404. A withdrawn receipt retains its original grant details and reports its withdrawal timestamp.

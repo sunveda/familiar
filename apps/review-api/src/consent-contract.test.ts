@@ -12,7 +12,7 @@ import { createMemoryStore } from './store';
 type GuardianPath = keyof typeof contract.paths;
 type JsonResponse = { content: { 'application/json': { schema: AnySchemaObject } } };
 
-test('the published guardian consent and enrollment contract describes the running HTTP service', async () => {
+test('the published guardian consent and enrollment contract describes the running HTTP service', async (t) => {
   const own: ConsentRecord = {
     id: 'receipt /同',
     guardianId: 'reader',
@@ -272,6 +272,52 @@ test('the published guardian consent and enrollment contract describes the runni
       updatedAt: own.grantedAt,
       errorCode: null,
     });
+    const startPath = '/consents/{id}/enrollments';
+    const start = '/consents/' + encoded + '/enrollments';
+    const keyed = { ...owner, 'idempotency-key': 'enrollment-attempt' };
+    await check(startPath, start, 401, {}, 'post');
+    await check(startPath, start, 404, { ...keyed, 'x-family-id': 'other' }, 'post');
+    await check(startPath, start, 404, { ...keyed, 'x-guardian-id': 'other' }, 'post');
+    await check(startPath, '/consents/%zz/enrollments', 400, keyed, 'post');
+    for (const headers of [owner, { ...keyed, 'idempotency-key': 'x'.repeat(129) }]) {
+      assert.deepEqual(await check(startPath, start, 400, headers, 'post'), {
+        error: 'invalid_idempotency_key',
+      });
+    }
+    assert.deepEqual(await check(startPath, start, 400, keyed, 'post', '{}'), {
+      error: 'unexpected_body',
+    });
+    const narrow = await check(
+      '/consents',
+      '/consents',
+      201,
+      { ...grantHeaders, 'idempotency-key': 'one-scope' },
+      'post',
+      body,
+    );
+    const narrowStart = '/consents/' + encodeURIComponent(narrow.consent.id) + '/enrollments';
+    await check(startPath, narrowStart, 403, keyed, 'post');
+    const before = store.listEnrollmentsByConsent(own.id);
+    const unavailableAudit = t.mock.method(store, 'recordIntendedAudit', () => ({
+      ok: false,
+      errorCode: 'missing_required_field',
+    }));
+    await check(startPath, start, 500, keyed, 'post');
+    assert.deepEqual(store.listEnrollmentsByConsent(own.id), before);
+    unavailableAudit.mock.restore();
+    const pending = await check(startPath, start, 201, keyed, 'post');
+    assert.equal(pending.enrollment.status, 'pending');
+    assert.deepEqual(await check(startPath, start, 200, keyed, 'post'), pending);
+    assert.deepEqual(await check(startPath, narrowStart, 409, keyed, 'post'), {
+      error: 'idempotency_conflict',
+    });
+    assert.equal(
+      store
+        .intendedAudits()
+        .filter((a) => a.kind === 'enrollment_created' && a.subjectRef === pending.enrollment.id)
+        .length,
+      1,
+    );
     const encodedRevocation = await check(
       revokePath,
       '/consents/' + encoded + '/revoke',
@@ -286,14 +332,20 @@ test('the published guardian consent and enrollment contract describes the runni
     assert.equal(withdrawnEnrollment.enrollment.status, 'revoked');
     assert.ok(withdrawnEnrollment.enrollment.revokedAt);
 
-    assert.equal(
-      (
-        await fetch(base + '/consents/' + encoded + '/enrollments', {
-          method: 'POST',
-          headers: owner,
-        })
-      ).status,
-      404,
+    const replay = await check(startPath, start, 200, keyed, 'post');
+    assert.equal(replay.enrollment.id, pending.enrollment.id);
+    assert.equal(replay.enrollment.status, 'revoked');
+    assert.deepEqual(
+      await check(
+        '/enrollments/{id}',
+        '/enrollments/' + encodeURIComponent(pending.enrollment.id),
+        200,
+      ),
+      replay,
+    );
+    assert.deepEqual(
+      await check(startPath, start, 409, { ...keyed, 'idempotency-key': 'fresh-attempt' }, 'post'),
+      { error: 'consent_revoked' },
     );
   } finally {
     server.closeAllConnections();

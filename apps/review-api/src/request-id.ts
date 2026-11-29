@@ -7,9 +7,10 @@ export function requestResourceId(
   prefix: 'grant' | 'enrollment',
   req: IncomingMessage,
   ctx: AuthContext,
+  requireKey = false,
 ): string | null {
   const keys = req.headersDistinct['idempotency-key'];
-  if (!keys) return prefix + '_' + randomUUID();
+  if (!keys) return requireKey ? null : prefix + '_' + randomUUID();
   const [key] = keys;
   if (keys.length !== 1 || !key || key.length > 128) return null;
   return (
