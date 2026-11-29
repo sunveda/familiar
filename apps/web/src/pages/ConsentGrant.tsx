@@ -63,7 +63,10 @@ export function ConsentGrant({
       const record = await client.grantConsent(policy.version, scopes, key.current);
       setReceipt(record);
     } catch (cause) {
-      if (cause instanceof ApiError && cause.status >= 400 && cause.status < 500) {
+      if (
+        key.current === null ||
+        (cause instanceof ApiError && [400, 401, 403, 404, 409, 413, 415].includes(cause.status))
+      ) {
         setError({ cause });
         setPhase('refused');
       } else {

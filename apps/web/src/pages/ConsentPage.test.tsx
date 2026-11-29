@@ -310,31 +310,61 @@ describe('granting explicit demo consent', () => {
     expect(writes).toBe(1);
   });
 
-  it('recovers a lost grant response using the original key and exact immutable choices', async () => {
-    const posts: { key: string | null; body: BodyInit | null | undefined }[] = [];
+  it.each([408, 429])(
+    'recovers a lost grant response after temporary HTTP %i with the original selection and key',
+    async (status) => {
+      const posts: { key: string | null; body: BodyInit | null | undefined }[] = [];
+      mount(async (url, init) => {
+        if (url.endsWith('/consent-policy')) return json(policy);
+        if (init?.method === 'POST') {
+          posts.push({ key: new Headers(init.headers).get('Idempotency-Key'), body: init.body });
+          if (posts.length === 1) throw Error('lost response after commit');
+          if (posts.length === 2) return json({ error: 'retry_later' }, status);
+          return json({
+            consent: {
+              ...receipt,
+              policyVersion: policy.version,
+              revokedAt: '2026-02-02T00:00:00Z',
+            },
+          });
+        }
+        return json({ consents: [], nextCursor: null });
+      });
+      await open();
+      await userEvent.click(preview());
+      await userEvent.click(affirm());
+      await userEvent.click(send());
+      expect(await screen.findByRole('alert')).toHaveTextContent('outcome is unknown');
+      expect(preview()).toBeDisabled();
+      expect(affirm()).toBeDisabled();
+      await userEvent.click(screen.getByRole('button', { name: 'Retry this selection' }));
+      await userEvent.click(await screen.findByRole('button', { name: 'Retry this selection' }));
+      expect(await screen.findByRole('status')).toHaveTextContent('Withdrawn');
+      expect(posts).toHaveLength(3);
+      expect(posts[0]?.key).toBeTruthy();
+      expect(posts[0]).toEqual(posts[1]);
+      expect(posts[1]).toEqual(posts[2]);
+    },
+  );
+
+  it('requires fresh review after the service refuses an outdated policy', async () => {
+    let reads = 0;
     mount(async (url, init) => {
-      if (url.endsWith('/consent-policy')) return json(policy);
-      if (init?.method === 'POST') {
-        posts.push({ key: new Headers(init.headers).get('Idempotency-Key'), body: init.body });
-        if (posts.length === 1) throw Error('lost response after commit');
-        return json({
-          consent: { ...receipt, policyVersion: policy.version, revokedAt: '2026-02-02T00:00:00Z' },
-        });
-      }
+      if (url.endsWith('/consent-policy')) return json({ ...policy, version: String(++reads) });
+      if (init?.method === 'POST') return json({ error: 'invalid_grant' }, 400);
       return json({ consents: [], nextCursor: null });
     });
     await open();
     await userEvent.click(preview());
     await userEvent.click(affirm());
     await userEvent.click(send());
-    expect(await screen.findByRole('alert')).toHaveTextContent('outcome is unknown');
-    expect(preview()).toBeDisabled();
-    expect(affirm()).toBeDisabled();
-    await userEvent.click(screen.getByRole('button', { name: 'Retry this selection' }));
-    expect(await screen.findByRole('status')).toHaveTextContent('Withdrawn');
-    expect(posts).toHaveLength(2);
-    expect(posts[0]?.key).toBeTruthy();
-    expect(posts[0]).toEqual(posts[1]);
+    expect(await screen.findByRole('alert')).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Retry this selection' })).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Back to receipts' }));
+    await open();
+    expect(await screen.findByText('2')).toBeVisible();
+    expect(preview()).not.toBeChecked();
+    expect(affirm()).not.toBeChecked();
   });
 
   it('refuses an incomplete or non-synthetic policy', async () => {
