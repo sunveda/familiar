@@ -1,10 +1,11 @@
 /** Local, process-lifetime guardian review demo. All records are synthetic. */
 import { createServer } from 'node:http';
 import {
-  activateEnrollment,
+  createAuditLog,
   createInMemoryArtifactStore,
   type ConsentRecord,
 } from '../../../packages/shared/src/index';
+import { activateSyntheticEnrollment } from './synthetic-activation';
 import { createRouter } from './index';
 import { createMemoryStore } from './store';
 
@@ -24,37 +25,25 @@ const consent: ConsentRecord = {
     'guardian_preview',
   ],
 };
-const activated = activateEnrollment(
-  {
-    id: 'demo-enrollment',
-    familyId: consent.familyId,
-    guardianId: consent.guardianId,
-    consentRecordId: consent.id,
-    modality: 'voice_and_face',
-    status: 'pending',
-    artifactRef: null,
-    createdAt: startedAt,
-    revokedAt: null,
-    deletedAt: null,
-  },
-  consent,
-  startedAt,
-);
-if (!activated.ok) throw new Error('Synthetic enrollment setup failed');
-const artifacts = createInMemoryArtifactStore();
-const sample = artifacts.put({
-  familyId: consent.familyId,
-  enrollmentId: activated.enrollment.id,
-  actorGuardianId: consent.guardianId,
-  contentType: 'application/octet-stream',
-  bytes: Uint8Array.of(1, 2, 3),
-  at: startedAt,
-});
-if (!sample.ok) throw new Error('Synthetic artifact setup failed');
+const auditLog = createAuditLog();
+const artifacts = createInMemoryArtifactStore({ auditLog });
 const store = createMemoryStore(
   {
     consents: [consent],
-    enrollments: [{ ...activated.enrollment, artifactRef: sample.artifactRef }],
+    enrollments: [
+      {
+        id: 'demo-enrollment',
+        familyId: consent.familyId,
+        guardianId: consent.guardianId,
+        consentRecordId: consent.id,
+        modality: 'voice_and_face',
+        status: 'pending',
+        artifactRef: null,
+        createdAt: startedAt,
+        revokedAt: null,
+        deletedAt: null,
+      },
+    ],
     jobs: [
       {
         id: 'demo-job',
@@ -70,8 +59,19 @@ const store = createMemoryStore(
       },
     ],
   },
-  artifacts,
+  { syntheticSamples: artifacts, auditLog },
 );
+const activated = activateSyntheticEnrollment(
+  store,
+  'demo-enrollment',
+  {
+    familyId: consent.familyId,
+    guardianId: consent.guardianId,
+    mode: 'stub',
+  },
+  startedAt,
+);
+if (activated.status !== 200) throw new Error('Synthetic enrollment setup failed');
 const server = createServer(createRouter(store));
 server.listen(Number(process.env.REVIEW_API_PORT ?? 3000), '127.0.0.1', () => {
   const address = server.address();

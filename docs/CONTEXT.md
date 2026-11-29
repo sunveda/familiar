@@ -31,6 +31,8 @@ Repo: https://github.com/sunveda/familiar
 
 ## Current status (2026-11-29)
 
+- [PR #56](https://github.com/sunveda/familiar/pull/56) lets a guardian activate a pending enrollment in the loopback demo using a fixed synthetic sample. Activation checks the current receipt, and retries reuse the stored sample.
+
 - [PR #55](https://github.com/sunveda/familiar/pull/55) connects the versioned guardian deletion route to the sample cleanup from [#47](https://github.com/sunveda/familiar/pull/47). An interrupted cleanup can be retried, and the original deletion time can be recovered.
 
 - [PR #54](https://github.com/sunveda/familiar/pull/54) lets a guardian revoke one enrollment and cancels its unfinished conversions in the local review store. Sibling enrollments can continue using the same receipt.

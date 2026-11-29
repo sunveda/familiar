@@ -1000,6 +1000,155 @@
         },
         "description": "Send an empty request body. Unfinished local conversions are cancelled. If sample cleanup is unavailable, retry the same request. After success, retries return the original deletion time. Other enrollments and the underlying consent retain their status."
       }
+    },
+    "/enrollments/{id}/activate-sample": {
+      "post": {
+        "operationId": "activateSyntheticEnrollment",
+        "summary": "Activate an owned demo enrollment using a generated synthetic sample.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Opaque enrollment identifier encoded as a single path segment.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Active enrollment lifecycle metadata.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/EnrollmentDetail"
+                    },
+                    {
+                      "properties": {
+                        "enrollment": {
+                          "properties": {
+                            "status": {
+                              "const": "active"
+                            }
+                          },
+                          "type": "object"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "description": "Enrollment metadata is private.",
+                "schema": {
+                  "type": "string",
+                  "enum": ["private, no-store"]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/IdentityRequired"
+          },
+          "400": {
+            "description": "The identifier is malformed or a body was supplied.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["error"],
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "enum": ["invalid_resource_id", "unexpected_body"]
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The enrollment is missing or belongs to a different guardian or family.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["error"],
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "enum": ["not_found"]
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The synthetic sample store is unavailable. The enrollment remains pending.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["error"],
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "enum": ["sample_unavailable"]
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The bound demo consent is missing, mismatched or insufficient.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["error"],
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "enum": ["insufficient_consent"]
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The enrollment cannot be activated or its consent was withdrawn.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["error"],
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "enum": ["illegal_transition", "consent_revoked"]
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        },
+        "description": "Send an empty body. The local service checks the current explicitly affirmed demo receipt and the scopes for the enrollment modality before storing a fixed marker. Repeating a successful request returns the active enrollment and rechecks consent. This operation accepts no uploaded media."
+      }
     }
   },
   "components": {

@@ -7,8 +7,11 @@ import addFormats from 'ajv-formats';
 import contract from '../../../api/openapi.json';
 import {
   createInMemoryArtifactStore,
+  createAuditLog,
+  convertJobMayRun,
   type ConsentRecord,
 } from '../../../packages/shared/src/index';
+import { activateSyntheticEnrollment } from './synthetic-activation';
 import { createRouter } from './index';
 import { createMemoryStore } from './store';
 
@@ -32,12 +35,13 @@ test('the published guardian consent and enrollment contract describes the runni
     grantedAt: '2026-01-01T00:00:00Z',
     revokedAt: own.grantedAt,
   };
-  const artifacts = createInMemoryArtifactStore();
+  const auditLog = createAuditLog();
+  const artifacts = createInMemoryArtifactStore({ auditLog });
   const store = createMemoryStore(
     {
       consents: [own, withdrawn, { ...own, id: 'another-guardian', guardianId: 'other' }],
     },
-    artifacts,
+    { syntheticSamples: artifacts, auditLog },
   );
   const server = createServer(createRouter(store));
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
@@ -325,6 +329,86 @@ test('the published guardian consent and enrollment contract describes the runni
         .length,
       1,
     );
+    await t.test('synthetic activation checks consent, stores once and can be erased', async () => {
+      const path = '/enrollments/{id}/activate-sample';
+      const id = 'synthetic /音%';
+      store.putEnrollment({ ...bound, id });
+      const detail = '/enrollments/' + encodeURIComponent(id);
+      const action = detail + '/activate-sample';
+      const post = (status: number, headers = owner, body?: string) =>
+        check(path, action, status, headers, 'post', body);
+      await check(path, action, 401, {}, 'post');
+      await post(404, { ...owner, 'x-family-id': 'other' });
+      await post(404, { ...owner, 'x-guardian-id': 'other' });
+      await check(path, '/enrollments/%zz/activate-sample', 400, owner, 'post');
+      await post(400, owner, 'sample bytes');
+      const pending = store.getEnrollment(id)!;
+      for (const receipt of [narrow.consent.id, 'another-guardian', 'absent']) {
+        store.putEnrollment({ ...pending, consentRecordId: receipt });
+        await post(403);
+      }
+      for (const changed of [{ policyVersion: 'unapproved' }, { familyId: 'other' }]) {
+        store.putConsent({ ...own, ...changed });
+        store.putEnrollment(pending);
+        await post(403);
+      }
+      store.putConsent({ ...own, revokedAt: own.grantedAt });
+      await post(409);
+      store.putConsent(own);
+      const cleanupOnly = createMemoryStore({ consents: [own], enrollments: [pending] }, artifacts);
+      assert.equal(
+        activateSyntheticEnrollment(
+          cleanupOnly,
+          id,
+          { familyId: own.familyId, guardianId: own.guardianId, mode: 'stub' },
+          own.grantedAt,
+        ).status,
+        503,
+      );
+      assert.deepEqual(cleanupOnly.getEnrollment(id), pending);
+      const storage = t.mock.method(
+        artifacts,
+        'put',
+        () => ({ ok: false, errorCode: 'io_error' }) as const,
+      );
+      await post(503);
+      assert.equal(store.getEnrollment(id)?.artifactRef, null);
+      assert.equal(store.getEnrollment(id)?.status, 'pending');
+      storage.mock.restore();
+      const [first, again] = await Promise.all([post(200), post(200)]);
+      assert.deepEqual(first, again);
+      assert.deepEqual(first, await check('/enrollments/{id}', detail, 200));
+      const active = store.getEnrollment(id)!;
+      assert.equal(active.status, 'active');
+      assert.ok(active.artifactRef);
+      const saved = artifacts.get(own.familyId, id, active.artifactRef);
+      assert.ok(saved.ok);
+      assert.deepEqual(saved.bytes, Uint8Array.of(1, 2, 3));
+      assert.equal(
+        store
+          .listAuditsByFamily(own.familyId)
+          .filter((e) => e.kind === 'artifact_stored' && e.subjectRef === id).length,
+        1,
+      );
+      const job = { ...store.getJob('unfinished')!, targetEnrollmentId: id };
+      assert.equal(convertJobMayRun(job, active, own), false);
+      const inferenceConsent: ConsentRecord = {
+        ...own,
+        scopes: [...own.scopes, 'inference_on_family_content'],
+      };
+      assert.equal(convertJobMayRun(job, pending, inferenceConsent), false);
+      assert.equal(convertJobMayRun(job, active, inferenceConsent), true);
+      store.putConsent({ ...own, scopes: ['voice_enrollment'] });
+      await post(403);
+      store.putConsent({ ...own, revokedAt: own.grantedAt });
+      await post(409);
+      store.putConsent(own);
+      await check('/enrollments/{id}/revoke', detail + '/revoke', 200, owner, 'post');
+      await post(409);
+      await check('/enrollments/{id}/delete', detail + '/delete', 200, owner, 'post');
+      await post(409);
+      assert.equal(artifacts.get(own.familyId, id, active.artifactRef).ok, false);
+    });
     const individual = '/enrollments/{id}/revoke';
     const id = 'individual /音%';
     const action = '/enrollments/' + encodeURIComponent(id) + '/revoke';

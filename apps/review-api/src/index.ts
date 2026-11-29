@@ -30,6 +30,7 @@ import {
 } from './flow';
 import { consentHistory } from './consent-history';
 import { demoConsentPolicy, grantFromRequest } from './grant';
+import { activateSyntheticEnrollment } from './synthetic-activation';
 import { enrollmentView, startEnrollment } from './start-enrollment';
 import { createMemoryStore, type ReviewStore } from './store';
 
@@ -150,7 +151,7 @@ export function createRouter(
     const resource =
       /^\/(families|jobs|enrollments|consents)\/([^/]+)(?:\/([^/]+))?\/?$/.exec(url) ??
       /^\/v1\/(consents)\/([^/]+)(?:\/(revoke|enrollments))?\/?$/.exec(url) ??
-      /^\/v1\/(enrollments)\/([^/]+)(?:\/(revoke|delete))?\/?$/.exec(url);
+      /^\/v1\/(enrollments)\/([^/]+)(?:\/(revoke|delete|activate-sample))?\/?$/.exec(url);
     if (!resource) {
       json(res, 404, { error: 'not_found' });
       return;
@@ -164,7 +165,9 @@ export function createRouter(
       return;
     }
 
-    const enrollmentMutation = method === 'POST' && (action === 'revoke' || action === 'delete');
+    const enrollmentMutation =
+      method === 'POST' &&
+      (action === 'revoke' || action === 'delete' || action === 'activate-sample');
     if (
       collection === 'enrollments' &&
       url.startsWith('/v1/') &&
@@ -187,6 +190,11 @@ export function createRouter(
       req.once('data', () => json(res, 400, { error: 'unexpected_body' }));
       req.once('end', () => {
         if (res.writableEnded) return;
+        if (action === 'activate-sample') {
+          const result = activateSyntheticEnrollment(store, id, ctx, nowIso());
+          json(res, result.status, result.body);
+          return;
+        }
         const mutate = action === 'delete' ? deleteEnrollmentInStore : revokeEnrollmentInStore;
         const result = mutate(store, id, nowIso(), ctx.guardianId, ctx.familyId);
         if (result.ok) json(res, 200, { enrollment: enrollmentView(result.value.enrollment) });
