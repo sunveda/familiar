@@ -76,6 +76,17 @@ describe('guardian consent receipt history', () => {
     expect(await screen.findByRole('alert')).toBeVisible();
     expect(screen.queryByText('another-guardian-receipt')).toBeNull();
   });
+  it('requires explicit affirmation when opening a receipt from valid history', async () => {
+    mount(async (url) => {
+      if (url.includes('?')) return json({ consents: [receipt], nextCursor: null });
+      if (url.endsWith('/enrollments')) return json({ enrollments: [] });
+      return json({ consent: { ...receipt, affirmationMethod: 'implicit' } });
+    });
+    await userEvent.click(await screen.findByRole('button', { name: receipt.id }));
+    expect(await screen.findByRole('alert')).toBeVisible();
+    expect(screen.queryByText('Agreed purposes')).toBeNull();
+  });
+
   it('clears old details when an enrollment read fails and allows a fresh read', async () => {
     let fail = false;
     mount(async (url) => {

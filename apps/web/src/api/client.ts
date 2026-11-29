@@ -117,6 +117,7 @@ export function createReviewApiClient(opts: ClientOptions): ReviewApiClient {
       typeof receipt.id === 'string' &&
       receipt.familyId === familyId &&
       receipt.guardianId === guardianId &&
+      receipt.affirmationMethod === 'explicit_ui' &&
       typeof receipt.grantedAt === 'string' &&
       typeof receipt.policyVersion === 'string' &&
       (receipt.revokedAt === null || typeof receipt.revokedAt === 'string') &&
