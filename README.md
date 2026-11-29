@@ -43,11 +43,11 @@ See [docs/guardian-flow.md](./docs/guardian-flow.md) for the stub sequence (onbo
 
 ## Status
 
-See [docs/CONTEXT.md](docs/CONTEXT.md) for current PR / hold / blocker detail. Specialist bot: **Familiar**. Coordinate via Chief of Staff.
+See [docs/CONTEXT.md](docs/CONTEXT.md) for current work and blockers. Specialist bot: **Familiar**. Coordinate via Chief of Staff.
 
 **Production auth is blocked / not ready** (stub tenancy only — [docs/auth-tenancy.md](./docs/auth-tenancy.md)). No IdP, OIDC, or JWT verification in this tree.
 
-As of 2026-09-15, feature work is **held** (SunVeda dual focus: jkk-watch + Learn AI Now). CONTEXT hygiene only until CoS resumes.
+Developers can run the guardian review API locally with a synthetic job, submit a decision and retry it after a lost response. [Run the demo](apps/review-api/README.md)
 
 This README is the product source of truth. Implementation stubs and design notes live alongside it; they must not weaken the safety rails above.
 

@@ -218,6 +218,48 @@ describe('review-api HTTP stubs', () => {
     assert.equal(again.status, 409);
   });
 
+  test('decision retries return the original receipt and record one audit per job', async () => {
+    const headers = { ...stubAuth, 'Idempotency-Key': 'retry-approve' };
+    const post = (id: string, action: string, auth: Record<string, string> = headers) =>
+      fetch(`${base}/jobs/${id}/${action}`, { method: 'POST', headers: auth });
+    store.putJob(job({ id: 'retry-job' }));
+    store.putJob(job({ id: 'other-retry-job' }));
+    store.putJob(job({ id: 'retry-fam2', familyId: 'fam_2' }));
+
+    const [a, b] = await Promise.all([post('retry-job', 'approve'), post('retry-job', 'approve')]);
+    assert.equal(a.status, 200);
+    assert.equal(b.status, 200);
+    assert.deepEqual(await a.json(), await b.json());
+    assert.equal(store.listAuditsByJob('retry-job').length, 1);
+    assert.equal((await post('retry-job', 'reject')).status, 409);
+    const reused = await post('other-retry-job', 'approve');
+    assert.equal(reused.status, 409);
+    assert.equal((await reused.json()).error, 'idempotency_conflict');
+    assert.equal(store.getJob('other-retry-job')?.status, 'needs_review');
+    assert.equal(
+      (await post('retry-job', 'approve', { 'Idempotency-Key': 'retry-approve' })).status,
+      401,
+    );
+    assert.equal((await post('retry-fam2', 'approve')).status, 403);
+    assert.equal(
+      (await post('retry-job', 'approve', { ...headers, 'x-guardian-id': 'guardian2' })).status,
+      409,
+    );
+
+    const otherFamily = { ...headers, 'x-family-id': 'fam_2' };
+    const rejection = await post('retry-fam2', 'reject', otherFamily);
+    const replay = await post('retry-fam2', 'reject', otherFamily);
+    assert.equal(rejection.status, 200);
+    assert.equal(replay.status, 200);
+    assert.deepEqual(await rejection.json(), await replay.json());
+    assert.equal(store.listAuditsByJob('retry-fam2').length, 1);
+    assert.equal(
+      (await post('other-retry-job', 'reject', { ...headers, 'Idempotency-Key': '' })).status,
+      400,
+    );
+    assert.equal(store.getJob('other-retry-job')?.status, 'needs_review');
+  });
+
   test('POST /jobs/:id/reject on queued job fails closed', async () => {
     const res = await fetch(`${base}/jobs/job_queued/reject`, {
       method: 'POST',

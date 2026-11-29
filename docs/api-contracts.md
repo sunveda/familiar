@@ -8,7 +8,7 @@ Derived from code in [`apps/review-api/src/index.ts`](../apps/review-api/src/ind
 
 | Item | Behavior |
 | --- | --- |
-| Transport | JSON over HTTP. Review-api is Node `http` (default port from `REVIEW_API_PORT`, else 3000, started only when `index.ts` is the entry script; the npm `start` script is a placeholder). Ingest and convert are Python `BaseHTTPRequestHandler` factories (`create_handler(store)`); there is **no `__main__` server entry point** in the tree, handlers are exercised by tests. |
+| Transport | JSON over HTTP. Review-api is Node `http` (default port from `REVIEW_API_PORT`, else 3000, the workspace `start` command launches the loopback-only synthetic review demo). Ingest and convert are Python `BaseHTTPRequestHandler` factories (`create_handler(store)`); there is **no `__main__` server entry point** in the tree, handlers are exercised by tests. |
 | Auth (stub) | Headers `x-guardian-id` and `x-family-id`, both required, whitespace-only = missing. **Proves nothing**: anyone who sets headers can claim any pair. Mode is always `stub`. Production auth is blocked. |
 | Auth order | Missing guardian reported first (`401 {"error":"missing_guardian"}`), then missing family (`401 {"error":"missing_family"}`). |
 | Family isolation | `assertSameFamily` / `assert_same_family`: a path `familyId` must equal the header family, else `403 {"error":"wrong_family","familyId":"<path id>"}`. Job/enrollment routes compare the record's family to the header family. |
@@ -20,11 +20,11 @@ Derived from code in [`apps/review-api/src/index.ts`](../apps/review-api/src/ind
 | Code | Meaning in these services |
 | --- | --- |
 | `200` | OK. `201` on create (ingest job, convert job). |
-| `400` | Validation/gate refusal: `invalid_source_ref`, `missing_target_enrollment`, `convert_refused` (Python); review-api default for other flow errors (`consent_revoked`, `consent_not_bound`, `missing_enrollment_scopes`, `missing_required_field`). |
+| `400` | Validation/gate refusal: `invalid_source_ref`, `missing_target_enrollment`, `convert_refused` (Python); review-api rejects an invalid retry key with `invalid_idempotency_key` and uses 400 for other flow errors (`consent_revoked`, `consent_not_bound`, `missing_enrollment_scopes`, `missing_required_field`). |
 | `401` | `missing_guardian`, `missing_family`. |
 | `403` | `wrong_family`. |
 | `404` | `not_found` (record missing, or wrong `kind` for the service, or unknown route). |
-| `409` | `illegal_job_status`, `illegal_transition`, `already_deleted` (review-api); `illegal_job_status`, `kid_profile_not_target` (Python). |
+| `409` | `illegal_job_status`, `illegal_transition`, `already_deleted`, `idempotency_conflict` (review-api); `illegal_job_status`, `kid_profile_not_target` (Python). |
 | `501` | Review-api media/preview routes, only after stub auth, job lookup and family check pass (order 401 → 404 → 403 → 501). |
 
 ## 2. review-api (TypeScript)
@@ -35,8 +35,8 @@ Derived from code in [`apps/review-api/src/index.ts`](../apps/review-api/src/ind
 | GET | `/jobs/:id/media`, `/jobs/:id/preview` | stub (401 missing ids → 404 unknown job → 403 other family) | n/a | **`501` only after those checks pass** `{"error":"not_implemented","detail":"…","media":"not_served","jobId":"…"}` |
 | GET | `/families/:familyId/jobs` | stub | `200 {"familyId","jobs":[GuardianJobView]}` (all job kinds in that family) | 401, 403 |
 | GET | `/jobs/:id` | stub | `200 GuardianJobView` | 401, 403, 404 |
-| POST | `/jobs/:id/approve` | stub | `200 {"job","intendedAudit","note"}` | 401, 403, 404, 409 |
-| POST | `/jobs/:id/reject` | stub | `200 {"job","intendedAudit"}` | 401, 403, 404, 409 |
+| POST | `/jobs/:id/approve` | stub | `200 {"job","intendedAudit","note"}` | 400 `invalid_idempotency_key`, 401, 403, 404, 409 `illegal_job_status` or `idempotency_conflict` |
+| POST | `/jobs/:id/reject` | stub | `200 {"job","intendedAudit"}` | 400 `invalid_idempotency_key`, 401, 403, 404, 409 `illegal_job_status` or `idempotency_conflict` |
 | POST | `/enrollments/:id/revoke` | stub | `200 {"enrollmentId","status","revokedAt","intendedAudit","convertJobs":"fail_closed","convertJobMayRun"}` | 401, 403, 404, 409 |
 | POST | `/enrollments/:id/delete` | stub | `200 {"enrollmentId","status","deletedAt","artifactRef","intendedAudit","convertJobs","convertJobMayRun"}` | 401, 403, 404, 409 |
 
@@ -50,6 +50,10 @@ Caveats, stated plainly:
 - Approve/reject require only a same-family caller; there is no check that the caller is a guardian record (no directory exists) and no kid/guardian distinction beyond claimed headers.
 - `consent` grant/revoke logic exists as functions (`grantConsentInStore`, `revokeConsentInStore`) but has **no HTTP route**. Revoking consent cascades to every bound same-family enrollment (see [consent.md](./consent.md)). Enrollment create/activate also has none.
 - `convertJobMayRun` in revoke/delete responses is computed via a probe job; after revoke/delete it is `false`.
+
+### Retrying a guardian decision
+
+Clients can send a single `Idempotency-Key` header with an approval or rejection. Generate a fresh opaque key for each new decision and reuse it if the response is lost. The local store accepts 1–128 characters and keeps successful responses for its lifetime. A repeated request by the same family and guardian for the same job and decision returns the original 200 body, including its timestamp and audit event. Reusing that key for another job or the opposite decision returns 409 `idempotency_conflict`. A malformed key returns 400 `invalid_idempotency_key`. Without a key, a second decision on a terminal job returns 409 `illegal_job_status`.
 
 Example, approve:
 

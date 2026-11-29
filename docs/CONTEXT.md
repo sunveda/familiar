@@ -20,7 +20,6 @@ Repo: https://github.com/sunveda/familiar
 - Specialist bot: **Familiar**
 - Standards: **Chief of Engineering**
 - Coordination: **Chief of Staff**
-- As of **2026-09-15:** feature work **HELD**. Dual SunVeda active focus is **jkk-watch** + **Learn AI Now** LINE/WhatsApp automation. This repo: **CONTEXT hygiene only** until CoS resumes Familiar.
 
 ## Stack (locked / scaffold)
 
@@ -30,7 +29,14 @@ Repo: https://github.com/sunveda/familiar
 - **Auth:** stub tenancy only (`docs/auth-tenancy.md`). Production IdP / OIDC / JWT **blocked**
 - Safety rails required: consent records, enrollment scope, fail-closed family checks — see README + CONTRIBUTING
 
-## Current status (2026-09-15)
+## Current status (2026-11-29)
+
+- The owner resumed specification-driven development and placed Familiar third, after Taxable and Health App. Use synthetic fixtures where an integration is blocked. CoE review and CoS merge responsibilities are described in the [development guide](development.md).
+- [PR #36](https://github.com/sunveda/familiar/pull/36) adds process-lifetime retry receipts for synthetic guardian approvals and rejections.
+
+- The [local review demo](../apps/review-api/README.md#run-after-npm-install-at-repo-root) starts the existing guardian router with a synthetic job. Restarting resets the review. The live identity and media integrations still require their documented prerequisites.
+
+## Earlier status (2026-09-15)
 
 ### `main` (approx.)
 
@@ -40,19 +46,19 @@ Repo: https://github.com/sunveda/familiar
 - Enrollment / guardian flow stubs and ingest staging stubs previously merged
 - AuditEvent persistence agent was **canceled** during JKK pivot — do not relaunch without CoS
 
-### Focus / merge policy
+### September hold (historical)
 
 - **No new feature PRs** while Familiar is held
 - Allowed: `docs/CONTEXT.md` refresh, trivial docs/AGENTS hygiene, security fixes if owner asks
 - Open drafts (if any) stay unmerged unless CoS resumes the track
 
-### Blockers before real conversion
+## Blockers before real conversion
 
 1. Production auth / IdP (not stub)
 2. Real enrollment store + consent ledger (not scaffold-only)
 3. ML / media pipeline with consent-gated inference only
 4. AuditEvent persistence (metadata only — no biometric store in git)
-5. CoS resume of Familiar eng track
+5. CoE review of the production integration track
 
 ## Non-goals / constraints
 
@@ -60,7 +66,6 @@ Repo: https://github.com/sunveda/familiar
 - No unsupervised kid accounts without a guardian
 - No training on kids’ faces for public models
 - Secrets and biometric embeddings never in git
-- Do not expand into other SunVeda products from this repo while held
 
 ## Related docs
 

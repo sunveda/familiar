@@ -121,37 +121,49 @@ export function createRouter(
       return;
     }
 
-    const approve = url.match(/^\/jobs\/([^/]+)\/approve\/?$/);
-    if (method === 'POST' && approve) {
-      const result = approveJob(store, approve[1] ?? '', nowIso(), ctx.guardianId, ctx.familyId);
-      if (!result.ok) {
-        json(res, statusForFlowError(result.errorCode), {
-          error: result.errorCode,
-          jobId: approve[1],
-        });
+    const review = url.match(/^\/jobs\/([^/]+)\/(approve|reject)\/?$/);
+    if (method === 'POST' && review) {
+      const jobId = review[1] ?? '';
+      const decision = review[2] === 'approve' ? 'approve' : 'reject';
+      const keys = req.headersDistinct['idempotency-key'];
+      let receiptKey: string | undefined;
+      if (keys !== undefined) {
+        // Verify access to the requested job even when returning an earlier decision.
+        const current = getFamilyJob(store, jobId, ctx.familyId);
+        if (!current.ok) {
+          json(res, statusForFlowError(current.errorCode), { error: current.errorCode, jobId });
+          return;
+        }
+        const [key] = keys;
+        if (keys.length !== 1 || !key || key.length > 128) {
+          json(res, 400, { error: 'invalid_idempotency_key', jobId });
+          return;
+        }
+        receiptKey = JSON.stringify([ctx.familyId, ctx.guardianId, key]);
+      }
+      const prior = receiptKey ? store.reviewReceipts.get(receiptKey) : undefined;
+      if (prior && (prior.job.id !== jobId || prior.decision !== decision)) {
+        json(res, 409, { error: 'idempotency_conflict', jobId });
         return;
       }
-      json(res, 200, {
-        job: result.value.job,
-        intendedAudit: result.value.intendedAudit,
-        note: 'Kids must not see output until status is approved.',
-      });
-      return;
-    }
 
-    const reject = url.match(/^\/jobs\/([^/]+)\/reject\/?$/);
-    if (method === 'POST' && reject) {
-      const result = rejectJob(store, reject[1] ?? '', nowIso(), ctx.guardianId, ctx.familyId);
-      if (!result.ok) {
-        json(res, statusForFlowError(result.errorCode), {
-          error: result.errorCode,
-          jobId: reject[1],
-        });
-        return;
+      let receipt = prior;
+      if (!receipt) {
+        const decide = decision === 'approve' ? approveJob : rejectJob;
+        const result = decide(store, jobId, nowIso(), ctx.guardianId, ctx.familyId);
+        if (!result.ok) {
+          json(res, statusForFlowError(result.errorCode), { error: result.errorCode, jobId });
+          return;
+        }
+        receipt = { decision, ...result.value };
+        if (receiptKey) store.reviewReceipts.set(receiptKey, receipt);
       }
       json(res, 200, {
-        job: result.value.job,
-        intendedAudit: result.value.intendedAudit,
+        job: receipt.job,
+        intendedAudit: receipt.intendedAudit,
+        ...(decision === 'approve'
+          ? { note: 'Kids must not see output until status is approved.' }
+          : {}),
       });
       return;
     }

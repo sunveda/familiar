@@ -12,6 +12,14 @@ import {
   type JobId,
 } from '../../../packages/shared/src/index';
 
+import type { GuardianJobView } from './flow';
+
+interface ReviewReceipt {
+  decision: 'approve' | 'reject';
+  job: GuardianJobView;
+  intendedAudit: AuditEvent;
+}
+
 /**
  * In-memory stub store. Not production persistence.
  * Audit events go through the shared process-lifetime AuditLog.
@@ -30,6 +38,7 @@ export interface ReviewStore {
   listAuditsByFamily(familyId: FamilyId): AuditEvent[];
   listAuditsByJob(jobId: JobId): AuditEvent[];
   auditLog: AuditLog;
+  reviewReceipts: Map<string, ReviewReceipt>;
 }
 
 export interface MemorySeed {
@@ -57,6 +66,7 @@ export function createMemoryStore(seed: MemorySeed = {}): ReviewStore {
 
   return {
     auditLog,
+    reviewReceipts: new Map(),
     listJobs(familyId: FamilyId): Job[] {
       return [...jobs.values()].filter((job) => job.familyId === familyId);
     },

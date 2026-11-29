@@ -29,6 +29,6 @@ After meaningful work (feature merge, blocker change, scope pivot):
 2. Keep bullets short; link PRs by number
 3. If you only ship code and skip CONTEXT, the next agent starts blind — treat that as a bug
 
-## Hold note (2026-09-15)
+## Current development scope (2026-11-29)
 
-Feature work is **paused**. Dual active SunVeda focus is jkk-watch + Learn AI Now. Until CoS resumes Familiar, only CONTEXT/docs hygiene (and owner-requested security fixes).
+The owner resumed specification-driven development. Use synthetic fixtures and clearly identified local substitutes for blocked integrations. The [local guardian review demo](apps/review-api/README.md) exercises the current metadata-only flow. See the [development guide](docs/development.md) for review and merge responsibilities.
