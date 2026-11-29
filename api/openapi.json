@@ -883,6 +883,123 @@
         },
         "description": "Send an empty request body. The consent receipt stays active if it was active before the request. Retrying a revoked enrollment returns the original revocation time."
       }
+    },
+    "/enrollments/{id}/delete": {
+      "post": {
+        "operationId": "deleteGuardianEnrollment",
+        "summary": "Delete an owned enrollment after removing its stored sample.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Opaque enrollment identifier encoded as a single path segment.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Lifecycle metadata for the deleted enrollment, including its original deletion time.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/EnrollmentDetail"
+                    },
+                    {
+                      "properties": {
+                        "enrollment": {
+                          "properties": {
+                            "status": {
+                              "const": "deleted"
+                            },
+                            "deletedAt": {
+                              "type": "string",
+                              "format": "date-time"
+                            }
+                          },
+                          "type": "object"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "description": "Enrollment metadata is private.",
+                "schema": {
+                  "type": "string",
+                  "enum": ["private, no-store"]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/IdentityRequired"
+          },
+          "400": {
+            "description": "The identifier is malformed or a body was supplied.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["error"],
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "enum": ["invalid_resource_id", "unexpected_body"]
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The enrollment is missing or belongs to a different guardian or family.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["error"],
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "enum": ["not_found"]
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Cleanup of the stored sample could not be confirmed. The enrollment remains unusable and its reference is retained for retry.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["error"],
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "enum": ["artifact_cleanup_failed"]
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        },
+        "description": "Send an empty request body. Unfinished local conversions are cancelled. If sample cleanup is unavailable, retry the same request. After success, retries return the original deletion time. Other enrollments and the underlying consent retain their status."
+      }
     }
   },
   "components": {

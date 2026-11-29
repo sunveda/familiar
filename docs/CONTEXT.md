@@ -31,6 +31,8 @@ Repo: https://github.com/sunveda/familiar
 
 ## Current status (2026-11-29)
 
+- [PR #55](https://github.com/sunveda/familiar/pull/55) connects the versioned guardian deletion route to the sample cleanup from [#47](https://github.com/sunveda/familiar/pull/47). An interrupted cleanup can be retried, and the original deletion time can be recovered.
+
 - [PR #54](https://github.com/sunveda/familiar/pull/54) lets a guardian revoke one enrollment and cancels its unfinished conversions in the local review store. Sibling enrollments can continue using the same receipt.
 
 - [PR #53](https://github.com/sunveda/familiar/pull/53) adds keyed enrollment creation to the versioned local API. A guardian can start from a scoped consent receipt and recover the current status after a lost response.
@@ -38,6 +40,8 @@ Repo: https://github.com/sunveda/familiar
 - [PR #52](https://github.com/sunveda/familiar/pull/52) publishes the guardian's enrollment list and status detail in the local versioned API. Both reads use the same metadata view as the unversioned family list. Withdrawing consent changes the status visible on the next read.
 
 - [PR #49](https://github.com/sunveda/familiar/pull/49) extends the local guardian [OpenAPI contract](../api/openapi.json) with keyed consent grants and withdrawal of the acting guardian’s own receipt. Withdrawal cancels unfinished local conversions bound to the receipt.
+
+- [PR #47](https://github.com/sunveda/familiar/pull/47) connects guardian enrollment deletion to the sample store. A storage failure leaves the enrollment revoked and its reference available for retry. The runnable demo uses synthetic bytes.
 
 - [PR #46](https://github.com/sunveda/familiar/pull/46) publishes the first [OpenAPI client contract](../api/openapi.json) for versioned local guardian consent reads. HTTP conformance tests cover policy, receipt history, individual receipts and ownership checks.
 

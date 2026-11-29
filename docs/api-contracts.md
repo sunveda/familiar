@@ -12,6 +12,8 @@ Call `GET /v1/enrollments` to list the current guardian's enrollments, then `GET
 
 To revoke one enrollment, send an empty `POST /v1/enrollments/{id}/revoke` as its owning guardian. The response contains its lifecycle metadata and original revocation time. Pending and active enrollments can be revoked. A deleted enrollment returns 409. The receipt stays active and siblings retain their status. Each call cancels any queued, running or review-pending conversions for that enrollment in the local review store. The separate Python services have their own in-memory stores.
 
+To delete an enrollment, its owner sends an empty `POST /v1/enrollments/{id}/delete`. A successful response contains the deleted enrollment’s lifecycle metadata. The local service cancels unfinished conversions for that enrollment and clears its sample reference once storage confirms removal. If storage fails, the response is HTTP 503 with `artifact_cleanup_failed`. Retry the same request to finish cleanup. Subsequent successful requests return the original deletion time.
+
 Pass the returned `nextCursor` to the next consent list request with URL query encoding. Encode a receipt ID as one path segment for a detail request. A missing or foreign receipt returns 404. A withdrawn receipt retains its original grant details and reports its withdrawal timestamp.
 
 ## 1. Common conventions
@@ -55,7 +57,7 @@ Pass the returned `nextCursor` to the next consent list request with URL query e
 | POST | `/consents/:id/enrollments` | owning guardian and family | Empty body. Creates a pending voice-and-face record (`201`), or returns its current state on a matching keyed retry (`200`). | 400 unexpected body or invalid key, 401 missing identity, 403 insufficient scopes, 404 unknown or foreign receipt, 409 withdrawn consent or conflicting key |
 | GET | `/families/:familyId/enrollments` | owning guardian and family | Lifecycle metadata for this guardian’s enrollments | 401, 403 |
 | POST | `/enrollments/:id/revoke` | stub | `200 {"enrollmentId","status","revokedAt","intendedAudit","convertJobs":"fail_closed","convertJobMayRun"}` | 401, 403, 404, 409 |
-| POST | `/enrollments/:id/delete` | stub | `200 {"enrollmentId","status","deletedAt","artifactRef","intendedAudit","convertJobs","convertJobMayRun"}` | 401, 403, 404, 409 |
+| POST | `/enrollments/:id/delete` | stub, owning guardian | `200 {"enrollmentId","status","deletedAt","artifactRef","intendedAudit","convertJobs","convertJobMayRun"}` | 401, 403, 404, 409, 503 |
 
 `GuardianJobView` = `Job` plus `previewReady` (`true` only when `status === 'needs_review'`) and `media: "not_served"`.
 

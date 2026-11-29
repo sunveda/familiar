@@ -4,7 +4,7 @@
 
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
-import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, test } from 'node:test';
@@ -201,6 +201,24 @@ describe('local encrypted store', () => {
     });
     return { rootDir, key, store };
   }
+
+  test('keeps deletion retryable when the backing directory is unavailable', () => {
+    const { rootDir, store } = setup();
+    const saved = store.put(putInput(Uint8Array.of(42)));
+    assert.ok(saved.ok);
+    const offline = join(tmp(), 'offline');
+    renameSync(rootDir, offline);
+    const remove = () => store.delete('fam_1', 'enr_1', saved.artifactRef, at);
+    assert.deepEqual(remove(), { ok: false, errorCode: 'io_error' });
+    writeFileSync(rootDir, 'synthetic unavailable volume');
+    assert.deepEqual(remove(), { ok: false, errorCode: 'io_error' });
+    rmSync(rootDir);
+    renameSync(offline, rootDir);
+    assert.ok(store.get('fam_1', 'enr_1', saved.artifactRef).ok);
+    assert.ok(remove().ok);
+    assert.deepEqual(readdirSync(rootDir), []);
+    assert.ok(remove().ok);
+  });
 
   test('plaintext never appears on disk; nonce is random per write', () => {
     const { rootDir, store } = setup();

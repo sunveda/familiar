@@ -7,6 +7,7 @@ import { describe, test } from 'node:test';
 
 import {
   convertJobMayRun,
+  createInMemoryArtifactStore,
   type ConsentRecord,
   type Enrollment,
   type Job,
@@ -190,15 +191,33 @@ describe('revokeEnrollmentInStore fail-closed convert', () => {
     }
   });
 
-  test('delete nulls artifactRef and fails closed for convert', () => {
-    const store = createMemoryStore({
-      enrollments: [enrollment()],
-      consents: [consent()],
+  test('delete removes stored bytes, clears the reference, and fails closed for convert', () => {
+    const artifacts = createInMemoryArtifactStore();
+    const saved = artifacts.put({
+      familyId: 'fam_1',
+      enrollmentId: 'enr_1',
+      actorGuardianId: 'grd_1',
+      contentType: 'application/octet-stream',
+      bytes: Uint8Array.of(1),
+      at,
     });
+    assert.ok(saved.ok);
+    const store = createMemoryStore(
+      {
+        enrollments: [enrollment({ artifactRef: saved.artifactRef })],
+        consents: [consent()],
+      },
+      artifacts,
+    );
     const result = deleteEnrollmentInStore(store, 'enr_1', later, 'grd_1');
     assert.equal(result.ok, true);
+    assert.deepEqual(artifacts.get('fam_1', 'enr_1', saved.artifactRef), {
+      ok: false,
+      errorCode: 'not_found',
+    });
     if (result.ok) {
       assert.equal(result.value.enrollment.status, 'deleted');
+      assert.equal(result.value.intendedAudit.metadata.previousStatus, 'revoked');
       assert.equal(result.value.enrollment.artifactRef, null);
       assert.equal(result.value.convertJobMayRun, false);
       assert.equal(convertMayRunAfterEnrollment(result.value.enrollment, consent()), false);
@@ -219,7 +238,10 @@ describe('revokeEnrollmentInStore fail-closed convert', () => {
 
   test('enrollment revoke/delete append and listByFamily isolates', () => {
     const store = createMemoryStore({
-      enrollments: [enrollment(), enrollment({ id: 'enr_2', familyId: 'fam_2' })],
+      enrollments: [
+        enrollment(),
+        enrollment({ id: 'enr_2', familyId: 'fam_2', guardianId: 'grd_2', artifactRef: null }),
+      ],
       consents: [consent(), consent({ id: 'cns_2', familyId: 'fam_2' })],
     });
     const revoked = revokeEnrollmentInStore(store, 'enr_1', later, 'grd_1');
