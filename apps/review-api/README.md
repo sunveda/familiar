@@ -17,6 +17,7 @@ Guardian sequence: [docs/guardian-flow.md](../../docs/guardian-flow.md). Convert
 | `GET` | `/jobs/:id/media` | Same ordering as preview; **501** only after auth + family check |
 | `POST` | `/jobs/:id/approve` | `needs_review` → `approved`; appends `review_approved` |
 | `POST` | `/jobs/:id/reject` | `needs_review` → `rejected`; appends `review_rejected` |
+| `POST` | `/v1/ingest-jobs/:id/conversions` | Queue a staged source from the local ingest service against an explicitly selected enrollment. Send `{targetEnrollmentId}` and an `Idempotency-Key`. [Contract and retry behavior](../../docs/api-contracts.md#queue-a-conversion-from-a-staged-source). |
 | `GET` | `/consent-policy` | Show the demo policy version and offered scopes |
 | `GET` | `/consents` | List the current guardian’s receipts, newest first. Filter by `status=active` or `status=withdrawn` and page using `limit` and `cursor`. |
 | `POST` | `/consents` | Record a guardian’s explicit scope selections |

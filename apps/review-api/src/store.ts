@@ -22,6 +22,13 @@ interface ReviewReceipt {
   intendedAudit: AuditEvent;
 }
 
+export interface ConversionReceipt {
+  jobId: string;
+  ingestJobId: string;
+  targetEnrollmentId: string;
+  status: 'queued';
+}
+
 type CleanupAdapter = Pick<EnrollmentArtifactStore, 'delete'>;
 type SyntheticStorage = { syntheticSamples: EnrollmentArtifactStore; auditLog: AuditLog };
 
@@ -47,6 +54,7 @@ export interface ReviewStore {
   listAuditsByFamily(familyId: FamilyId): AuditEvent[];
   listAuditsByJob(jobId: JobId): AuditEvent[];
   auditLog: AuditLog;
+  conversionReceipts: Map<string, ConversionReceipt>;
   reviewReceipts: Map<string, ReviewReceipt>;
 }
 
@@ -82,6 +90,7 @@ export function createMemoryStore(
     artifacts,
     syntheticSamples: demo?.syntheticSamples,
     auditLog,
+    conversionReceipts: new Map(),
     reviewReceipts: new Map(),
     listJobs(familyId: FamilyId): Job[] {
       return [...jobs.values()].filter((job) => job.familyId === familyId);

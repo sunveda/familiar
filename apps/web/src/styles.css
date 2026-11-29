@@ -171,3 +171,11 @@ td {
 .grant-options small {
   display: block;
 }
+
+.lesson-conversion {
+  flex-basis: 100%;
+  min-width: 0;
+}
+.lesson-conversion fieldset {
+  min-width: 0;
+}

@@ -1,3 +1,4 @@
+import { readJsonBody } from './json-body';
 import { requestResourceId } from './request-id';
 import type { IncomingMessage } from 'node:http';
 import {
@@ -21,20 +22,6 @@ export const demoConsentPolicy = {
 
 const allowedScopes = Object.keys(demoConsentPolicy.scopes) as ConsentScope[];
 
-async function readGrant(req: IncomingMessage): Promise<unknown> {
-  const chunks: Buffer[] = [];
-  let size = 0;
-  for await (const chunk of req.iterator({ destroyOnReturn: false })) {
-    size += chunk.length;
-    if (size > 8192) {
-      req.resume();
-      throw new RangeError();
-    }
-    chunks.push(chunk);
-  }
-  return JSON.parse(Buffer.concat(chunks).toString('utf8'));
-}
-
 export async function grantFromRequest(req: IncomingMessage, ctx: AuthContext, store: ReviewStore) {
   if (req.headers['content-type']?.split(';')[0]?.trim().toLowerCase() !== 'application/json') {
     return { status: 415, body: { error: 'expected_json' } };
@@ -45,7 +32,7 @@ export async function grantFromRequest(req: IncomingMessage, ctx: AuthContext, s
   }
   let raw: unknown;
   try {
-    raw = await readGrant(req);
+    raw = await readJsonBody(req);
   } catch (err) {
     return err instanceof RangeError
       ? { status: 413, body: { error: 'grant_too_large' } }

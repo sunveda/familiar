@@ -6,6 +6,7 @@ import {
   type ConsentRecord,
 } from '../../../packages/shared/src/index';
 import { activateSyntheticEnrollment } from './synthetic-activation';
+import { localIngestLookup } from './queue-staged-source';
 import { createRouter } from './index';
 import { createMemoryStore } from './store';
 
@@ -72,7 +73,9 @@ const activated = activateSyntheticEnrollment(
   startedAt,
 );
 if (activated.status !== 200) throw new Error('Synthetic enrollment setup failed');
-const server = createServer(createRouter(store));
+const server = createServer(
+  createRouter(store, localIngestLookup(process.env.FAMILIAR_INGEST_PORT)),
+);
 server.listen(Number(process.env.REVIEW_API_PORT ?? 3000), '127.0.0.1', () => {
   const address = server.address();
   if (address && typeof address === 'object') {

@@ -124,8 +124,8 @@ def create_handler(store: IngestStore) -> type[BaseHTTPRequestHandler]:
                 _json(self, 200, {"familyId": ctx.family_id, "jobs": listed, "media": "not_stored"})
                 return
 
-            job_id = _match_prefix(path, "/jobs/")
-            if job_id is not None and "/" not in job_id:
+            job_id = _match_job_id(path)
+            if job_id is not None:
                 result = get_family_job(store, job_id, ctx.family_id)
                 if not result["ok"]:
                     _json(
@@ -178,7 +178,7 @@ def create_handler(store: IngestStore) -> type[BaseHTTPRequestHandler]:
                 _json(self, 200 if result.get("replayed") else 201, {"job": result["value"], "media": "not_stored"})
                 return
 
-            stage_id = _match_suffix(path, "/stage")
+            stage_id = _match_job_id(path, "/stage")
             if stage_id is not None:
                 result = stage_ingest_job(store, stage_id, family_id=ctx.family_id)
                 if not result["ok"]:
@@ -191,7 +191,7 @@ def create_handler(store: IngestStore) -> type[BaseHTTPRequestHandler]:
                 _json(self, 200, {"job": result["value"], "media": "not_stored"})
                 return
 
-            fail_id = _match_suffix(path, "/fail")
+            fail_id = _match_job_id(path, "/fail")
             if fail_id is not None:
                 result = fail_ingest_job(
                     store,
@@ -209,7 +209,7 @@ def create_handler(store: IngestStore) -> type[BaseHTTPRequestHandler]:
                 _json(self, 200, {"job": result["value"], "media": "not_stored"})
                 return
 
-            convert_id = _match_suffix(path, "/convert")
+            convert_id = _match_job_id(path, "/convert")
             if convert_id is not None:
                 raw_target = body.get("targetEnrollmentId")
                 target = None if raw_target is None else str(raw_target)
@@ -240,24 +240,12 @@ def create_handler(store: IngestStore) -> type[BaseHTTPRequestHandler]:
 def _match(path: str, prefix: str, suffix: str) -> str | None:
     if not path.startswith(prefix) or not path.endswith(suffix):
         return None
-    mid = path[len(prefix) : -len(suffix)]
+    mid = path[len(prefix) : len(path) - len(suffix)]
     if not mid or "/" in mid:
         return None
     return mid
 
 
-def _match_prefix(path: str, prefix: str) -> str | None:
-    if not path.startswith(prefix):
-        return None
-    rest = path[len(prefix) :]
-    return rest or None
-
-
-def _match_suffix(path: str, suffix: str) -> str | None:
-    marker = "/jobs/"
-    if not path.startswith(marker) or not path.endswith(suffix):
-        return None
-    mid = path[len(marker) : -len(suffix)]
-    if not mid or "/" in mid:
-        return None
-    return mid
+def _match_job_id(path: str, suffix: str = "") -> str | None:
+    encoded = _match(path, "/jobs/", suffix)
+    return unquote(encoded) if encoded is not None else None

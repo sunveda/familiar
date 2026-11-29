@@ -63,7 +63,7 @@ Landmarks (`banner` note, `nav`, `main`), skip link, labelled inputs, 44px targe
 1. Scaffold, typed client, dev settings, shell (this doc's baseline).
 2. Guardian queue, job details and confirmed demo decisions.
 3. Consent and enrollment UI.
-4. Lesson source registration and staging are available through the local ingest service. Convert job creation remains planned.
+4. Lesson source registration, staging and conversion queueing with an explicit parent enrollment.
 
 ### Start a pending demo enrollment
 
@@ -79,8 +79,15 @@ After confirmation, the client reloads the receipt and its enrollments. If the r
 
 ### Register and stage a lesson source
 
-Run the Python ingest service from the repository root with `PYTHONPATH=apps/ingest/src python3 -m familiar_ingest` and start the web dev server with `npm run dev -w @familiar/web`. The Vite proxy sends `/ingest-api` to the loopback ingest service on port 8002. Set `FAMILIAR_INGEST_PORT` in both processes to change the port. The Review API base URL in Dev settings applies to consent and review.
+Run the Python ingest service from the repository root with `PYTHONPATH=apps/ingest/src python3 -m familiar_ingest` and start the web dev server with `npm run dev -w @familiar/web`. The Vite proxy sends `/ingest-api` to the loopback ingest service on port 8002. Set `FAMILIAR_INGEST_PORT` in the ingest, review and web processes to use another port. The Review API base URL in Dev settings applies to consent, conversion queueing and review.
 
 Enter synthetic family and guardian IDs in **Dev settings**, then open **Lesson sources**. Enter `library:demo/lesson-1` and choose **Register source**. The queued job shows its reference and ID. Choose **Stage** beside the job to mark it staged. The service records metadata only. Choosing a parent profile, queuing conversion and reviewing the result are separate steps.
 
 After an uncertain response, choose **Refresh** to retrieve the family's current jobs. While this form remains open, retrying registration with the same reference reuses the original request key. After leaving the page or reloading, check the list before registering again. Restarting the ingest service clears its demo history.
+
+
+### Queue a staged lesson
+
+Start the loopback review service with `npm run start -w @familiar/review-api` alongside the ingest and web servers. Use `demo-family` and `demo-guardian` to try the seeded active enrollment. In **Lesson sources**, stage a synthetic library reference, choose **Choose parent profile**, then select or enter the target enrollment ID and choose **Queue demo conversion**. For the seeded family, use `demo-enrollment`. Each lesson requires an explicit choice.
+
+If the response is interrupted, reopen the source in the same tab and choose **Retry the same request**. The receipt identifies the queued job, source job and target enrollment. The review service checks the staged source with ingest and reads the current consent itself. Withdrawal or enrollment revocation cancels unfinished jobs. A queued job has no preview or child playback. This local handoff stops at queueing.

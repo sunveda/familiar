@@ -22,7 +22,7 @@ const json = (data: object, status = 200) =>
   Response.json({ media: 'not_stored', ...data }, { status });
 function mount(fetchImpl: FetchLike, guardian = 'guardian') {
   saveSettings({ familyId: family, guardianId: guardian, baseUrl: '/api' });
-  render(
+  return render(
     <I18nProvider initial="en">
       <SettingsProvider fetchImpl={fetchImpl}>
         <SourcesPage />
@@ -107,5 +107,106 @@ describe('lesson sources', () => {
     expect(screen.getByText(/Set a family id/)).toBeInTheDocument();
     expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
     expect(calls).toBe(0);
+  });
+});
+
+const staged = { ...row, id: 'staged/a', status: 'staged' };
+const queuePath = '/api/v1/ingest-jobs/staged%2Fa/conversions';
+type StubWrite = (target: string, key: string) => Promise<Response>;
+function queueServer(write: StubWrite): FetchLike {
+  return async (url, init) => {
+    if (url === listPath) return json({ familyId: family, jobs: [staged] });
+    if (url === '/api/v1/enrollments')
+      return Response.json({
+        enrollments: [
+          { id: 'my-profile', status: 'active', revokedAt: null, deletedAt: null },
+          { id: 'old-profile', status: 'revoked' },
+        ],
+      });
+    if (url !== queuePath || init?.method !== 'POST') throw new Error(url);
+    const body = JSON.parse(String(init.body));
+    expect(Object.keys(body)).toEqual(['targetEnrollmentId']);
+    return write(body.targetEnrollmentId, new Headers(init.headers).get('Idempotency-Key') ?? '');
+  };
+}
+const queued = (target: string) =>
+  Response.json(
+    { jobId: 'job-7', ingestJobId: staged.id, targetEnrollmentId: target, status: 'queued' },
+    { status: 201 },
+  );
+const openConversion = async () => {
+  await userEvent.click(
+    await screen.findByRole('button', { name: 'Choose a parent profile for staged/a' }),
+  );
+  return screen.getByRole('combobox', { name: 'Parent enrollment ID' });
+};
+
+describe('staged lesson conversion', () => {
+  it('requires an explicit choice and recovers a mismatched receipt in the original guardian context', async () => {
+    const keys: string[] = [];
+    const api = queueServer(async (target, key) => {
+      expect(target).toBe('other-parent');
+      keys.push(key);
+      return queued(keys.length === 1 ? 'different-profile' : target);
+    });
+    const first = mount(api);
+    const field = await openConversion();
+    expect(field).toHaveValue('');
+    expect(field).toHaveAttribute('list');
+    const options = [...document.querySelectorAll('datalist option')].map((o) =>
+      o.getAttribute('value'),
+    );
+    expect(options).toEqual(['my-profile']);
+    expect(screen.getByRole('button', { name: 'Queue demo conversion' })).toBeDisabled();
+    await userEvent.type(field, 'other-parent');
+    await userEvent.click(screen.getByRole('button', { name: 'Queue demo conversion' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('unexpected queue receipt');
+    expect(field).toBeDisabled();
+    first.unmount();
+
+    const second = mount(api, 'other-guardian');
+    expect(await openConversion()).toHaveValue('');
+    expect(screen.queryByText('other-parent')).not.toBeInTheDocument();
+    second.unmount();
+
+    mount(api);
+    const restored = await openConversion();
+    expect(restored).toHaveValue('other-parent');
+    await userEvent.click(screen.getByRole('button', { name: 'Retry the same request' }));
+    expect(
+      await screen.findByText(
+        'Demo job job-7 was queued for source staged/a with enrollment other-parent.',
+      ),
+    ).toHaveFocus();
+    expect(keys[0]).toBeTruthy();
+    expect(keys).toEqual([keys[0], keys[0]]);
+  });
+
+  it('allows another explicit choice after a lost response is followed by a consent refusal', async () => {
+    const keys: string[] = [];
+    mount(
+      queueServer(async (target, key) => {
+        keys.push(key);
+        if (keys.length === 1) throw new Error('connection closed');
+        if (target === 'my-profile')
+          return Response.json({ error: 'convert_refused' }, { status: 403 });
+        return queued(target);
+      }),
+    );
+    const field = await openConversion();
+    await userEvent.type(field, 'my-profile');
+    await userEvent.click(screen.getByRole('button', { name: 'Queue demo conversion' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Retry the same request' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('current consent');
+    expect(field).toBeEnabled();
+    await userEvent.clear(field);
+    await userEvent.type(field, 'parent-2');
+    await userEvent.click(screen.getByRole('button', { name: 'Queue demo conversion' }));
+    await screen.findByText(
+      'Demo job job-7 was queued for source staged/a with enrollment parent-2.',
+    );
+    expect(keys).toHaveLength(3);
+    expect(keys[1]).toBe(keys[0]);
+    expect(keys[2]).not.toBe(keys[0]);
   });
 });

@@ -4,7 +4,7 @@ import type { AuthContext } from '../../../packages/shared/src/index';
 
 /** Scope a retry to the resource type and current guardian. Null means the key is invalid. */
 export function requestResourceId(
-  prefix: 'grant' | 'enrollment',
+  prefix: 'grant' | 'enrollment' | 'convert',
   req: IncomingMessage,
   ctx: AuthContext,
   requireKey = false,
