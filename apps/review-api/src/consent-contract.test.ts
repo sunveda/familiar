@@ -285,6 +285,19 @@ test('the published guardian consent and enrollment contract describes the runni
     });
     const startPath = '/consents/{id}/enrollments';
     const start = '/consents/' + encoded + '/enrollments';
+    await check(startPath, start, 401, {});
+    for (const foreign of [
+      { ...owner, 'x-family-id': 'other' },
+      { ...owner, 'x-guardian-id': 'other' },
+    ]) {
+      await check(startPath, start, 404, foreign);
+    }
+    await check(startPath, '/consents/missing/enrollments', 404);
+    await check(startPath, '/consents/%zz/enrollments', 400);
+    assert.deepEqual(await check(startPath, start, 200), { enrollments: [visible] });
+    assert.deepEqual(await check(startPath, '/consents/older/enrollments', 200), {
+      enrollments: [],
+    });
     const keyed = { ...owner, 'idempotency-key': 'enrollment-attempt' };
     await check(startPath, start, 401, {}, 'post');
     await check(startPath, start, 404, { ...keyed, 'x-family-id': 'other' }, 'post');
@@ -378,6 +391,11 @@ test('the published guardian consent and enrollment contract describes the runni
       const [first, again] = await Promise.all([post(200), post(200)]);
       assert.deepEqual(first, again);
       assert.deepEqual(first, await check('/enrollments/{id}', detail, 200));
+      const listed = (await check(startPath, start, 200)).enrollments as (typeof visible)[];
+      assert.deepEqual(
+        listed.find((row) => row.id === id),
+        first.enrollment,
+      );
       const active = store.getEnrollment(id)!;
       assert.equal(active.status, 'active');
       cleanupOnly.putEnrollment(active);
@@ -626,6 +644,19 @@ test('the published guardian consent and enrollment contract describes the runni
       await check(startPath, start, 409, { ...keyed, 'idempotency-key': 'fresh-attempt' }, 'post'),
       { error: 'consent_revoked' },
     );
+    // A receipt can be reopened after withdrawal. Inconsistent bindings must not reveal
+    // an enrollment outside the viewer's own guardian/family scope.
+    store.putEnrollment({ ...bound, id: 'wrong-owner-link', guardianId: 'other' });
+    store.putEnrollment({ ...bound, id: 'wrong-family-link', familyId: 'other' });
+    store.putEnrollment({ ...bound, id: 'separate-receipt', consentRecordId: withdrawn.id });
+    const linked = (await check(startPath, start, 200)).enrollments as (typeof visible)[];
+    assert.equal(linked.find((row) => row.id === bound.id)?.status, 'revoked');
+    assert.deepEqual(
+      linked.find((row) => row.id === removable),
+      removed.enrollment,
+    );
+    for (const id of ['wrong-owner-link', 'wrong-family-link', 'separate-receipt'])
+      assert.ok(!linked.some((row) => row.id === id));
   } finally {
     server.closeAllConnections();
     await new Promise<void>((resolve, reject) =>

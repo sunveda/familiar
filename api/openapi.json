@@ -586,6 +586,82 @@
       }
     },
     "/consents/{id}/enrollments": {
+      "get": {
+        "operationId": "listConsentEnrollments",
+        "summary": "List the acting guardian’s enrollments attached to one of their consent receipts.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Opaque receipt identifier encoded as a single path segment.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Current status of each owned enrollment attached to this receipt.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnrollmentList"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "description": "Enrollment metadata is private.",
+                "schema": {
+                  "type": "string",
+                  "enum": ["private, no-store"]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/IdentityRequired"
+          },
+          "400": {
+            "description": "The identifier is malformed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["error"],
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "enum": ["invalid_resource_id"]
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The receipt is missing or belongs to a different guardian or family.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["error"],
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "enum": ["not_found"]
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        },
+        "description": "Read current lifecycle metadata before or after withdrawing the receipt. An owned receipt with no linked enrollments returns an empty list."
+      },
       "post": {
         "operationId": "startPendingEnrollment",
         "summary": "Start a pending voice-and-face enrollment from the acting guardian’s consent receipt.",

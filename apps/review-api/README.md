@@ -22,6 +22,7 @@ Guardian sequence: [docs/guardian-flow.md](../../docs/guardian-flow.md). Convert
 | `POST` | `/consents` | Record a guardian’s explicit scope selections |
 | `GET` | `/consents/:id` | Reopen the granting guardian’s current receipt, including its withdrawal time |
 | `POST` | `/consents/:id/revoke` | Withdraw consent, revoke bound enrollments and cancel unfinished conversions in this review store |
+| `GET` | `/v1/consents/:id/enrollments` | Inspect enrollment statuses for an owned receipt, including after withdrawal. |
 | `POST` | `/v1/consents/:id/enrollments` | Start a metadata-only enrollment with an empty body and a required retry key. Reuse the key and receipt to recover the current status. |
 | `POST` | `/consents/:id/enrollments` | Start a pending enrollment using your own active voice and face consent. Send an empty body and use the same `Idempotency-Key` when retrying. |
 | `GET` | `/families/:id/enrollments` | List the current guardian’s enrollment IDs, modalities, statuses and lifecycle timestamps, including deleted records |
