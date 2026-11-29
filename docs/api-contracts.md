@@ -24,7 +24,7 @@ Pass the returned `nextCursor` to the next consent list request with URL query e
 
 | Item | Behavior |
 | --- | --- |
-| Transport | JSON over HTTP. Review-api is Node `http` (default port from `REVIEW_API_PORT`, else 3000, the workspace `start` command launches the loopback-only synthetic review demo). Ingest and convert are Python `BaseHTTPRequestHandler` factories (`create_handler(store)`); there is **no `__main__` server entry point** in the tree, handlers are exercised by tests. |
+| Transport | JSON over HTTP. Review-api is Node `http` (default port from `REVIEW_API_PORT`, else 3000, the workspace `start` command launches the loopback-only synthetic review demo). Ingest and convert are Python `BaseHTTPRequestHandler` factories (`create_handler(store)`); the loopback services run with `python3 -m familiar_ingest` or `python3 -m familiar_convert` using the respective package source on `PYTHONPATH`. |
 | Auth (stub) | Headers `x-guardian-id` and `x-family-id`, both required, whitespace-only = missing. **Proves nothing**: anyone who sets headers can claim any pair. Mode is always `stub`. Production auth is blocked. |
 | Auth order | Missing guardian reported first (`401 {"error":"missing_guardian"}`), then missing family (`401 {"error":"missing_family"}`). |
 | Family isolation | `assertSameFamily` / `assert_same_family`: a path `familyId` must equal the header family, else `403 {"error":"wrong_family","familyId":"<path id>"}`. Job/enrollment routes compare the record's family to the header family. |
@@ -149,6 +149,8 @@ content-type: application/json
            "updatedAt": "2026-01-01T00:00:00.000Z", "errorCode": null },
   "media": "not_stored" }
 ```
+
+Registration accepts an optional `Idempotency-Key` header of up to 128 characters. While the process is running, the same family and guardian can replay that key with the same trimmed reference to receive the current job status (HTTP 200). Using the key with a different reference returns HTTP 409 with `idempotency_conflict`. A new registration returns HTTP 201.
 
 Refused example: `{"sourceRef":"file:///tmp/a.mp4"}` → `400 {"error":"invalid_source_ref","familyId":"fam_demo_1"}`. Valid schemes: `http`, `https`, `s3`, `gs`, `library`, `external`; refused: empty, contains `..` or `\`, starts with `/` or `./`, no scheme, other schemes. Fixture: [`source-ref-cases.json`](../packages/shared/fixtures/source-ref-cases.json).
 

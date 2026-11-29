@@ -81,12 +81,12 @@ function trimBase(url: string): string {
  * server's stub resolver reads. This is not authentication and must be
  * replaced by a real IdP before any real use (docs/auth-tenancy.md).
  */
-export function createReviewApiClient(opts: ClientOptions): ReviewApiClient {
+export function createStubRequest(opts: ClientOptions) {
   const doFetch: FetchLike = opts.fetch ?? ((i, init) => fetch(i, init));
   const base = trimBase(opts.baseUrl);
   const { familyId, guardianId } = opts.auth;
 
-  async function request(
+  return async function request(
     method: 'GET' | 'POST',
     path: string,
     { key, preview = false, payload }: { key?: string; preview?: boolean; payload?: object } = {},
@@ -129,7 +129,12 @@ export function createReviewApiClient(opts: ClientOptions): ReviewApiClient {
       throw new ApiError(res.status, code, body);
     }
     return { status: res.status, body };
-  }
+  };
+}
+
+export function createReviewApiClient(opts: ClientOptions): ReviewApiClient {
+  const request = createStubRequest(opts);
+  const { familyId, guardianId } = opts.auth;
 
   function validReceipt(receipt: ConsentRecordView | null | undefined): boolean {
     return (

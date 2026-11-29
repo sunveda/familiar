@@ -11,7 +11,7 @@ from __future__ import annotations
 import json
 from http.server import BaseHTTPRequestHandler
 from typing import Any
-from urllib.parse import urlparse
+from urllib.parse import unquote, urlparse
 
 from familiar_ingest.auth import (
     AuthContext,
@@ -40,7 +40,7 @@ def status_for_error(code: str) -> int:
         return 404
     if code == "wrong_family":
         return 403
-    if code in {"illegal_job_status", "kid_profile_not_target"}:
+    if code in {"illegal_job_status", "kid_profile_not_target", "idempotency_conflict"}:
         return 409
     if code in {
         "invalid_source_ref",
@@ -115,9 +115,10 @@ def create_handler(store: IngestStore) -> type[BaseHTTPRequestHandler]:
 
             family_jobs = _match(path, "/families/", "/jobs")
             if family_jobs is not None:
-                same = assert_same_family(ctx, family_jobs)
+                requested_family = family_jobs if family_jobs == ctx.family_id else unquote(family_jobs)
+                same = assert_same_family(ctx, requested_family)
                 if not same["ok"]:
-                    _json(self, 403, {"error": "wrong_family", "familyId": family_jobs})
+                    _json(self, 403, {"error": "wrong_family", "familyId": requested_family})
                     return
                 listed = list_family_ingest_jobs(store, ctx.family_id)
                 _json(self, 200, {"familyId": ctx.family_id, "jobs": listed, "media": "not_stored"})
@@ -147,16 +148,25 @@ def create_handler(store: IngestStore) -> type[BaseHTTPRequestHandler]:
 
             family_create = _match(path, "/families/", "/jobs")
             if family_create is not None:
-                same = assert_same_family(ctx, family_create)
+                requested_family = family_create if family_create == ctx.family_id else unquote(family_create)
+                same = assert_same_family(ctx, requested_family)
                 if not same["ok"]:
-                    _json(self, 403, {"error": "wrong_family", "familyId": family_create})
+                    _json(self, 403, {"error": "wrong_family", "familyId": requested_family})
                     return
-                source_ref = str(body.get("sourceRef") or "")
+                keys = self.headers.get_all("Idempotency-Key", [])
+                if keys and (len(keys) != 1 or not keys[0].strip() or len(keys[0]) > 128):
+                    _json(self, 400, {"error": "invalid_idempotency_key"})
+                    return
+                source_ref = body.get("sourceRef")
+                if not isinstance(source_ref, str):
+                    _json(self, 400, {"error": "invalid_source_ref", "familyId": ctx.family_id})
+                    return
                 result = create_ingest_job_in_store(
                     store,
                     family_id=ctx.family_id,
                     guardian_id=ctx.guardian_id,
                     source_ref=source_ref,
+                    request_key=keys[0].strip() if keys else None,
                 )
                 if not result["ok"]:
                     _json(
@@ -165,7 +175,7 @@ def create_handler(store: IngestStore) -> type[BaseHTTPRequestHandler]:
                         {"error": result["errorCode"], "familyId": ctx.family_id},
                     )
                     return
-                _json(self, 201, {"job": result["value"], "media": "not_stored"})
+                _json(self, 200 if result.get("replayed") else 201, {"job": result["value"], "media": "not_stored"})
                 return
 
             stage_id = _match_suffix(path, "/stage")

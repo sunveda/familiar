@@ -84,6 +84,55 @@ class IngestHttpTests(unittest.TestCase):
         except HTTPError as err:
             return err.code, json.loads(err.read().decode("utf-8"))
 
+    def test_restart_does_not_reassign_an_old_job_id(self):
+        from familiar_ingest.jobs import create_ingest_job_in_store, stage_ingest_job
+
+        def register(store):
+            result = create_ingest_job_in_store(store, family_id="fam", guardian_id="guardian",
+                                                source_ref="library:demo")
+            return result["value"]["id"]
+
+        old_id = register(self.store)
+        restarted = create_memory_store()
+        new_id = register(restarted)
+        self.assertNotEqual(old_id, new_id)
+        self.assertEqual(stage_ingest_job(restarted, old_id, family_id="fam")["errorCode"], "not_found")
+        self.assertEqual(restarted.get_job(new_id)["status"], "queued")
+
+    def test_concurrent_keyed_registrations_share_one_receipt(self):
+        from concurrent.futures import ThreadPoolExecutor
+        from familiar_ingest.jobs import create_ingest_job_in_store
+
+        def register(_):
+            return create_ingest_job_in_store(self.store, family_id="fam", guardian_id="guardian",
+                                              source_ref="library:demo", request_key="concurrent")
+        with ThreadPoolExecutor(max_workers=8) as pool:
+            results = list(pool.map(register, range(32)))
+        self.assertEqual(sum(not r.get("replayed") for r in results), 1)
+        self.assertEqual(len({r["value"]["id"] for r in results}), 1)
+        self.assertEqual(len(self.store.list_jobs("fam")), 1)
+
+    def test_keyed_source_retry_returns_current_job_and_rejects_conflicting_input(self):
+        headers = {"x-family-id": "demo family", "x-guardian-id": "guardian", "Idempotency-Key": "one"}
+        path = "/families/demo%20family/jobs"
+        data = {"sourceRef": "library:demo/lesson"}
+        code, created = self._json("POST", path, data, headers)
+        self.assertEqual(code, 201)
+        job_id = created["job"]["id"]
+        self.assertEqual(self._json("POST", f"/jobs/{job_id}/stage", {}, headers)[0], 200)
+        code, replay = self._json("POST", path, data, headers)
+        self.assertEqual((code, replay["job"]["id"], replay["job"]["status"]), (200, job_id, "staged"))
+        self.assertEqual(self._json("POST", path, {"sourceRef": "library:different"}, headers)[0], 409)
+        self.assertEqual(len(self._json("GET", path, headers=headers)[1]["jobs"]), 1)
+        for update, target_path in [
+            ({"x-guardian-id": "other"}, path),
+            ({"x-family-id": "other"}, "/families/other/jobs"),
+        ]:
+            code, created = self._json("POST", target_path, data, {**headers, **update})
+            self.assertEqual(code, 201)
+            self.assertNotEqual(created["job"]["id"], job_id)
+        self.assertEqual(self._json("POST", path, data, {**headers, "Idempotency-Key": "x" * 129})[0], 400)
+
     def test_health(self) -> None:
         status, body = self._json("GET", "/health")
         self.assertEqual(status, 200)
@@ -105,6 +154,7 @@ class IngestHttpTests(unittest.TestCase):
         status, listed = self._json("GET", "/families/fam_1/jobs", headers=STUB_AUTH)
         self.assertEqual(status, 200)
         self.assertEqual([job["id"] for job in listed["jobs"]], [job_id])
+        self.assertEqual(listed["media"], "not_stored")
 
         status, other = self._json(
             "GET",
@@ -114,9 +164,10 @@ class IngestHttpTests(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertEqual(other["jobs"], [])
 
-        status, crossed = self._json("GET", "/families/fam_2/jobs", headers=STUB_AUTH)
-        self.assertEqual(status, 403)
-        self.assertEqual(crossed["error"], "wrong_family")
+        for method in ("GET", "POST"):
+            status, crossed = self._json(method, "/families/other%20family/jobs", headers=STUB_AUTH)
+            self.assertEqual(status, 403)
+            self.assertEqual(crossed, {"error": "wrong_family", "familyId": "other family"})
 
         status, staged = self._json(
             "POST",

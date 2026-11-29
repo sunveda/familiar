@@ -63,7 +63,7 @@ Landmarks (`banner` note, `nav`, `main`), skip link, labelled inputs, 44px targe
 1. Scaffold, typed client, dev settings, shell (this doc's baseline).
 2. Guardian queue, job details and confirmed demo decisions.
 3. Consent and enrollment UI.
-4. Convert job creation and ingest `sourceRef` form.
+4. Lesson source registration and staging are available through the local ingest service. Convert job creation remains planned.
 
 ### Start a pending demo enrollment
 
@@ -76,3 +76,11 @@ If the result is uncertain, **Retry the same enrollment** reuses the original re
 Open the consent receipt, choose **Activate sample enrollment** beside a pending enrollment and check its ID. **Confirm sample activation** asks the local service to check consent again and store a fixed test marker. The browser sends an empty request body. It never opens a camera, microphone or file picker.
 
 After confirmation, the client reloads the receipt and its enrollments. If the response was interrupted, choose **Refresh** to read the current status before trying again. A later withdrawal or deletion appears in that read. The review queue and any child-facing release still require their own decisions.
+
+### Register and stage a lesson source
+
+Run the Python ingest service from the repository root with `PYTHONPATH=apps/ingest/src python3 -m familiar_ingest` and start the web dev server with `npm run dev -w @familiar/web`. The Vite proxy sends `/ingest-api` to the loopback ingest service on port 8002. Set `FAMILIAR_INGEST_PORT` in both processes to change the port. The Review API base URL in Dev settings applies to consent and review.
+
+Enter synthetic family and guardian IDs in **Dev settings**, then open **Lesson sources**. Enter `library:demo/lesson-1` and choose **Register source**. The queued job shows its reference and ID. Choose **Stage** beside the job to mark it staged. The service records metadata only. Choosing a parent profile, queuing conversion and reviewing the result are separate steps.
+
+After an uncertain response, choose **Refresh** to retrieve the family's current jobs. While this form remains open, retrying registration with the same reference reuses the original request key. After leaving the page or reloading, check the list before registering again. Restarting the ingest service clears its demo history.

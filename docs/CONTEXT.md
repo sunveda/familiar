@@ -31,6 +31,8 @@ Repo: https://github.com/sunveda/familiar
 
 ## Current status (2026-11-30)
 
+- [Draft PR #65](https://github.com/sunveda/familiar/pull/65) connects the bilingual guardian web client to the local Python ingest service. Families can register a lesson reference, recover its receipt and stage it for later use.
+
 - [Draft PR #64](https://github.com/sunveda/familiar/pull/64) lets guardians [activate a pending demo enrollment](web-client.md#activate-a-synthetic-sample) from its consent receipt and check the latest status after a lost response.
 
 - [PR #63](https://github.com/sunveda/familiar/pull/63) lets a guardian [delete a linked demo enrollment](web-client.md#delete-one-enrollment), retry incomplete sample cleanup, and recover the original deletion time from the receipt.

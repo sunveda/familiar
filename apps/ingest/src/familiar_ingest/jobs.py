@@ -55,6 +55,7 @@ def create_ingest_job_in_store(
     source_ref: str,
     at: str | None = None,
     job_id: str | None = None,
+    request_key: str | None = None,
 ) -> JobResult:
     """Register an opaque external sourceRef. Does not fetch or write media."""
     auth = resolve_auth_context(guardian_id=guardian_id, family_id=family_id)
@@ -68,7 +69,7 @@ def create_ingest_job_in_store(
 
     stamp = _now(at)
     job: Job = {
-        "id": job_id or store.next_id("ingest"),
+        "id": job_id,
         "familyId": family_id,
         "requestedByGuardianId": guardian_id,
         "kind": "ingest",
@@ -79,8 +80,10 @@ def create_ingest_job_in_store(
         "updatedAt": stamp,
         "errorCode": None,
     }
-    store.put_job(job)
-    return _ok(job)
+    registered, created = store.register_source(job, request_key)
+    if registered["sourceRef"] != job["sourceRef"]:
+        return _fail("idempotency_conflict")
+    return _ok(registered) if created else {**_ok(registered), "replayed": True}
 
 
 def list_family_ingest_jobs(store: IngestStore, family_id: str) -> list[Job]:
