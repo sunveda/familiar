@@ -572,7 +572,7 @@ describe('revoke one linked enrollment', () => {
     expect(screen.getByRole('button', { name: 'Revoke enrollment ' + target })).toHaveFocus();
     await userEvent.click(screen.getByRole('button', { name: 'Revoke enrollment ' + target }));
     await confirm();
-    expect(await screen.findByText(revokedAt)).toBeVisible();
+    expect((await screen.findByText(revokedAt)).closest('[role="status"]')).toHaveFocus();
     expect(await screen.findByRole('button', { name: 'Revoke enrollment sibling' })).toBeVisible();
     expect(screen.queryByRole('button', { name: 'Revoke enrollment ' + target })).toBeNull();
     expect(screen.getByRole('button', { name: 'Withdraw consent' })).toBeVisible();
@@ -596,7 +596,7 @@ describe('revoke one linked enrollment', () => {
     });
     await open();
     await confirm();
-    expect(await screen.findByText(revokedAt)).toBeVisible();
+    expect((await screen.findByText(revokedAt)).closest('[role="status"]')).toHaveFocus();
     expect(screen.queryByRole('alert')).toBeNull();
     failRead = false;
     await userEvent.click(screen.getByRole('button', { name: 'Refresh' }));

@@ -5,7 +5,7 @@ import { errorMessage } from '../errors';
 import { useI18n } from '../i18n';
 import { useSettings } from '../settings-context';
 import { ConsentGrant } from './ConsentGrant';
-import { EnrollmentRevocation } from './EnrollmentRevocation';
+import { EnrollmentRevocation, focusRevocationControl } from './EnrollmentRevocation';
 import { EnrollmentStart } from './EnrollmentStart';
 
 function focusCancel(button: HTMLButtonElement | null) {
@@ -251,7 +251,7 @@ function ReceiptResults({
       </dl>
       <h3>{t('consent.linked')}</h3>
       {revocation && (
-        <p role="status">
+        <p role="status" ref={focusRevocationControl} tabIndex={-1}>
           {t('consent.revokedOne', { id: revocation.id })}{' '}
           <time dateTime={revocation.at}>{revocation.at}</time>
         </p>

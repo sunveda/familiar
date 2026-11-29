@@ -5,8 +5,8 @@ import { useI18n } from '../i18n';
 
 type Result = { revokedAt: string } | { error: unknown } | 'unknown' | 'sending';
 
-function focusCancel(button: HTMLButtonElement | null) {
-  button?.focus();
+export function focusRevocationControl(element: HTMLElement | null) {
+  element?.focus();
 }
 
 export function EnrollmentRevocation({
@@ -47,11 +47,21 @@ export function EnrollmentRevocation({
   }
 
   if (result === 'sending') return <p role="status">{t('consent.revokingOne', { id })}</p>;
-  if (result === 'unknown') return <p role="alert">{t('consent.revokeOneUnknown', { id })}</p>;
-  if (result && 'error' in result) return <p role="alert">{errorMessage(result.error, t)}</p>;
+  if (result === 'unknown')
+    return (
+      <p role="alert" ref={focusRevocationControl} tabIndex={-1}>
+        {t('consent.revokeOneUnknown', { id })}
+      </p>
+    );
+  if (result && 'error' in result)
+    return (
+      <p role="alert" ref={focusRevocationControl} tabIndex={-1}>
+        {errorMessage(result.error, t)}
+      </p>
+    );
   if (result)
     return (
-      <p role="status">
+      <p role="status" ref={focusRevocationControl} tabIndex={-1}>
         {t('consent.revokedOne', { id })}{' '}
         <time dateTime={result.revokedAt}>{result.revokedAt}</time>
       </p>
@@ -60,7 +70,7 @@ export function EnrollmentRevocation({
     <fieldset>
       <legend>{t('consent.revokeOnePrompt', { id })}</legend>
       <p>{t('consent.revokeOneEffect')}</p>
-      <button type="button" ref={focusCancel} onClick={cancel}>
+      <button type="button" ref={focusRevocationControl} onClick={cancel}>
         {t('review.cancel')}
       </button>{' '}
       <button type="button" onClick={revoke}>
