@@ -245,3 +245,163 @@ describe('withdraw an owned consent receipt', () => {
     expect(screen.queryByText('Withdrawn')).toBeNull();
   });
 });
+
+describe('granting explicit demo consent', () => {
+  const policy = {
+    synthetic: true,
+    version: 'test-policy-2',
+    scopes: {
+      voice_enrollment: 'Test voice wording.',
+      face_enrollment: 'Test face wording.',
+      guardian_preview: 'Test preview wording.',
+      inference_on_family_content: 'Test conversion wording.',
+    },
+  };
+  const open = async () => {
+    await userEvent.click(await screen.findByRole('button', { name: 'New demo consent' }));
+  };
+  const preview = () => screen.getByRole('checkbox', { name: /Guardian preview/ });
+  const affirm = () => screen.getByRole('checkbox', { name: /I agree to the selected purposes/ });
+  const send = () => screen.getByRole('button', { name: 'Record my demo consent' });
+
+  it('shows service wording, requires a fresh affirmation after edits and opens the owned receipt', async () => {
+    let writes = 0;
+    const record = {
+      ...receipt,
+      policyVersion: policy.version,
+      scopes: ['voice_enrollment', 'guardian_preview'],
+    };
+    mount(async (url, init) => {
+      if (url.endsWith('/consent-policy')) return json(policy);
+      if (init?.method === 'POST') {
+        expect(url).toBe('/api/v1/consents');
+        expect(init.headers).toMatchObject({
+          'x-family-id': 'family',
+          'x-guardian-id': 'guardian',
+          'Content-Type': 'application/json',
+          'Idempotency-Key': expect.any(String),
+        });
+        expect(JSON.parse(String(init.body))).toEqual({
+          policyVersion: policy.version,
+          affirmed: true,
+          scopes: ['guardian_preview', 'voice_enrollment'],
+        });
+        writes++;
+        return json({ consent: record }, 201);
+      }
+      if (url.includes('?')) return json({ consents: [], nextCursor: null });
+      return url.endsWith('/enrollments') ? json({ enrollments: [] }) : json({ consent: record });
+    });
+    await open();
+    expect(await screen.findByText(policy.version)).toBeVisible();
+    expect(preview()).not.toBeChecked();
+    expect(affirm()).toBeDisabled();
+    expect(send()).toBeDisabled();
+    await userEvent.click(preview());
+    await userEvent.click(affirm());
+    await userEvent.click(screen.getByRole('checkbox', { name: /Voice enrollment/ }));
+    expect(affirm()).not.toBeChecked();
+    expect(send()).toBeDisabled();
+    expect(writes).toBe(0);
+    await userEvent.click(affirm());
+    await userEvent.click(send());
+    await userEvent.click(await screen.findByRole('button', { name: 'Open receipt details' }));
+    expect(await screen.findByText('No enrollments use this receipt.')).toBeVisible();
+    expect(writes).toBe(1);
+  });
+
+  it.each([408, 429])(
+    'recovers a lost grant response after temporary HTTP %i with the original selection and key',
+    async (status) => {
+      const posts: { key: string | null; body: BodyInit | null | undefined }[] = [];
+      mount(async (url, init) => {
+        if (url.endsWith('/consent-policy')) return json(policy);
+        if (init?.method === 'POST') {
+          posts.push({ key: new Headers(init.headers).get('Idempotency-Key'), body: init.body });
+          if (posts.length === 1) throw Error('lost response after commit');
+          if (posts.length === 2) return json({ error: 'retry_later' }, status);
+          return json({
+            consent: {
+              ...receipt,
+              policyVersion: policy.version,
+              revokedAt: '2026-02-02T00:00:00Z',
+            },
+          });
+        }
+        return json({ consents: [], nextCursor: null });
+      });
+      await open();
+      await userEvent.click(preview());
+      await userEvent.click(affirm());
+      await userEvent.click(send());
+      expect(await screen.findByRole('alert')).toHaveTextContent('outcome is unknown');
+      expect(preview()).toBeDisabled();
+      expect(affirm()).toBeDisabled();
+      await userEvent.click(screen.getByRole('button', { name: 'Retry this selection' }));
+      await userEvent.click(await screen.findByRole('button', { name: 'Retry this selection' }));
+      expect(await screen.findByRole('status')).toHaveTextContent('Withdrawn');
+      expect(posts).toHaveLength(3);
+      expect(posts[0]?.key).toBeTruthy();
+      expect(posts[0]).toEqual(posts[1]);
+      expect(posts[1]).toEqual(posts[2]);
+    },
+  );
+
+  it('requires fresh review after the service refuses an outdated policy', async () => {
+    let reads = 0;
+    mount(async (url, init) => {
+      if (url.endsWith('/consent-policy')) return json({ ...policy, version: String(++reads) });
+      if (init?.method === 'POST') return json({ error: 'invalid_grant' }, 400);
+      return json({ consents: [], nextCursor: null });
+    });
+    await open();
+    await userEvent.click(preview());
+    await userEvent.click(affirm());
+    await userEvent.click(send());
+    expect(await screen.findByRole('alert')).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Retry this selection' })).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Back to receipts' }));
+    await open();
+    expect(await screen.findByText('2')).toBeVisible();
+    expect(preview()).not.toBeChecked();
+    expect(affirm()).not.toBeChecked();
+  });
+
+  it('refuses an incomplete or non-synthetic policy', async () => {
+    let value: unknown = { ...policy, synthetic: false };
+    mount(async (url) =>
+      url.endsWith('/consent-policy') ? json(value) : json({ consents: [], nextCursor: null }),
+    );
+    await open();
+    expect(await screen.findByRole('alert')).toBeVisible();
+    expect(screen.queryByRole('checkbox')).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Back to receipts' }));
+    value = { ...policy, scopes: { ...policy.scopes, voice_enrollment: ' ' } };
+    await open();
+    expect(await screen.findByRole('alert')).toBeVisible();
+    expect(screen.queryByRole('checkbox')).toBeNull();
+  });
+
+  it.each([
+    { guardianId: 'different' },
+    { familyId: 'another' },
+    { scopes: ['face_enrollment'] },
+    { policyVersion: 'stale' },
+    { id: ' ' },
+    { grantedAt: '2026-01-02' },
+  ])('withholds confirmation for a mismatched grant receipt %j', async (change) => {
+    mount(async (url, init) =>
+      url.endsWith('/consent-policy')
+        ? json(policy)
+        : init?.method === 'POST'
+          ? json({ consent: { ...receipt, policyVersion: policy.version, ...change } }, 201)
+          : json({ consents: [], nextCursor: null }),
+    );
+    await open();
+    await userEvent.click(preview());
+    await userEvent.click(affirm());
+    await userEvent.click(send());
+    expect(await screen.findByRole('alert')).toHaveTextContent('outcome is unknown');
+    expect(screen.queryByRole('button', { name: 'Open receipt details' })).toBeNull();
+  });
+});

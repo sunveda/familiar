@@ -4,6 +4,7 @@ import type { ConsentPage as ReceiptList, ConsentRecordView, EnrollmentView } fr
 import { errorMessage } from '../errors';
 import { useI18n } from '../i18n';
 import { useSettings } from '../settings-context';
+import { ConsentGrant } from './ConsentGrant';
 
 function focusCancel(button: HTMLButtonElement | null) {
   button?.focus();
@@ -25,14 +26,35 @@ export function ConsentPage() {
 }
 
 function History({ client }: { client: ReviewApiClient }) {
+  const [granting, setGranting] = useState(false);
   const [cursors, setCursors] = useState<(string | null)[]>([null]);
   const [id, select] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [revision, refresh] = useState(0);
   const cursor = cursors[cursors.length - 1] ?? null;
   const { t } = useI18n();
+  if (granting)
+    return (
+      <ConsentGrant
+        client={client}
+        back={() => {
+          setGranting(false);
+          setCursors([null]);
+        }}
+        open={(value) => {
+          setGranting(false);
+          setCursors([null]);
+          select(value);
+        }}
+      />
+    );
   return (
     <>
+      {id === null && (
+        <button type="button" onClick={() => setGranting(true)}>
+          {t('consent.newGrant')}
+        </button>
+      )}
       {id !== null && (
         <button type="button" disabled={submitting} onClick={() => select(null)}>
           {t('consent.back')}
