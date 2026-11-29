@@ -44,6 +44,10 @@ With the local demo settings above, open **Consent & enrollment** and select `de
 
 Open the consent receipt and choose **Revoke enrollment** beside the pending or active enrollment you want to stop. Check its ID, then cancel or choose **Confirm enrollment revocation**. The local service cancels unfinished conversions for this enrollment. The receipt and sibling enrollments keep their current status. A confirmed response shows the original revocation time and reloads the receipt with the latest enrollment statuses. If the confirmation or the follow-up read is interrupted, use **Refresh** to check the receipt.
 
+### Delete one enrollment
+
+Open a consent receipt and choose **Delete enrollment** beside the selected enrollment. Check its ID and choose **Confirm enrollment deletion** to remove the stored sample and cancel unfinished conversions that use it. Deletion is also available after revoking an enrollment or withdrawing its consent. A successful response shows the deletion time. If the service reports incomplete sample cleanup, choose **Retry cleanup** for that enrollment. If the response is lost, **Refresh** reads the linked enrollments and shows the recorded deletion time when cleanup succeeded.
+
 ### Grant consent in the local demo
 
 Choose **New demo consent** to read the version and wording returned by the local policy service. Select each purpose individually, affirm the selection and choose **Record my demo consent**. Editing a purpose clears the affirmation. A successful response shows the receipt ID and its current status. **Open receipt details** loads its linked enrollments and withdrawal action.

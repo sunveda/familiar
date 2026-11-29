@@ -640,3 +640,114 @@ describe('revoke one linked enrollment', () => {
     },
   );
 });
+
+describe('delete a linked enrollment', () => {
+  const id = 'selected/登録+%';
+  const deletedAt = '2026-11-29T16:00:00Z';
+  const deleted = { id, status: 'deleted', deletedAt };
+  const sibling = { id: 'sibling', status: 'pending' };
+  const remove = () => screen.findByRole('button', { name: 'Delete enrollment ' + id });
+  const confirm = () =>
+    userEvent.click(screen.getByRole('button', { name: 'Confirm enrollment deletion' }));
+  async function open() {
+    await userEvent.click(await screen.findByRole('button', { name: receipt.id }));
+    await userEvent.click(await remove());
+  }
+
+  it('can cancel on a withdrawn receipt and retry a cleanup failure for the selected enrollment only', async () => {
+    let writes = 0;
+    mount(async (url, init) => {
+      const withdrawn = { ...receipt, revokedAt: receipt.grantedAt };
+      if (url.includes('?')) return json({ consents: [withdrawn], nextCursor: null });
+      if (init?.method === 'POST') {
+        expect(url).toBe('/api/v1/enrollments/' + encodeURIComponent(id) + '/delete');
+        expect(init.body).toBeUndefined();
+        expect(init.headers).toMatchObject({
+          'x-family-id': 'family',
+          'x-guardian-id': 'guardian',
+        });
+        writes++;
+        return writes === 1
+          ? json({ error: 'artifact_cleanup_failed' }, 503)
+          : json({ enrollment: deleted });
+      }
+      if (url.endsWith('/enrollments'))
+        return json({
+          enrollments: [
+            writes < 2 ? { id, status: 'revoked' } : deleted,
+            { ...sibling, status: 'revoked' },
+          ],
+        });
+      return json({ consent: withdrawn });
+    });
+    await open();
+    const cancel = screen.getByRole('button', { name: 'Cancel' });
+    expect(cancel).toHaveFocus();
+    await userEvent.click(cancel);
+    expect(await remove()).toHaveFocus();
+    expect(writes).toBe(0);
+    await userEvent.click(await remove());
+    await confirm();
+    expect(await screen.findByRole('alert')).toHaveTextContent('cleanup');
+    expect(screen.queryByText(deletedAt)).toBeNull();
+    expect(writes).toBe(1);
+    await userEvent.click(screen.getByRole('button', { name: 'Retry cleanup for ' + id }));
+    expect((await screen.findByText(deletedAt)).closest('[role="status"]')).toHaveFocus();
+    expect(await screen.findByRole('button', { name: 'Delete enrollment sibling' })).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Delete enrollment ' + id })).toBeNull();
+    expect(writes).toBe(2);
+  });
+
+  it.each(['lost response', 'wrong id', 'wrong status', 'invalid time'])(
+    'recovers a %s by reading the original deletion time without another write',
+    async (failure) => {
+      let writes = 0;
+      mount(async (url, init) => {
+        if (url.includes('?')) return json({ consents: [receipt], nextCursor: null });
+        if (init?.method === 'POST') {
+          writes++;
+          if (failure === 'lost response') throw new Error('interrupted');
+          const change =
+            failure === 'wrong id'
+              ? { id: sibling.id }
+              : failure === 'wrong status'
+                ? { status: 'revoked' }
+                : { deletedAt: 'yesterday' };
+          return json({ enrollment: { ...deleted, ...change } });
+        }
+        if (url.endsWith('/enrollments'))
+          return json({ enrollments: [writes ? deleted : { id, status: 'active' }, sibling] });
+        return json({ consent: receipt });
+      });
+      await open();
+      await confirm();
+      expect(await screen.findByRole('alert')).toHaveTextContent('could not be confirmed');
+      expect(screen.queryByText(deletedAt)).toBeNull();
+      await userEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+      expect(await screen.findByText(deletedAt)).toHaveAttribute('datetime', deletedAt);
+      expect(screen.getByRole('button', { name: 'Withdraw consent' })).toBeVisible();
+      expect(writes).toBe(1);
+    },
+  );
+
+  it('keeps confirmed deletion visible when the receipt cannot be refreshed', async () => {
+    let writes = 0;
+    mount(async (url, init) => {
+      if (url.includes('?')) return json({ consents: [receipt], nextCursor: null });
+      if (init?.method === 'POST') {
+        writes++;
+        return json({ enrollment: deleted });
+      }
+      if (url.endsWith('/enrollments'))
+        return writes
+          ? json({ error: 'unavailable' }, 503)
+          : json({ enrollments: [{ id, status: 'pending' }] });
+      return json({ consent: receipt });
+    });
+    await open();
+    await confirm();
+    expect((await screen.findByText(deletedAt)).closest('[role="status"]')).toHaveFocus();
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(writes).toBe(1);
+  });
+});
