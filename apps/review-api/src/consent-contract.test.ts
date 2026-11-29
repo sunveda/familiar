@@ -9,10 +9,10 @@ import type { ConsentRecord } from '../../../packages/shared/src/index';
 import { createRouter } from './index';
 import { createMemoryStore } from './store';
 
-type ConsentPath = keyof typeof contract.paths;
+type GuardianPath = keyof typeof contract.paths;
 type JsonResponse = { content: { 'application/json': { schema: AnySchemaObject } } };
 
-test('the published guardian consent contract describes the running HTTP service', async () => {
+test('the published guardian consent and enrollment contract describes the running HTTP service', async () => {
   const own: ConsentRecord = {
     id: 'receipt /同',
     guardianId: 'reader',
@@ -48,7 +48,7 @@ test('the published guardian consent contract describes the running HTTP service
     // Resolve the document-local references using the same JSON Pointer paths as client generators.
     ajv.addKeyword('components');
     async function check(
-      path: ConsentPath,
+      path: GuardianPath,
       actual: string,
       status: number,
       headers: Record<string, string> = owner,
@@ -210,7 +210,7 @@ test('the published guardian consent contract describes the running HTTP service
       revoked,
     );
     store.putEnrollment({
-      id: 'bound',
+      id: 'bound /同',
       guardianId: own.guardianId,
       familyId: own.familyId,
       consentRecordId: own.id,
@@ -221,13 +221,52 @@ test('the published guardian consent contract describes the running HTTP service
       deletedAt: null,
       artifactRef: null,
     });
+    const bound = store.getEnrollment('bound /同')!;
+    const enrollmentPath = '/enrollments/' + encodeURIComponent(bound.id);
+    const visible = {
+      id: bound.id,
+      modality: bound.modality,
+      status: 'pending',
+      createdAt: own.grantedAt,
+      revokedAt: null,
+      deletedAt: null,
+    };
+    store.putEnrollment({
+      ...bound,
+      id: 'sibling-record',
+      guardianId: 'other',
+      consentRecordId: 'another-guardian',
+    });
+    store.putEnrollment({
+      ...bound,
+      id: 'outside-family',
+      familyId: 'second-family',
+      consentRecordId: 'outside-receipt',
+    });
+    await check('/enrollments', '/enrollments', 401, {});
+    await check('/enrollments/{id}', enrollmentPath, 401, {});
+    assert.deepEqual(await check('/enrollments', '/enrollments', 200), { enrollments: [visible] });
+    assert.deepEqual(
+      await check('/enrollments', '/enrollments', 200, {
+        ...owner,
+        'x-guardian-id': 'new-guardian',
+      }),
+      { enrollments: [] },
+    );
+    assert.deepEqual(await check('/enrollments/{id}', enrollmentPath, 200), {
+      enrollment: visible,
+    });
+    for (const other of ['sibling-record', 'outside-family', 'missing']) {
+      await check('/enrollments/{id}', '/enrollments/' + other, 404);
+    }
+    await check('/enrollments/{id}', '/enrollments/%zz', 400);
     store.putJob({
       id: 'unfinished',
       familyId: own.familyId,
       requestedByGuardianId: own.guardianId,
       kind: 'convert',
       status: 'queued',
-      targetEnrollmentId: 'bound',
+      targetEnrollmentId: 'bound /同',
       sourceRef: 'library:demo',
       createdAt: own.grantedAt,
       updatedAt: own.grantedAt,
@@ -241,8 +280,12 @@ test('the published guardian consent contract describes the running HTTP service
       'post',
     );
     assert.equal(encodedRevocation.consent.id, own.id);
-    assert.equal(store.getEnrollment('bound')?.status, 'revoked');
+    assert.equal(store.getEnrollment('bound /同')?.status, 'revoked');
     assert.equal(store.getJob('unfinished')?.status, 'cancelled');
+    const withdrawnEnrollment = await check('/enrollments/{id}', enrollmentPath, 200);
+    assert.equal(withdrawnEnrollment.enrollment.status, 'revoked');
+    assert.ok(withdrawnEnrollment.enrollment.revokedAt);
+
     assert.equal(
       (
         await fetch(base + '/consents/' + encoded + '/enrollments', {

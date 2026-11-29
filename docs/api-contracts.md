@@ -2,11 +2,13 @@
 
 Derived from code in [`apps/review-api/src/index.ts`](../apps/review-api/src/index.ts), [`apps/ingest/.../http.py`](../apps/ingest/src/familiar_ingest/http.py) and [`apps/convert/.../http.py`](../apps/convert/src/familiar_convert/http.py). These are **stub, in-memory** HTTP surfaces: no persistence, no ML, no media. All example ids and values are synthetic.
 
-The local review service publishes its OpenAPI 3.1 contract at `GET /v1/openapi.json`. Clients can read the synthetic policy, list and reopen receipts, grant consent and withdraw their own receipt. Each operation requires the claimed family and guardian headers. Receipt responses carry `Cache-Control: private, no-store`. [OpenAPI document](../api/openapi.json)
+The local review service publishes its OpenAPI 3.1 contract at `GET /v1/openapi.json`. Clients can read the synthetic policy, list and reopen receipts, grant consent, withdraw their own receipt and inspect their enrollment statuses. Each operation requires the claimed family and guardian headers. Receipt responses carry `Cache-Control: private, no-store`. [OpenAPI document](../api/openapi.json)
 
 Send the current policy version, affirmative selection and chosen scopes to `POST /v1/consents` with a fresh `Idempotency-Key` per grant. A retry with the same scopes returns the current receipt, including a later withdrawal. A different selection with the same key returns 409. Call `POST /v1/consents/{id}/revoke` to withdraw a receipt. That action returns the updated receipt and preserves the original withdrawal time on retry. The unversioned family-scoped demo withdrawal still returns cascade details.
 
-Pass the returned `nextCursor` to the next list request with URL query encoding. Encode a receipt ID as one path segment for a detail request. A missing or foreign receipt returns 404. A withdrawn receipt retains its original grant details and reports its withdrawal timestamp.
+Call `GET /v1/enrollments` to list the current guardian's enrollments, then `GET /v1/enrollments/{id}` to refresh a status after withdrawal. Encode the ID as one URL path segment. Both return lifecycle metadata (ID, modality, status and timestamps) in the claimed family. An empty list returns 200. A missing or foreign enrollment returns 404. The loopback demo seeds `demo-enrollment` for `demo-guardian` in `demo-family`.
+
+Pass the returned `nextCursor` to the next consent list request with URL query encoding. Encode a receipt ID as one path segment for a detail request. A missing or foreign receipt returns 404. A withdrawn receipt retains its original grant details and reports its withdrawal timestamp.
 
 ## 1. Common conventions
 

@@ -6,7 +6,7 @@
  * blocked — not an IdP/OIDC/JWT verifier. Family isolation: assertSameFamily.
  */
 
-import consentContract from '../../../api/openapi.json';
+import guardianContract from '../../../api/openapi.json';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 
 import {
@@ -84,6 +84,14 @@ function refuseWrongFamily(res: ServerResponse, extra: Record<string, string>): 
   return true;
 }
 
+function sendGuardianEnrollments(res: ServerResponse, store: ReviewStore, ctx: AuthContext): void {
+  res.setHeader('Cache-Control', 'private, no-store');
+  const enrollments = store
+    .listGuardianEnrollments(ctx.familyId, ctx.guardianId)
+    .map(enrollmentView);
+  json(res, 200, { enrollments });
+}
+
 export function createRouter(
   store: ReviewStore,
 ): (req: IncomingMessage, res: ServerResponse) => void {
@@ -97,7 +105,7 @@ export function createRouter(
     }
 
     if (method === 'GET' && url === '/v1/openapi.json') {
-      json(res, 200, consentContract);
+      json(res, 200, guardianContract);
       return;
     }
 
@@ -131,10 +139,16 @@ export function createRouter(
       return;
     }
 
+    if (method === 'GET' && (url === '/v1/enrollments' || url === '/v1/enrollments/')) {
+      sendGuardianEnrollments(res, store, ctx);
+      return;
+    }
+
     // Match the raw route first so an escaped slash stays inside its identifier.
     const resource =
       /^\/(families|jobs|enrollments|consents)\/([^/]+)(?:\/([^/]+))?\/?$/.exec(url) ??
-      /^\/v1\/(consents)\/([^/]+)(?:\/(revoke))?\/?$/.exec(url);
+      /^\/v1\/(consents)\/([^/]+)(?:\/(revoke))?\/?$/.exec(url) ??
+      /^\/v1\/(enrollments)\/([^/]+)\/?$/.exec(url);
     if (!resource) {
       json(res, 404, { error: 'not_found' });
       return;
@@ -145,6 +159,21 @@ export function createRouter(
       id = decodeURIComponent(encodedId!);
     } catch {
       json(res, 400, { error: 'invalid_resource_id' });
+      return;
+    }
+
+    if (method === 'GET' && collection === 'enrollments' && !action && url.startsWith('/v1/')) {
+      res.setHeader('Cache-Control', 'private, no-store');
+      const enrollment = store.getEnrollment(id);
+      if (
+        !enrollment ||
+        enrollment.familyId !== ctx.familyId ||
+        enrollment.guardianId !== ctx.guardianId
+      ) {
+        json(res, 404, { error: 'not_found' });
+        return;
+      }
+      json(res, 200, { enrollment: enrollmentView(enrollment) });
       return;
     }
 
@@ -163,13 +192,12 @@ export function createRouter(
     }
 
     if (method === 'GET' && collection === 'families' && action === 'enrollments') {
-      res.setHeader('Cache-Control', 'private, no-store');
       if (!assertSameFamily(ctx, id).ok) {
+        res.setHeader('Cache-Control', 'private, no-store');
         refuseWrongFamily(res, { familyId: id });
         return;
       }
-      const enrollments = store.listGuardianEnrollments(id, ctx.guardianId).map(enrollmentView);
-      json(res, 200, { enrollments });
+      sendGuardianEnrollments(res, store, ctx);
       return;
     }
 
