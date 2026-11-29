@@ -3,7 +3,7 @@ import { useI18n } from './i18n';
 import type { Locale } from './i18n/messages';
 import { pages } from './pages/registry';
 import type { ClientSettings } from './api/types';
-import { ReviewNavigation } from './review-navigation';
+import { ReviewNavigation, type ReviewSelection } from './review-navigation';
 import { useSettings } from './settings-context';
 
 export function App() {
@@ -11,7 +11,7 @@ export function App() {
   const { settings } = useSettings();
   const [{ pageId, job }, navigate] = useState<{
     pageId: string;
-    job?: { id: string; settings: ClientSettings };
+    job?: ReviewSelection & { settings: ClientSettings };
   }>({ pageId: pages[0]?.id ?? 'home' });
   const page = pages.find((p) => p.id === pageId) ?? pages[0];
 
@@ -51,8 +51,9 @@ export function App() {
       <main id="main" tabIndex={-1}>
         <ReviewNavigation.Provider
           value={{
-            initialJobId: job?.settings === settings ? job.id : null,
-            openJob: (id) => navigate({ pageId: 'review', job: { id, settings } }),
+            initialJob: job?.settings === settings ? job : null,
+            openJob: (id, from) => navigate({ pageId: 'review', job: { id, from, settings } }),
+            backToApproved: () => navigate({ pageId: 'approved' }),
           }}
         >
           {page?.render()}

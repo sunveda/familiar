@@ -59,7 +59,11 @@ it('shows approved metadata in order and clears unavailable approvals during a r
   expect(main.queryByRole('link')).not.toBeInTheDocument();
   expect(document.querySelector('video, audio')).toBeNull();
   const refresh = main.getByRole('button', { name: 'Refresh' });
-  expect(main.getAllByRole('button')).toEqual([refresh]);
+  expect(main.getAllByRole('button')).toEqual([
+    refresh,
+    main.getByRole('button', { name: 'View review decision for ' + newest.jobId }),
+    main.getByRole('button', { name: 'View review decision for ' + earlier.jobId }),
+  ]);
   await userEvent.click(refresh);
   expect(main.queryByText(earlier.sourceRef)).not.toBeInTheDocument();
   await act(async () => finishRefresh(Response.json({ error: 'wrong_family' }, { status: 403 })));
@@ -98,3 +102,77 @@ it('keeps a late result for a previous family out of the current catalog', async
   expect(screen.getByText('No approved lessons.')).toBeInTheDocument();
   expect(requests).toEqual(['GET ' + endpoint(familyId), 'GET ' + endpoint(secondFamily)]);
 });
+
+it.each([
+  {
+    language: 'en',
+    current: 'approved',
+    catalog: 'Approved lessons',
+    open: 'View review decision for lesson /日本+%',
+    section: 'Review',
+    state: 'Approved',
+    back: 'Back to approved lessons',
+    empty: 'No approved lessons.',
+  },
+  {
+    language: 'ja',
+    current: 'needs_review',
+    catalog: '承認済みの教材',
+    open: 'ジョブ lesson /日本+% のレビュー結果を表示',
+    section: 'レビュー',
+    state: 'レビュー待ち',
+    back: '承認済みの教材に戻る',
+    empty: '承認済みの教材はありません。',
+  },
+])(
+  'opens the selected job as read-only history in $language and checks eligibility on return',
+  async ({ language, current, catalog, open, section, state, back, empty }) => {
+    const selected = { ...earlier, jobId: 'lesson /日本+%' };
+    const detail = '/api/jobs/' + encodeURIComponent(selected.jobId);
+    const calls: string[] = [];
+    let reads = 0;
+    mount(async (url, init) => {
+      calls.push(init?.method + ' ' + url);
+      const headers = new Headers(init?.headers);
+      expect(headers.get('x-family-id')).toBe(familyId);
+      expect(headers.get('x-guardian-id')).toBe(guardianId);
+      if (url === endpoint(familyId))
+        return response(familyId, ++reads === 1 ? [newest, selected] : []);
+      if (url === detail)
+        return Response.json({
+          id: selected.jobId,
+          familyId,
+          kind: 'convert',
+          status: current,
+          targetEnrollmentId: 'enrollment-7',
+          sourceRef: selected.sourceRef,
+          previewReady: current === 'needs_review',
+          media: 'not_served',
+          ...(current === 'approved' ? { decisionAuditId: 'audit-123' } : {}),
+        });
+      throw new Error('Unexpected request');
+    });
+
+    if (language === 'ja') await userEvent.selectOptions(screen.getByLabelText('Language'), 'ja');
+    await userEvent.click(screen.getByRole('button', { name: catalog }));
+    await userEvent.click(await screen.findByRole('button', { name: open }));
+    expect(screen.getByRole('button', { name: section, current: 'page' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: selected.jobId })).toHaveFocus();
+    await screen.findByText(state);
+    expect(screen.getByText('enrollment-7')).toBeInTheDocument();
+    if (current === 'approved') expect(screen.getByText(/audit-123/)).toBeInTheDocument();
+    const main = within(screen.getByRole('main'));
+    const returnButton = main.getByRole('button', { name: back });
+    expect(main.getAllByRole('button')).toEqual([returnButton]);
+    expect(document.querySelector('video,audio')).toBeNull();
+    await userEvent.click(returnButton);
+    await screen.findByText(empty);
+    expect(screen.getByRole('heading', { name: catalog })).toHaveFocus();
+    expect(screen.queryByText(selected.sourceRef)).not.toBeInTheDocument();
+    expect(calls).toEqual([
+      'GET ' + endpoint(familyId),
+      'GET ' + detail,
+      'GET ' + endpoint(familyId),
+    ]);
+  },
+);

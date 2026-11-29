@@ -167,7 +167,7 @@ function ConversionForm({
               {t('sources.queueReceipt', { job: jobId, source: sourceId, target })}
             </p>
             {navigation && (
-              <button type="button" onClick={() => navigation.openJob(jobId)}>
+              <button type="button" onClick={() => navigation.openJob(jobId, 'sources')}>
                 {t('sources.openReviewJob')}
               </button>
             )}{' '}

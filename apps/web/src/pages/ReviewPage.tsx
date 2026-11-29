@@ -4,20 +4,20 @@ import type { GuardianJobView } from '../api/types';
 import { errorMessage } from '../errors';
 import { useI18n } from '../i18n';
 import { useSettings } from '../settings-context';
-import { ReviewNavigation } from '../review-navigation';
+import { ReviewNavigation, type ReviewSelection } from '../review-navigation';
 
 export function ReviewPage() {
   const { t } = useI18n();
   const { settings, client, hasAuth } = useSettings();
-  const initialJobId = useContext(ReviewNavigation)?.initialJobId ?? null;
+  const initialJob = useContext(ReviewNavigation)?.initialJob ?? null;
   return (
     <section aria-labelledby="review-title">
       <h2 id="review-title">{t('review.heading')}</h2>
       {hasAuth ? (
         <Queue
-          key={JSON.stringify([settings, initialJobId])}
+          key={JSON.stringify([settings, initialJob?.id, initialJob?.from])}
           client={client}
-          initialJobId={initialJobId}
+          initialJob={initialJob}
         />
       ) : (
         <p className="warn">{t('home.needSettings')}</p>
@@ -26,14 +26,21 @@ export function ReviewPage() {
   );
 }
 
-function Queue({ client, initialJobId }: { client: ReviewApiClient; initialJobId: string | null }) {
+function Queue({
+  client,
+  initialJob,
+}: {
+  client: ReviewApiClient;
+  initialJob: ReviewSelection | null;
+}) {
   const { t } = useI18n();
   const [view, setView] = useState<'pending' | 'queued' | 'decided'>(
-    initialJobId ? 'queued' : 'pending',
+    initialJob?.from === 'approved' ? 'decided' : initialJob ? 'queued' : 'pending',
   );
   const { settings } = useSettings();
   const [jobs, setJobs] = useState<GuardianJobView[]>();
-  const [selected, setSelected] = useState(initialJobId);
+  const [selected, setSelected] = useState(initialJob?.id ?? null);
+  const navigation = useContext(ReviewNavigation);
   const [error, setError] = useState<{ cause: unknown }>();
   const [refresh, setRefresh] = useState(0);
   useEffect(() => {
@@ -55,13 +62,21 @@ function Queue({ client, initialJobId }: { client: ReviewApiClient; initialJobId
   }, [client, refresh, selected]);
 
   if (selected !== null) {
+    const backToCatalog = initialJob?.from === 'approved' ? navigation?.backToApproved : undefined;
     return (
       <JobReview
         key={selected}
         client={client}
         id={selected}
         history={view === 'decided'}
-        back={() => setSelected(null)}
+        backLabel={
+          backToCatalog
+            ? 'approved.back'
+            : view === 'decided'
+              ? 'review.backHistory'
+              : 'review.back'
+        }
+        back={backToCatalog ?? (() => setSelected(null))}
       />
     );
   }
@@ -133,11 +148,13 @@ function JobReview({
   client,
   id,
   history,
+  backLabel,
   back,
 }: {
   client: ReviewApiClient;
   id: string;
   history: boolean;
+  backLabel: 'approved.back' | 'review.backHistory' | 'review.back';
   back: () => void;
 }) {
   const { t } = useI18n();
@@ -231,7 +248,7 @@ function JobReview({
   return (
     <div className="review-detail">
       <button type="button" disabled={busy} onClick={back}>
-        {t(history ? 'review.backHistory' : 'review.back')}
+        {t(backLabel)}
       </button>
       <h3 tabIndex={-1} ref={heading}>
         {id}
