@@ -24,7 +24,7 @@ stateDiagram-v2
 | `pending\|active → revoked` | `revokeEnrollment` | not `deleted`; optional family match; already `revoked` is an idempotent success | status `revoked`, `revokedAt` set | `already_deleted`, `wrong_family`, `illegal_transition` |
 | `pending\|active\|revoked → deleted` | `deleteEnrollment` | optional family match; already `deleted` is idempotent (re-nulls `artifactRef`) | status `deleted`, `deletedAt` set, `revokedAt` defaulted to `at`, **`artifactRef = null`** | `wrong_family`, `illegal_transition` |
 
-Illegal by design: anything → `pending` (create-only); `deleted → *` (terminal); `revoked → active` (no reactivation, create a new enrollment). Artifact bytes deletion exists in the stub store merged in PR #24 (best-effort overwrite; crypto-erase planned) but is not yet wired to the review-api; today the API only nulls the pointer.
+Illegal by design: anything → `pending` (create-only); `deleted → *` (terminal); `revoked → active` (no reactivation, create a new enrollment). When an enrollment references a sample, the review API revokes the enrollment before deleting the sample. It clears the reference and records deletion once the store confirms cleanup. A failed attempt leaves the reference available for retry.
 
 Consent revocation in review-api (`revokeConsentInStore`) cascades: every same-family enrollment bound to that consent becomes `revoked` (see [consent.md](./consent.md)). The pure `revokeConsent` helper alone only sets `revokedAt`; convert still fails closed because `convertJobMayRun` checks consent directly.
 

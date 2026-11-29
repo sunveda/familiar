@@ -6,6 +6,7 @@ import {
   type ConsentRecord,
   type ConsentRecordId,
   type Enrollment,
+  type EnrollmentArtifactStore,
   type EnrollmentId,
   type FamilyId,
   type Job,
@@ -25,6 +26,7 @@ interface ReviewReceipt {
  * Audit events go through the shared process-lifetime AuditLog.
  */
 export interface ReviewStore {
+  readonly artifacts: Pick<EnrollmentArtifactStore, 'delete'> | undefined;
   listJobs(familyId: FamilyId): Job[];
   getJob(jobId: JobId): Job | undefined;
   putJob(job: Job): void;
@@ -47,7 +49,10 @@ export interface MemorySeed {
   consents?: ConsentRecord[];
 }
 
-export function createMemoryStore(seed: MemorySeed = {}): ReviewStore {
+export function createMemoryStore(
+  seed: MemorySeed = {},
+  artifacts?: Pick<EnrollmentArtifactStore, 'delete'>,
+): ReviewStore {
   const jobs = new Map<JobId, Job>();
   const enrollments = new Map<EnrollmentId, Enrollment>();
   const consents = new Map<ConsentRecordId, ConsentRecord>();
@@ -65,6 +70,7 @@ export function createMemoryStore(seed: MemorySeed = {}): ReviewStore {
   }
 
   return {
+    artifacts,
     auditLog,
     reviewReceipts: new Map(),
     listJobs(familyId: FamilyId): Job[] {

@@ -19,7 +19,7 @@ Guardian sequence: [docs/guardian-flow.md](../../docs/guardian-flow.md). Convert
 | `POST` | `/jobs/:id/reject` | `needs_review` → `rejected`; appends `review_rejected` |
 | `POST` | `/consents/:id/revoke` | Withdraw consent, revoke bound enrollments and cancel unfinished conversions in this review store |
 | `POST` | `/enrollments/:id/revoke` | Shared state machine + fail closed for convert |
-| `POST` | `/enrollments/:id/delete` | Status `deleted`; `artifactRef` nulled; convert fail closed |
+| `POST` | `/enrollments/:id/delete` | Owning guardian removes the sample and cancels unfinished conversions targeting the enrollment |
 
 Stub headers (**not production auth** — production auth is blocked): **both** `x-family-id` and `x-guardian-id` on family-scoped routes. Parsed by `@familiar/shared` `resolveAuthContextFromHeaders`. Cross-family → 403 (`assertSameFamily`); missing ids → 401. Health is public. Preview/media authenticate and authorize **before** answering 501 (401 missing ids → 404 unknown job → 403 other family → 501); they never stream bytes. Do not add JWT/OIDC verification here.
 
@@ -52,5 +52,13 @@ curl -sS -H 'x-family-id: demo-family' -H 'x-guardian-id: demo-guardian' "$base/
 ```
 
 The first response lists `demo-enrollment` and `demo-job`. The job now shows `cancelled` and `consent_revoked`. Repeating the withdrawal returns the original timestamp and any newly affected IDs.
+
+To try deletion, restart the demo and send the request below. The demo seeds three synthetic bytes in its in-memory sample store.
+
+```sh
+curl -sS -X POST -H 'x-family-id: demo-family' -H 'x-guardian-id: demo-guardian' "$base/enrollments/demo-enrollment/delete"
+```
+
+The guardian and family headers must match the enrollment. Success clears the sample reference and records a deletion receipt. Repeating the request returns that receipt. If the sample store fails, the API returns 503, keeps the enrollment revoked, and retains the reference so the same request can retry cleanup. Cancellation covers jobs held in this review process.
 
 Restart the process to reset the example and try rejection. The service returns JSON metadata. The job's enrollment and source references are synthetic identifiers.

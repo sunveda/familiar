@@ -36,7 +36,8 @@ export type FlowErrorCode =
   | 'consent_revoked'
   | 'consent_not_bound'
   | 'missing_enrollment_scopes'
-  | 'missing_required_field';
+  | 'missing_required_field'
+  | 'artifact_cleanup_failed';
 
 export type FlowResult<T> = { ok: true; value: T } | { ok: false; errorCode: FlowErrorCode };
 
@@ -237,16 +238,65 @@ export function deleteEnrollmentInStore(
     return fail(result.errorCode);
   }
 
+  if (actorGuardianId !== current.guardianId) return fail('not_found');
+
+  // Stop unfinished work before storage is touched, including when a later retry is needed.
+  cancelEnrollmentJobs(
+    store,
+    current.familyId,
+    new Set([current.id]),
+    at,
+    'enrollment_deletion_requested',
+  );
+  let previousStatus = current.status;
+  if (current.artifactRef !== null) {
+    if (current.status !== 'revoked' && current.status !== 'deleted') {
+      const revoked = revokeEnrollmentInStore(
+        store,
+        current.id,
+        at,
+        actorGuardianId,
+        current.familyId,
+      );
+      if (!revoked.ok) return revoked;
+      previousStatus = revoked.value.enrollment.status;
+    }
+    try {
+      const removed = store.artifacts?.delete(
+        current.familyId,
+        current.id,
+        current.artifactRef,
+        at,
+        actorGuardianId,
+      );
+      if (!removed?.ok) return fail('artifact_cleanup_failed');
+    } catch {
+      return fail('artifact_cleanup_failed');
+    }
+  }
   store.putEnrollment(result.enrollment);
   const consent = store.getConsent(result.enrollment.consentRecordId);
   const mayRun = convertMayRunAfterEnrollment(result.enrollment, consent);
-  const event = intendedAudit('enrollment_deleted', result.enrollment, actorGuardianId, at, {
-    previousStatus: current.status,
-    newStatus: result.enrollment.status,
-    artifactRefCleared: result.enrollment.artifactRef === null,
-    convertJobMayRun: mayRun,
-  });
-  store.recordIntendedAudit(event);
+  const prior =
+    current.status === 'deleted' && !current.artifactRef
+      ? store
+          .listAuditsByFamily(current.familyId)
+          .find(
+            (entry) =>
+              entry.kind === 'enrollment_deleted' &&
+              entry.subjectRef === current.id &&
+              entry.metadata.artifactRefCleared === true,
+          )
+      : undefined;
+  const event =
+    prior ??
+    intendedAudit('enrollment_deleted', result.enrollment, actorGuardianId, at, {
+      previousStatus,
+      newStatus: result.enrollment.status,
+      artifactRefCleared: result.enrollment.artifactRef === null,
+      convertJobMayRun: mayRun,
+    });
+  if (!prior) store.recordIntendedAudit(event);
 
   return {
     ok: true,
@@ -355,15 +405,13 @@ export function revokeConsentInStore(
     enrollmentAudits.push(audit);
   }
 
-  const cancelledJobIds: string[] = [];
-  for (const job of store.listJobs(result.consent.familyId)) {
-    if (job.kind !== 'convert' || !job.targetEnrollmentId || !boundIds.has(job.targetEnrollmentId))
-      continue;
-    if (job.status !== 'queued' && job.status !== 'running' && job.status !== 'needs_review')
-      continue;
-    store.putJob({ ...job, status: 'cancelled', updatedAt: at, errorCode: 'consent_revoked' });
-    cancelledJobIds.push(job.id);
-  }
+  const cancelledJobIds = cancelEnrollmentJobs(
+    store,
+    result.consent.familyId,
+    boundIds,
+    at,
+    'consent_revoked',
+  );
 
   const event = createAuditEvent({
     kind: 'consent_revoked',
@@ -398,3 +446,23 @@ export const mediaNotServedBody = {
     'Preview bytes are not served. Auth is stub-only (see docs/auth-tenancy.md). Never stream media from this stub.',
   media: 'not_served',
 } as const;
+
+function cancelEnrollmentJobs(
+  store: ReviewStore,
+  familyId: FamilyId,
+  boundIds: ReadonlySet<string>,
+  at: IsoTimestamp,
+  cause: 'consent_revoked' | 'enrollment_deletion_requested',
+): string[] {
+  const cancelledJobIds: string[] = [];
+  for (const job of store.listJobs(familyId)) {
+    if (job.kind !== 'convert' || !job.targetEnrollmentId || !boundIds.has(job.targetEnrollmentId))
+      continue;
+    if (job.status !== 'queued' && job.status !== 'running' && job.status !== 'needs_review')
+      continue;
+    store.putJob({ ...job, status: 'cancelled', updatedAt: at, errorCode: cause });
+    cancelledJobIds.push(job.id);
+  }
+
+  return cancelledJobIds;
+}
