@@ -1,0 +1,234 @@
+import assert from 'node:assert/strict';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { test, type TestContext } from 'node:test';
+import {
+  createAuditEvent,
+  type AuditEvent,
+  type ConsentRecord,
+  type Enrollment,
+  type Job,
+} from '../../../packages/shared/src/index';
+import { approvedLessons } from './approved-lessons';
+import { approveJob } from './flow';
+import { createRouter } from './index';
+import { createMemoryStore } from './store';
+
+const family = 'family /%';
+const owner = 'enrolled-guardian';
+const before = '2026-10-01T10:00:00.000Z';
+const latest = '2026-10-01T13:00:00.000+02:00';
+const consent: ConsentRecord = {
+  id: 'receipt',
+  familyId: family,
+  guardianId: owner,
+  policyVersion: 'demo-only',
+  grantedAt: before,
+  revokedAt: null,
+  affirmationMethod: 'explicit_ui',
+  scopes: ['inference_on_family_content', 'guardian_preview'],
+};
+const enrollment: Enrollment = {
+  id: 'parent',
+  familyId: family,
+  guardianId: owner,
+  consentRecordId: consent.id,
+  modality: 'voice_and_face',
+  status: 'active',
+  artifactRef: null,
+  createdAt: before,
+  revokedAt: null,
+  deletedAt: null,
+};
+function review(id: string, overrides: Partial<Job> = {}): Job {
+  return {
+    id,
+    familyId: family,
+    requestedByGuardianId: 'requester',
+    kind: 'convert',
+    status: 'needs_review',
+    targetEnrollmentId: enrollment.id,
+    sourceRef: 'library:demo/' + id,
+    createdAt: before,
+    updatedAt: before,
+    errorCode: null,
+    ...overrides,
+  };
+}
+
+function fixture() {
+  return createMemoryStore({ enrollments: [enrollment], consents: [consent] });
+}
+
+async function serve(t: TestContext, store: ReturnType<typeof fixture>) {
+  const server = createServer(createRouter(store));
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => new Promise<void>((resolve) => server.close(() => resolve())));
+  return 'http://127.0.0.1:' + (server.address() as AddressInfo).port;
+}
+
+test('a recorded guardian approval appears only while the consent and enrollment stay eligible', async (t) => {
+  const store = fixture();
+  const job = review('chosen');
+  store.putJob(job);
+  const base = await serve(t, store);
+  const path = base + '/v1/families/' + encodeURIComponent(family) + '/approved-lessons';
+  const headers = { 'x-family-id': family, 'x-guardian-id': 'another-guardian-in-family' };
+  async function read() {
+    const response = await fetch(path, { headers });
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get('cache-control'), 'private, no-store');
+    return response.json();
+  }
+  const empty = { familyId: family, lessons: [], media: 'not_served' };
+  assert.deepEqual(await read(), empty);
+  const approval = await fetch(base + '/jobs/chosen/approve', { method: 'POST', headers });
+  assert.equal(approval.status, 200);
+  const decision = await approval.json();
+  const published = {
+    familyId: family,
+    lessons: [{ jobId: job.id, sourceRef: job.sourceRef, approvedAt: decision.intendedAudit.at }],
+    media: 'not_served',
+  };
+  assert.deepEqual(await read(), published);
+  const enrollmentBefore = store.getEnrollment(enrollment.id);
+  const auditBefore = store.intendedAudits().length;
+  assert.deepEqual(await read(), published);
+  assert.deepEqual(store.getEnrollment(enrollment.id), enrollmentBefore);
+  assert.equal(store.intendedAudits().length, auditBefore);
+
+  for (const changed of [
+    { ...consent, scopes: [] },
+    { ...consent, guardianId: 'different-parent' },
+    { ...consent, familyId: 'foreign' },
+  ]) {
+    store.putConsent(changed);
+    assert.deepEqual(await read(), empty);
+  }
+  store.putConsent(consent);
+  for (const changed of [
+    { ...enrollment, status: 'revoked' as const, revokedAt: latest },
+    { ...enrollment, status: 'deleted' as const, deletedAt: latest },
+    { ...enrollment, status: 'pending' as const },
+    { ...enrollment, familyId: 'foreign' },
+    { ...enrollment, consentRecordId: 'missing' },
+  ]) {
+    store.putEnrollment(changed);
+    assert.deepEqual(await read(), empty);
+  }
+  store.putEnrollment(enrollment);
+  assert.deepEqual(await read(), published);
+  assert.equal(
+    (
+      await fetch(base + '/v1/consents/receipt/revoke', {
+        method: 'POST',
+        headers: { ...headers, 'x-guardian-id': owner },
+      })
+    ).status,
+    200,
+  );
+  assert.deepEqual(await read(), empty);
+  assert.equal(store.getJob(job.id)?.status, 'approved');
+});
+
+test('catalog sorts recorded approvals by instant and stable ID; inaccurate or absent evidence is excluded', () => {
+  const store = fixture();
+  for (const [id, at] of [
+    ['older', before],
+    ['same-b', latest],
+    ['same-a', latest],
+  ] as const) {
+    store.putJob(review(id));
+    assert.equal(approveJob(store, id, at, 'approving-guardian', family).ok, true);
+  }
+  function evidence(id: string, overrides: Partial<AuditEvent> = {}) {
+    store.recordIntendedAudit({
+      ...createAuditEvent({
+        kind: 'review_approved',
+        familyId: family,
+        subjectRef: id,
+        at: before,
+        actorGuardianId: 'guardian',
+        metadata: { previousStatus: 'needs_review', newStatus: 'approved' },
+      }),
+      ...overrides,
+    });
+  }
+  evidence('same-b', { at: latest });
+  for (const [id, evidenceOverride] of [
+    ['wrong-family', { familyId: 'foreign' }],
+    ['wrong-time', { at: latest }],
+    ['other-job', { subjectRef: 'missing-job' }],
+    ['no-actor', { actorGuardianId: null }],
+    ['wrong-decision', { kind: 'review_rejected' }],
+    ['wrong-transition', { metadata: { previousStatus: 'needs_review', newStatus: 'rejected' } }],
+  ] as const) {
+    store.putJob(review(id, { status: 'approved' }));
+    evidence(id, evidenceOverride);
+  }
+  for (const at of [
+    'yesterday',
+    '2026-02-30T12:00:00Z',
+    '2026-10-01T10:00:00+24:00',
+    '2026-10-01',
+  ]) {
+    store.putJob(review(at, { status: 'approved', updatedAt: at }));
+    evidence(at, { at });
+  }
+  store.putJob(review('missing-evidence', { status: 'approved' }));
+  for (const [id, overrides] of [
+    ['other-family', { familyId: 'foreign' }],
+    ['other-kind', { kind: 'ingest' }],
+    ['rejected', { status: 'rejected' }],
+    ['unreviewed', { status: 'needs_review' }],
+    ['no-source', { sourceRef: null }],
+    ['bad-source', { sourceRef: './local-file' }],
+    ['no-enrollment', { targetEnrollmentId: 'unknown' }],
+  ] as const) {
+    store.putJob(review(id, { status: 'approved', ...overrides }));
+    evidence(id);
+  }
+  assert.deepEqual(
+    approvedLessons(store, family).lessons.map((row) => row.jobId),
+    ['same-a', 'same-b', 'older'],
+  );
+});
+
+test('approvals retain fractional precision and use job ID only for the same instant', () => {
+  const store = fixture();
+  for (const [id, at] of [
+    ['a-earliest', '2026-10-01T06:30:00.123-03:30'],
+    ['b-earlier', '2026-10-01T10:00:00.1231Z'],
+    ['z-latest', '2026-10-01T10:00:00.12390000000000000000001Z'],
+    ['d-same', '2026-10-01T11:00:00.1239000+01:00'],
+    ['c-same', '2026-10-01T10:00:00.1239Z'],
+    ['a-tied-earliest', '2026-10-01T10:00:00.123000000Z'],
+  ] as const) {
+    store.putJob(review(id));
+    assert.ok(approveJob(store, id, at, 'approving-guardian', family).ok);
+  }
+  assert.deepEqual(
+    approvedLessons(store, family).lessons.map((row) => row.jobId),
+    ['z-latest', 'c-same', 'd-same', 'b-earlier', 'a-earliest', 'a-tied-earliest'],
+  );
+});
+
+test('catalog reads authenticate before validating scoped family paths', async (t) => {
+  const base = await serve(t, fixture());
+  async function check(
+    path: string,
+    headers: Record<string, string>,
+    status: number,
+    error: string,
+  ) {
+    const res = await fetch(base + '/v1/families/' + path + '/approved-lessons', { headers });
+    assert.equal(res.status, status);
+    assert.equal(res.headers.get('cache-control'), 'private, no-store');
+    assert.deepEqual(await res.json(), { error });
+  }
+  const headers = { 'x-family-id': family, 'x-guardian-id': 'guardian' };
+  await check('%zz', {}, 401, 'missing_guardian');
+  await check('other', { 'x-guardian-id': 'guardian' }, 401, 'missing_family');
+  await check('%zz', headers, 400, 'invalid_resource_id');
+  await check('other', headers, 403, 'wrong_family');
+});

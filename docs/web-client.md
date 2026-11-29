@@ -105,3 +105,9 @@ If the response is interrupted, reopen the source in the same tab and choose **R
 Use **Back to queue** to see the other queued lessons. After leaving the page or reloading the app, open **Review**, choose **Queued lessons**, and select a job to resume.
 
 After an interrupted request, choose **Refresh status**. If the lesson is awaiting review, continue with the existing demo approval or rejection controls. If it is still queued and preparation is available, try again. Withdrawing consent or revoking the enrollment cancels unfinished lessons. The original job ID lets the guardian follow the change without queuing a second conversion.
+
+### Inspect approved lessons
+
+In the loopback demo, use **Review** to approve a prepared synthetic lesson. Open **Approved lessons** to see its source reference, job ID and approval time. Rejected lessons and lessons still awaiting review stay in their respective review lists. **Refresh** checks current eligibility again. A withdrawn consent or revoked enrollment removes a lesson from the catalog while preserving its past review decision.
+
+The catalog is a guardian view of synthetic lesson metadata. Playback, child accounts and delivery to a child remain unavailable.
