@@ -36,6 +36,8 @@ Repo: https://github.com/sunveda/familiar
 
 - The [local review demo](../apps/review-api/README.md#run-after-npm-install-at-repo-root) starts the existing guardian router with a synthetic job. Restarting resets the review. The live identity and media integrations still require their documented prerequisites.
 
+- [PR #37](https://github.com/sunveda/familiar/pull/37) adds a paged guardian job queue. A client can filter for jobs awaiting review and continue after deciding a job.
+
 ## Earlier status (2026-09-15)
 
 ### `main` (approx.)

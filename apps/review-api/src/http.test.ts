@@ -125,6 +125,92 @@ describe('review-api HTTP stubs', () => {
     assert.equal(body.error, 'wrong_family');
   });
 
+  test('guardians can continue a filtered queue after deciding the previous job', async () => {
+    const familyId = 'queue-test';
+    const headers = { ...stubAuth, 'x-family-id': familyId };
+    const first = 'review +&/1';
+    for (const j of [
+      job({ id: first, familyId }),
+      job({ id: 'queue-staged', familyId, status: 'staged' }),
+      job({ id: 'queue-next', familyId }),
+      job({ id: 'queue-last', familyId }),
+    ])
+      store.putJob(j);
+    const list = (q: string, auth: Record<string, string> = headers) =>
+      fetch(base + '/families/' + familyId + '/jobs' + q, { headers: auth });
+    const legacy = (await (await list('')).json()) as { jobs: Job[] };
+    assert.deepEqual(
+      legacy.jobs.map((j) => j.id),
+      [first, 'queue-staged', 'queue-next', 'queue-last'],
+    );
+    assert.ok(!('nextCursor' in legacy));
+    const one = (await (await list('?status=needs_review&limit=2')).json()) as {
+      jobs: Job[];
+      nextCursor: string;
+    };
+    assert.deepEqual(
+      one.jobs.map((j) => j.id),
+      [first, 'queue-next'],
+    );
+    assert.equal(one.nextCursor, 'queue-next');
+    assert.equal(
+      (await fetch(base + '/jobs/queue-next/approve', { method: 'POST', headers })).status,
+      200,
+    );
+    const last = (await (
+      await list('?status=needs_review&limit=2&cursor=' + one.nextCursor)
+    ).json()) as typeof one;
+    assert.deepEqual(
+      last.jobs.map((j) => j.id),
+      ['queue-last'],
+    );
+    assert.equal(last.nextCursor, null);
+    const reserved = (await (
+      await list('?cursor=' + encodeURIComponent(first) + '&limit=1')
+    ).json()) as typeof one;
+    assert.deepEqual(
+      reserved.jobs.map((j) => j.id),
+      ['queue-staged'],
+    );
+    const empty = (await (await list('?status=rejected')).json()) as typeof one;
+    assert.deepEqual(empty.jobs, []);
+    assert.equal(empty.nextCursor, null);
+    for (const query of [
+      '?limit=0',
+      '?limit=101',
+      '?limit=1.5',
+      '?status=bogus',
+      '?limit=1&limit=2',
+      '?cursor=job_1',
+      '?cursor=',
+    ]) {
+      assert.equal((await list(query)).status, 400);
+    }
+    assert.equal((await list('?limit=0', {})).status, 401);
+    assert.equal((await list('?limit=0', stubAuth)).status, 403);
+  });
+
+  test('filter-only requests use a bounded default page', async () => {
+    const familyId = 'default-page';
+    for (let i = 0; i < 26; i++) store.putJob(job({ id: 'default-' + i, familyId }));
+    const url = base + '/families/' + familyId + '/jobs?status=needs_review';
+    const headers = { ...stubAuth, 'x-family-id': familyId };
+    const first = (await (await fetch(url, { headers })).json()) as {
+      jobs: Job[];
+      nextCursor: string;
+    };
+    assert.equal(first.jobs.length, 25);
+    assert.equal(first.nextCursor, 'default-24');
+    const tail = (await (
+      await fetch(url + '&cursor=' + first.nextCursor, { headers })
+    ).json()) as typeof first;
+    assert.deepEqual(
+      tail.jobs.map((j) => j.id),
+      ['default-25'],
+    );
+    assert.equal(tail.nextCursor, null);
+  });
+
   test('family-scoped routes refuse missing stub headers', async () => {
     const res = await fetch(`${base}/families/fam_1/jobs`);
     assert.equal(res.status, 401);

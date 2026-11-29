@@ -30,6 +30,7 @@ export type {
 } from './types';
 
 export {
+  JOB_STATUSES,
   consentIsActive,
   convertJobMayRun,
   disabledConvertAbuseHook,

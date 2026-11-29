@@ -9,6 +9,7 @@
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 
 import {
+  JOB_STATUSES,
   assertSameFamily,
   httpStatusForAuthError,
   resolveAuthContextFromHeaders,
@@ -20,6 +21,7 @@ import {
   deleteEnrollmentInStore,
   getFamilyJob,
   listFamilyJobs,
+  toJobView,
   mediaNotServedBody,
   rejectJob,
   revokeEnrollmentInStore,
@@ -115,6 +117,41 @@ export function createRouter(
       const same = assertSameFamily(ctx, id);
       if (!same.ok) {
         refuseWrongFamily(res, { familyId: id });
+        return;
+      }
+      const params = new URLSearchParams(req.url?.slice(url.length));
+      if (['status', 'limit', 'cursor'].some((key) => params.has(key))) {
+        const limit = params.get('limit') ?? '25';
+        const filter = params.get('status');
+        const cursor = params.get('cursor');
+        const status = JOB_STATUSES.find((value) => value === filter);
+        if (
+          ['status', 'limit', 'cursor'].some((key) => params.getAll(key).length > 1) ||
+          !/^(?:[1-9]\d?|100)$/.test(limit) ||
+          (filter !== null && !status)
+        ) {
+          json(res, 400, { error: 'invalid_job_query' });
+          return;
+        }
+        const jobs = store.listJobs(ctx.familyId);
+        const anchor = cursor === null ? -1 : jobs.findIndex((job) => job.id === cursor);
+        if (cursor !== null && (cursor === '' || anchor === -1)) {
+          json(res, 400, { error: 'invalid_job_cursor' });
+          return;
+        }
+        const page = [];
+        const size = Number(limit);
+        let nextCursor: string | null = null;
+        for (let i = anchor + 1; i < jobs.length; i++) {
+          const job = jobs[i]!;
+          if (status && job.status !== status) continue;
+          if (page.length === size) {
+            nextCursor = page[page.length - 1]!.id;
+            break;
+          }
+          page.push(toJobView(job));
+        }
+        json(res, 200, { familyId: ctx.familyId, jobs: page, nextCursor });
         return;
       }
       json(res, 200, { familyId: ctx.familyId, jobs: listFamilyJobs(store, ctx.familyId) });
