@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ApiError } from '../api/client';
 import type { IngestJob } from '../api/ingest';
 import { errorMessage } from '../errors';
+import { LessonConversion } from './LessonConversion';
 import { useI18n } from '../i18n';
 import { useSettings } from '../settings-context';
 
@@ -147,6 +148,9 @@ function Sources() {
             <span>
               {item.id} · {t(`status.${item.status}`)}
             </span>
+            {item.status === 'staged' && (
+              <LessonConversion source={item} disabled={busy || needsRead} />
+            )}
             {item.status === 'queued' && (
               <button
                 type="button"

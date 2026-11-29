@@ -31,6 +31,8 @@ Repo: https://github.com/sunveda/familiar
 
 ## Current status (2026-11-30)
 
+- [Draft PR #66](https://github.com/sunveda/familiar/pull/66) lets a guardian queue a staged lesson for an explicitly selected enrollment. The local review service checks current consent and owns the queued job, so enrollment revocation and consent withdrawal also cancel it. [Try the handoff](web-client.md#queue-a-staged-lesson).
+
 - [Draft PR #65](https://github.com/sunveda/familiar/pull/65) connects the bilingual guardian web client to the local Python ingest service. Families can register a lesson reference, recover its receipt and stage it for later use.
 
 - [Draft PR #64](https://github.com/sunveda/familiar/pull/64) lets guardians [activate a pending demo enrollment](web-client.md#activate-a-synthetic-sample) from its consent receipt and check the latest status after a lost response.

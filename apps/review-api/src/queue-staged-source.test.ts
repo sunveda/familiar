@@ -1,0 +1,200 @@
+import assert from 'node:assert/strict';
+import { createServer, type Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { test, type TestContext } from 'node:test';
+import type { ConsentRecord, Enrollment, Job } from '../../../packages/shared/src/index';
+import { createRouter } from './index';
+import { localIngestLookup, type IngestLookup } from './queue-staged-source';
+import { createMemoryStore } from './store';
+
+const at = '2026-11-28T00:00:00Z';
+const source: Job = {
+  id: 'source-1',
+  familyId: 'family',
+  requestedByGuardianId: 'source-owner',
+  kind: 'ingest',
+  status: 'staged',
+  targetEnrollmentId: null,
+  sourceRef: 'library:demo/lesson',
+  createdAt: at,
+  updatedAt: at,
+  errorCode: null,
+};
+const consent: ConsentRecord = {
+  id: 'consent',
+  guardianId: 'enrolled-parent',
+  familyId: 'family',
+  policyVersion: 'demo-only',
+  grantedAt: at,
+  revokedAt: null,
+  affirmationMethod: 'explicit_ui',
+  scopes: ['inference_on_family_content'],
+};
+const enrollment: Enrollment = {
+  id: 'parent',
+  guardianId: consent.guardianId,
+  familyId: 'family',
+  consentRecordId: consent.id,
+  modality: 'voice_and_face',
+  status: 'active',
+  artifactRef: null,
+  createdAt: at,
+  revokedAt: null,
+  deletedAt: null,
+};
+
+async function listen(t: TestContext, server: Server) {
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => new Promise<void>((resolve) => server.close(() => resolve())));
+  return (server.address() as AddressInfo).port;
+}
+
+async function setup(t: TestContext, lookup: IngestLookup) {
+  const store = createMemoryStore({ enrollments: [enrollment], consents: [consent] });
+  const port = await listen(t, createServer(createRouter(store, lookup)));
+  const base = 'http://127.0.0.1:' + port;
+  function queue(key: string, id = source.id, targetEnrollmentId = enrollment.id) {
+    return fetch(base + '/v1/ingest-jobs/' + encodeURIComponent(id) + '/conversions', {
+      method: 'POST',
+      headers: {
+        'x-family-id': 'family',
+        'x-guardian-id': 'requesting-parent',
+        'content-type': 'application/json',
+        'idempotency-key': key,
+      },
+      body: JSON.stringify({ targetEnrollmentId }),
+    });
+  }
+  return { store, queue, base };
+}
+
+test('overlapping retries create one cancellable job and replay its queue receipt after withdrawal', async (t) => {
+  let lookups = 0;
+  let unblock!: () => void;
+  const ready = new Promise<void>((resolve) => (unblock = resolve));
+  const { store, queue, base } = await setup(t, async () => {
+    if (++lookups === 2) unblock();
+    await ready;
+    return source;
+  });
+  const replies = await Promise.all([queue('same'), queue('same')]);
+  assert.deepEqual(
+    replies.map((r) => r.status),
+    [201, 201],
+  );
+  const [first, replay] = await Promise.all(replies.map((r) => r.json()));
+  assert.deepEqual(first, replay);
+  assert.equal(store.listJobs('family').length, 1);
+  const job = store.getJob(first.jobId);
+  assert.equal(job?.requestedByGuardianId, 'requesting-parent');
+  assert.equal(job?.targetEnrollmentId, enrollment.id);
+  assert.equal(job?.sourceRef, source.sourceRef);
+  assert.deepEqual(
+    store.listAuditsByJob(first.jobId).map((event) => event.kind),
+    ['convert_queued'],
+  );
+  assert.equal((await queue('same', 'another-source')).status, 409);
+  assert.equal((await queue('same', source.id, 'another-parent')).status, 409);
+  const withdrawn = await fetch(base + '/v1/consents/consent/revoke', {
+    method: 'POST',
+    headers: { 'x-family-id': 'family', 'x-guardian-id': consent.guardianId },
+  });
+  assert.equal(withdrawn.status, 200);
+  assert.equal(store.getJob(first.jobId)?.status, 'cancelled');
+  assert.deepEqual(await (await queue('same')).json(), first);
+  assert.equal(lookups, 2);
+  assert.equal((await queue('fresh')).status, 403);
+  assert.equal(store.listJobs('family').length, 1);
+});
+
+test('withdrawal while source lookup is in flight wins before the server checks consent', async (t) => {
+  let entered!: () => void;
+  let resume!: () => void;
+  const reading = new Promise<void>((resolve) => (entered = resolve));
+  const proceed = new Promise<void>((resolve) => (resume = resolve));
+  const { store, queue } = await setup(t, async () => {
+    entered();
+    await proceed;
+    return source;
+  });
+  const pending = queue('at-withdrawal');
+  await reading;
+  store.putConsent({ ...consent, revokedAt: at });
+  resume();
+  const response = await pending;
+  assert.equal(response.status, 403);
+  assert.deepEqual(await response.json(), { error: 'convert_refused' });
+  assert.deepEqual(store.listJobs('family'), []);
+  assert.deepEqual(
+    store.intendedAudits().map((audit) => audit.kind),
+    ['convert_refused'],
+  );
+});
+
+test('loopback lookup forwards scoped headers, treats missing and inaccessible sources alike, and refuses redirects', async (t) => {
+  let calls = 0;
+  const port = await listen(
+    t,
+    createServer((req, res) => {
+      calls++;
+      assert.equal(req.headers['x-family-id'], 'family');
+      assert.equal(req.headers['x-guardian-id'], 'requesting-parent');
+      switch (req.url) {
+        case '/jobs/source-1':
+          res.end(JSON.stringify(source));
+          return;
+        case '/jobs/other':
+          res.writeHead(403).end();
+          return;
+        case '/jobs/malformed':
+          res.end('missing JSON');
+          return;
+        case '/jobs/redirect':
+          res.writeHead(302, { location: '/jobs/source-1' }).end();
+          return;
+        default:
+          res.writeHead(404).end();
+      }
+    }),
+  );
+  const { queue, store } = await setup(t, localIngestLookup(String(port)));
+  assert.equal((await queue('first')).status, 201);
+  for (const [id, status, error] of [
+    ['missing', 404, 'not_found'],
+    ['other', 404, 'not_found'],
+    ['malformed', 502, 'invalid_ingest_response'],
+    ['redirect', 503, 'ingest_unavailable'],
+  ] as const) {
+    const result = await queue(id, id);
+    assert.equal(result.status, status);
+    assert.deepEqual(await result.json(), { error });
+  }
+  assert.equal(calls, 5);
+  assert.equal(store.listJobs('family').length, 1);
+});
+
+test('a mismatched source family, job identity or pointer cannot become a local queue entry', async (t) => {
+  const cases = [
+    {
+      id: 'foreign',
+      row: { ...source, id: 'foreign', familyId: 'other-family' },
+      status: 404,
+      error: 'not_found',
+    },
+    { id: 'different', row: source, status: 502, error: 'invalid_ingest_response' },
+    {
+      id: 'bad-ref',
+      row: { ...source, id: 'bad-ref', sourceRef: './lesson' },
+      status: 502,
+      error: 'invalid_ingest_response',
+    },
+  ];
+  const { store, queue } = await setup(t, async (id) => cases.find((c) => c.id === id)?.row);
+  for (const entry of cases) {
+    const reply = await queue(entry.id, entry.id);
+    assert.equal(reply.status, entry.status);
+    assert.deepEqual(await reply.json(), { error: entry.error });
+  }
+  assert.deepEqual(store.listJobs('family'), []);
+  assert.deepEqual(store.intendedAudits(), []);
+});

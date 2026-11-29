@@ -20,6 +20,12 @@ To delete an enrollment, its owner sends an empty `POST /v1/enrollments/{id}/del
 
 Pass the returned `nextCursor` to the next consent list request with URL query encoding. Encode a receipt ID as one path segment for a detail request. A missing or foreign receipt returns 404. A withdrawn receipt retains its original grant details and reports its withdrawal timestamp.
 
+### Queue a conversion from a staged source
+
+Send `POST /v1/ingest-jobs/{id}/conversions` to the local review service with the family and guardian headers, a fresh `Idempotency-Key` and `{"targetEnrollmentId":"demo-enrollment"}`. The source ID comes from the ingest service. The review service fetches it over loopback and checks the current enrollment and its linked consent before queueing. A guardian may select another enrolled parent in the same family.
+
+A successful submission returns HTTP 201 with `jobId`, `ingestJobId`, `targetEnrollmentId` and the original `queued` status. Retry an interrupted submission with the same key, source and target to recover its receipt. Read `GET /jobs/{jobId}` for the current state, including cancellation after withdrawal. This operation records metadata only. The worker and guardian approval are later steps.
+
 ## 1. Common conventions
 
 | Item | Behavior |

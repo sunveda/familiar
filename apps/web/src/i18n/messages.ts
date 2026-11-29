@@ -10,6 +10,31 @@ export const en = {
   'sources.heading': 'Stage a lesson source',
   'sources.description':
     'Enter a synthetic source reference. The local service stages the reference without fetching media. Selecting a parent profile is a separate step.',
+  'sources.choose': 'Choose parent profile',
+  'sources.chooseFor': 'Choose a parent profile for {id}',
+  'sources.target': 'Parent enrollment ID',
+  'sources.targetHint':
+    'Choose one of your active enrollments or enter a known enrollment ID for another parent in this family. The service checks current consent before queuing this demo.',
+  'sources.targetUnavailable':
+    'Your enrollment suggestions are unavailable. You can still enter a known family enrollment ID.',
+  'sources.queue': 'Queue demo conversion',
+  'sources.queueSending': 'Queuing…',
+  'sources.retryQueue': 'Retry the same request',
+  'sources.queueUnknown':
+    'The queue receipt is unconfirmed. Retry to recover the original receipt for this selection.',
+  'sources.queueReceipt': 'Demo job {job} was queued for source {source} with enrollment {target}.',
+  'sources.close': 'Close',
+  'error.convert_refused':
+    'The service refused this selection. Check that the parent enrollment is active and its current consent covers conversion.',
+  'error.not_found': 'The requested record is unavailable. Refresh to check its current status.',
+  'error.idempotency_conflict':
+    'This request key was used for a different selection. Check the details before starting a new request.',
+  'error.invalid_conversion': 'Check the source and selected parent enrollment.',
+  'error.illegal_job_status':
+    'The job cannot perform this action in its current state. Refresh to see its status.',
+  'error.ingest_unavailable':
+    'The lesson source service is unavailable. Try again when it is running.',
+  'error.invalid_conversion_receipt': 'The review service returned an unexpected queue receipt.',
   'sources.reference': 'Source reference',
   'sources.register': 'Register source',
   'sources.registered': 'Registration confirmed for {id}.',
@@ -179,6 +204,30 @@ export const ja: Record<MessageKey, string> = {
   'sources.heading': '教材の参照先を準備する',
   'sources.description':
     '架空の教材の参照先を入力してください。ローカルサービスはメディアを取得せず、参照先だけを準備します。保護者のプロフィールは別の手順で選びます。',
+  'sources.choose': '保護者プロフィールを選ぶ',
+  'sources.chooseFor': '教材 {id} に使用する保護者プロフィールを選ぶ',
+  'sources.target': '保護者の登録ID',
+  'sources.targetHint':
+    'ご自身の有効な登録を選ぶか、同じ家族の別の保護者の登録IDを入力してください。デモの変換予約時に現在の同意内容が確認されます。',
+  'sources.targetUnavailable': '登録候補を取得できませんでした。同じ家族の登録IDを入力できます。',
+  'sources.queue': 'デモ変換を予約する',
+  'sources.queueSending': '予約中…',
+  'sources.retryQueue': '同じリクエストを再送する',
+  'sources.queueUnknown':
+    '変換の受付を確認できませんでした。同じリクエストを再送して受付結果を確認してください。',
+  'sources.queueReceipt':
+    '教材 {source} を登録 {target} で変換するデモジョブ {job} を受け付けました。',
+  'sources.close': '閉じる',
+  'error.convert_refused':
+    'この登録では変換できません。保護者の登録が有効で、現在の同意に変換が含まれているか確認してください。',
+  'error.not_found': '指定した記録を取得できません。更新して状態を確認してください。',
+  'error.idempotency_conflict':
+    'このリクエストキーは別の選択に使用されています。新しいリクエストを送る前に内容を確認してください。',
+  'error.invalid_conversion': '教材と選択した保護者の登録を確認してください。',
+  'error.illegal_job_status':
+    '現在のジョブの状態ではこの操作はできません。更新して状態を確認してください。',
+  'error.ingest_unavailable': '教材サービスを利用できません。起動後にもう一度お試しください。',
+  'error.invalid_conversion_receipt': 'レビューサービスから想定外の受付結果が返されました。',
   'sources.reference': '教材の参照先',
   'sources.register': '参照先を登録する',
   'sources.registered': '{id} の登録を確認しました。',

@@ -62,6 +62,8 @@ export interface ReviewApiClient {
   startEnrollment(consentId: string, key: string): Promise<EnrollmentView>;
   withdrawReceipt(id: string): Promise<ConsentRecordView>;
   listReceiptEnrollments(id: string): Promise<EnrollmentView[]>;
+  activeEnrollmentIds(): Promise<string[]>;
+  queueConversion(sourceId: string, targetEnrollmentId: string, key: string): Promise<string>;
   listJobs(): Promise<GuardianJobView[]>;
   getJob(id: string): Promise<GuardianJobView>;
   approveJob(id: string, key?: string): Promise<TransitionResult>;
@@ -317,6 +319,48 @@ export function createReviewApiClient(opts: ClientOptions): ReviewApiClient {
       const receipt = readReceipt(record.body, id);
       if (receipt.revokedAt === null) throw new ApiError(502, 'invalid_withdrawal_receipt', null);
       return receipt;
+    },
+    async activeEnrollmentIds() {
+      const { body } = await request('GET', '/v1/enrollments');
+      const rows = (body as { enrollments?: EnrollmentView[] } | null)?.enrollments;
+      if (
+        !Array.isArray(rows) ||
+        !rows.every(
+          (row) =>
+            row &&
+            typeof row.id === 'string' &&
+            row.id.trim() &&
+            ['active', 'pending', 'revoked', 'deleted'].includes(row.status),
+        )
+      )
+        throw new ApiError(502, 'invalid_enrollment_receipt', null);
+      return rows
+        .filter(
+          (row) => row.status === 'active' && row.revokedAt === null && row.deletedAt === null,
+        )
+        .map((row) => row.id);
+    },
+    async queueConversion(sourceId, targetEnrollmentId, key) {
+      const { status, body } = await request(
+        'POST',
+        '/v1/ingest-jobs/' + enc(sourceId) + '/conversions',
+        {
+          key,
+          payload: { targetEnrollmentId },
+        },
+      );
+      const receipt = body as Record<string, unknown> | null;
+      if (
+        status !== 201 ||
+        !receipt ||
+        receipt.ingestJobId !== sourceId ||
+        receipt.targetEnrollmentId !== targetEnrollmentId ||
+        receipt.status !== 'queued' ||
+        typeof receipt.jobId !== 'string' ||
+        !receipt.jobId.trim()
+      )
+        throw new ApiError(502, 'invalid_conversion_receipt', null);
+      return receipt.jobId;
     },
     async listJobs() {
       const r = await request('GET', `/families/${enc(familyId)}/jobs`);

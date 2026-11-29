@@ -28,6 +28,7 @@ import {
   revokeConsentInStore,
   revokeEnrollmentInStore,
 } from './flow';
+import { queueStagedSource, type IngestLookup } from './queue-staged-source';
 import { consentHistory } from './consent-history';
 import { demoConsentPolicy, grantFromRequest } from './grant';
 import { activateSyntheticEnrollment } from './synthetic-activation';
@@ -103,6 +104,7 @@ function sendGuardianEnrollments(
 
 export function createRouter(
   store: ReviewStore,
+  lookupIngest?: IngestLookup,
 ): (req: IncomingMessage, res: ServerResponse) => void {
   return function router(req: IncomingMessage, res: ServerResponse): void {
     const url = pathname(req.url ?? '/');
@@ -156,6 +158,7 @@ export function createRouter(
     // Match the raw route first so an escaped slash stays inside its identifier.
     const resource =
       /^\/(families|jobs|enrollments|consents)\/([^/]+)(?:\/([^/]+))?\/?$/.exec(url) ??
+      /^\/v1\/(ingest-jobs)\/([^/]+)\/(conversions)\/?$/.exec(url) ??
       /^\/v1\/(consents)\/([^/]+)(?:\/(revoke|enrollments))?\/?$/.exec(url) ??
       /^\/v1\/(enrollments)\/([^/]+)(?:\/(revoke|delete|activate-sample))?\/?$/.exec(url);
     if (!resource) {
@@ -168,6 +171,15 @@ export function createRouter(
       id = decodeURIComponent(encodedId!);
     } catch {
       json(res, 400, { error: 'invalid_resource_id' });
+      return;
+    }
+
+    if (method === 'POST' && collection === 'ingest-jobs' && action === 'conversions') {
+      res.setHeader('Cache-Control', 'private, no-store');
+      void queueStagedSource(req, ctx, store, id, lookupIngest).then(
+        ({ status, body }) => json(res, status, body),
+        () => json(res, 500, { error: 'conversion_not_recorded' }),
+      );
       return;
     }
 

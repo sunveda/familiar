@@ -1,8 +1,8 @@
 {
   "openapi": "3.1.0",
   "info": {
-    "title": "Familiar local guardian consent and enrollment",
-    "version": "1.4.0",
+    "title": "Familiar local guardian API",
+    "version": "1.5.0",
     "description": "Synthetic local review service. The two demo headers are claimed identifiers. Production guardian authentication is pending."
   },
   "servers": [
@@ -1225,6 +1225,237 @@
         },
         "description": "Send an empty body. The local service checks the current explicitly affirmed demo receipt and the scopes for the enrollment modality before storing a fixed marker. Repeating a successful request returns the active enrollment and rechecks consent. This operation accepts no uploaded media."
       }
+    },
+    "/ingest-jobs/{id}/conversions": {
+      "post": {
+        "operationId": "queueStagedConversion",
+        "summary": "Queue a staged family lesson for the explicitly selected parent enrollment.",
+        "description": "The local service looks up the staged source and checks the selected enrollment and its current consent. A matching retry returns the original queue receipt, even if the job has since changed status.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Opaque ingest job identifier encoded as a single path segment.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "description": "One key per affirmative action, scoped to the claimed guardian and family. Reuse it for a retry during this demo process.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "description": "Choose an active parent enrollment in the same family.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QueueConversion"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Original receipt for the queued conversion, including matching retries.",
+            "headers": {
+              "Cache-Control": {
+                "description": "Queue receipts are private.",
+                "schema": {
+                  "type": "string",
+                  "enum": ["private, no-store"]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConversionQueueReceipt"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The resource identifier, request body or retry key is invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["error"],
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "enum": [
+                        "invalid_resource_id",
+                        "invalid_idempotency_key",
+                        "invalid_json",
+                        "invalid_conversion"
+                      ]
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/IdentityRequired"
+          },
+          "403": {
+            "description": "The selected enrollment or its consent does not permit this conversion.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["error"],
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "enum": ["convert_refused"]
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The source is missing or inaccessible to the claimed family.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["error"],
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "enum": ["not_found"]
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The source is not staged or this key was already used for a different source or enrollment.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["error"],
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "enum": ["illegal_job_status", "idempotency_conflict"]
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The JSON request body exceeds 8192 bytes.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["error"],
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "enum": ["conversion_too_large"]
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "The content type must be application/json.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["error"],
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "enum": ["expected_json"]
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The local ingest service is unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["error"],
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "enum": ["ingest_unavailable"]
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The service could not record the conversion.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["error"],
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "enum": ["conversion_not_recorded"]
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "The ingest service returned an invalid source record.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["error"],
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "enum": ["invalid_ingest_response"]
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -1455,6 +1686,43 @@
           }
         },
         "required": ["enrollment"],
+        "additionalProperties": false
+      },
+      "QueueConversion": {
+        "type": "object",
+        "required": ["targetEnrollmentId"],
+        "properties": {
+          "targetEnrollmentId": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "\\S"
+          }
+        },
+        "additionalProperties": false
+      },
+      "ConversionQueueReceipt": {
+        "type": "object",
+        "required": ["jobId", "ingestJobId", "targetEnrollmentId", "status"],
+        "properties": {
+          "jobId": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "\\S"
+          },
+          "ingestJobId": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "\\S"
+          },
+          "targetEnrollmentId": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "\\S"
+          },
+          "status": {
+            "const": "queued"
+          }
+        },
         "additionalProperties": false
       }
     }

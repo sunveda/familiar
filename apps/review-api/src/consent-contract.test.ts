@@ -10,6 +10,7 @@ import {
   createAuditLog,
   convertJobMayRun,
   type ConsentRecord,
+  type Job,
 } from '../../../packages/shared/src/index';
 import { activateSyntheticEnrollment } from './synthetic-activation';
 import { createRouter } from './index';
@@ -18,7 +19,7 @@ import { createMemoryStore } from './store';
 type GuardianPath = keyof typeof contract.paths;
 type JsonResponse = { content: { 'application/json': { schema: AnySchemaObject } } };
 
-test('the published guardian consent and enrollment contract describes the running HTTP service', async (t) => {
+test('the published guardian API contract describes the running HTTP service', async (t) => {
   const own: ConsentRecord = {
     id: 'receipt /同',
     guardianId: 'reader',
@@ -43,7 +44,13 @@ test('the published guardian consent and enrollment contract describes the runni
     },
     { syntheticSamples: artifacts, auditLog },
   );
-  const server = createServer(createRouter(store));
+  const ingestSources = new Map<string, Partial<Job>>();
+  const server = createServer(
+    createRouter(store, async (id) => {
+      if (id === 'offline') throw new Error('Ingest unavailable');
+      return ingestSources.get(id);
+    }),
+  );
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
   const origin = 'http://127.0.0.1:' + (server.address() as AddressInfo).port;
   const owner = { 'x-family-id': own.familyId, 'x-guardian-id': own.guardianId };
@@ -88,6 +95,129 @@ test('the published guardian consent and enrollment contract describes the runni
       assert.ok(validate(value), ajv.errorsText(validate.errors));
       return value;
     }
+    await t.test(
+      'the conversion contract accepts an explicit target and returns the original queue receipt',
+      async () => {
+        const path = '/ingest-jobs/{id}/conversions';
+        const action = (id: string) => '/ingest-jobs/' + encodeURIComponent(id) + '/conversions';
+        const selected = 'parent /同';
+        const input = { targetEnrollmentId: selected };
+        const headers = {
+          ...owner,
+          'content-type': 'application/json',
+          'idempotency-key': 'queue-lesson',
+        };
+        const definition = doc.paths[path].post;
+        assert.ok(
+          definition.parameters.some(
+            (p) => p.in === 'header' && p.name === 'Idempotency-Key' && p.required,
+          ),
+        );
+        const validateRequest = ajv.compile({
+          components: doc.components,
+          ...definition.requestBody.content['application/json'].schema,
+        });
+        assert.ok(validateRequest(input));
+        for (const invalid of [
+          {},
+          { targetEnrollmentId: ' ' },
+          { ...input, sourceRef: 'library:other' },
+        ]) {
+          assert.equal(validateRequest(invalid), false);
+        }
+        const source: Job = {
+          id: 'lesson /同',
+          familyId: own.familyId,
+          requestedByGuardianId: own.guardianId,
+          kind: 'ingest',
+          status: 'staged',
+          targetEnrollmentId: null,
+          sourceRef: 'library:demo/lesson',
+          createdAt: own.grantedAt,
+          updatedAt: own.grantedAt,
+          errorCode: null,
+        };
+        ingestSources.set(source.id, source);
+        const url = action(source.id);
+        const body = JSON.stringify(input);
+        await check(path, url, 401, {}, 'post', body);
+        await check(path, url, 400, { ...owner, 'content-type': 'application/json' }, 'post', body);
+        await check(
+          path,
+          url,
+          400,
+          headers,
+          'post',
+          JSON.stringify({ ...input, status: 'staged' }),
+        );
+        await check(
+          path,
+          url,
+          413,
+          headers,
+          'post',
+          JSON.stringify({ targetEnrollmentId: 'x'.repeat(8192) }),
+        );
+        await check(path, url, 415, { ...headers, 'content-type': 'text/plain' }, 'post', body);
+        await check(path, action('missing'), 404, headers, 'post', body);
+        await check(path, action('offline'), 503, headers, 'post', body);
+        ingestSources.set('malformed', {});
+        await check(path, action('malformed'), 502, headers, 'post', body);
+        ingestSources.set('unstaged', { ...source, id: 'unstaged', status: 'queued' });
+        await check(path, action('unstaged'), 409, headers, 'post', body);
+        await check(path, url, 403, headers, 'post', body);
+        const consent: ConsentRecord = {
+          ...own,
+          id: 'selected-parent-consent',
+          guardianId: 'second-parent',
+          scopes: [...own.scopes, 'inference_on_family_content'],
+        };
+        store.putConsent(consent);
+        store.putEnrollment({
+          id: selected,
+          familyId: consent.familyId,
+          guardianId: consent.guardianId,
+          consentRecordId: consent.id,
+          modality: 'voice_and_face',
+          status: 'active',
+          artifactRef: {
+            storageKey: 'opaque:demo',
+            contentType: 'application/octet-stream',
+            createdAt: own.grantedAt,
+          },
+          createdAt: own.grantedAt,
+          revokedAt: null,
+          deletedAt: null,
+        });
+        const unavailableAudit = t.mock.method(store, 'recordIntendedAudit', () => ({
+          ok: false,
+          errorCode: 'missing_required_field',
+        }));
+        await check(path, url, 500, headers, 'post', body);
+        unavailableAudit.mock.restore();
+        const receipt = await check(path, url, 201, headers, 'post', body);
+        assert.equal(receipt.ingestJobId, source.id);
+        assert.equal(receipt.targetEnrollmentId, selected);
+        await check(
+          '/enrollments/{id}/revoke',
+          '/enrollments/' + encodeURIComponent(selected) + '/revoke',
+          200,
+          { ...owner, 'x-guardian-id': consent.guardianId },
+          'post',
+        );
+        assert.equal(store.getJob(receipt.jobId)?.status, 'cancelled');
+        ingestSources.delete(source.id);
+        assert.deepEqual(await check(path, url, 201, headers, 'post', body), receipt);
+        await check(
+          path,
+          url,
+          409,
+          headers,
+          'post',
+          JSON.stringify({ targetEnrollmentId: 'another' }),
+        );
+      },
+    );
     const policy = await check('/consent-policy', '/consent-policy', 200);
     assert.equal(policy.synthetic, true);
     assert.deepEqual(

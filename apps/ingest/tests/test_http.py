@@ -10,6 +10,7 @@ from http.server import HTTPServer
 from pathlib import Path
 from typing import Any
 from urllib.error import HTTPError
+from urllib.parse import quote
 from urllib.request import Request, urlopen
 
 ROOT = Path(__file__).resolve().parents[1] / "src"
@@ -177,6 +178,24 @@ class IngestHttpTests(unittest.TestCase):
         )
         self.assertEqual(status, 200)
         self.assertEqual(staged["job"]["status"], "staged")
+
+    def test_job_routes_decode_the_matched_segment_once(self) -> None:
+        job_id = "lesson /音%2F"
+        self.store.put_job({
+            "id": job_id, "familyId": "fam_1", "requestedByGuardianId": "grd_1",
+            "kind": "ingest", "status": "queued", "targetEnrollmentId": None,
+            "sourceRef": "library:lesson", "errorCode": None, "createdAt": AT, "updatedAt": AT,
+        })
+        path = "/jobs/" + quote(job_id, safe="")
+        other = {**STUB_AUTH, "x-family-id": "other"}
+        self.assertEqual(self._json("POST", path + "/stage", {}, other), (
+            403, {"error": "wrong_family", "jobId": job_id},
+        ))
+        code, queued = self._json("GET", path, headers=STUB_AUTH)
+        self.assertEqual((code, queued["id"], queued["status"]), (200, job_id, "queued"))
+        code, staged = self._json("POST", path + "/stage", {}, STUB_AUTH)
+        self.assertEqual((code, staged["job"]["id"], staged["job"]["status"]), (200, job_id, "staged"))
+        self.assertEqual(self._json("GET", path, headers=STUB_AUTH), (200, staged["job"]))
 
     def test_missing_stub_headers(self) -> None:
         status, body = self._json("POST", "/families/fam_1/jobs", {"sourceRef": "library:demo"})
