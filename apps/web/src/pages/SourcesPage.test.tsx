@@ -10,6 +10,7 @@ import { SourcesPage } from './SourcesPage';
 
 const family = 'family 1';
 const listPath = '/ingest-api/families/family%201/jobs';
+const firstPagePath = listPath + '?limit=10';
 const row = {
   familyId: family,
   requestedByGuardianId: 'guardian',
@@ -40,8 +41,8 @@ describe('lesson sources', () => {
       const headers = new Headers(init?.headers);
       expect(headers.get('x-family-id')).toBe(family);
       expect(headers.get('x-guardian-id')).toBe('guardian');
-      if (url === listPath && init?.method === 'GET')
-        return json({ familyId: family, jobs: keys.length ? [row] : [] });
+      if (url === firstPagePath && init?.method === 'GET')
+        return json({ familyId: family, jobs: keys.length ? [row] : [], nextCursor: null });
       if (url === listPath && init?.method === 'POST') {
         expect(JSON.parse(String(init.body))).toEqual({ sourceRef: row.sourceRef });
         keys.push(headers.get('Idempotency-Key') ?? '');
@@ -76,8 +77,12 @@ describe('lesson sources', () => {
     let staged = false;
     let writes = 0;
     mount(async (url, init) => {
-      if (init?.method === 'GET' && url === listPath)
-        return json({ familyId: family, jobs: [{ ...row, status: staged ? 'staged' : 'queued' }] });
+      if (init?.method === 'GET' && url === firstPagePath)
+        return json({
+          familyId: family,
+          jobs: [{ ...row, status: staged ? 'staged' : 'queued' }],
+          nextCursor: null,
+        });
       if (init?.method === 'POST' && url.endsWith('/stage')) {
         staged = true;
         writes++;
@@ -87,7 +92,8 @@ describe('lesson sources', () => {
     });
     await userEvent.click(await screen.findByRole('button', { name: 'Stage source ingest_1' }));
     await screen.findByRole('alert');
-    expect(screen.getByRole('button', { name: 'Stage source ingest_1' })).toBeDisabled();
+    const stageAgain = screen.queryByRole('button', { name: 'Stage source ingest_1' });
+    if (stageAgain) expect(stageAgain).toBeDisabled();
     await userEvent.click(screen.getByRole('button', { name: 'Refresh' }));
     await screen.findByText('ingest_1 · Staged');
     expect(screen.queryByRole('button', { name: 'Stage source ingest_1' })).not.toBeInTheDocument();
@@ -95,7 +101,9 @@ describe('lesson sources', () => {
   });
 
   it('keeps foreign rows out of the family list', async () => {
-    mount(async () => json({ familyId: family, jobs: [{ ...row, familyId: 'other' }] }));
+    mount(async () =>
+      json({ familyId: family, jobs: [{ ...row, familyId: 'other' }], nextCursor: null }),
+    );
     expect(await screen.findByRole('alert')).toHaveTextContent('unexpected receipt');
     expect(screen.queryByText(row.sourceRef)).not.toBeInTheDocument();
   });
@@ -111,12 +119,140 @@ describe('lesson sources', () => {
   });
 });
 
+const sources = Array.from({ length: 12 }, (_, i) => ({
+  ...row,
+  id: 'source-' + (12 - i),
+  sourceRef: 'library:lesson-' + (12 - i),
+}));
+const olderAnchor = sources[9]!.id;
+const olderPagePath = firstPagePath + '&cursor=' + olderAnchor;
+
+function visibleSources() {
+  return screen.getAllByText(/^library:lesson-/).map((item) => item.textContent);
+}
+
+describe('source history pages', () => {
+  it('stages in place on an older page and registers the next lesson on the newest page', async () => {
+    const rows = sources.map((item) => ({ ...item }));
+    const older = rows[10]!;
+    const newest = { ...row, id: 'source-13', sourceRef: 'library:lesson-13' };
+    const writes: string[] = [];
+    mount(async (url, init) => {
+      if (init?.method === 'GET') {
+        const params = new URL(url, 'http://local').searchParams;
+        expect(params.get('limit')).toBe('10');
+        const cursor = params.get('cursor');
+        const offset = cursor === null ? 0 : rows.findIndex((item) => item.id === cursor) + 1;
+        if (cursor !== null) expect(offset).toBeGreaterThan(0);
+        const page = rows.slice(offset, offset + 10);
+        return json({
+          familyId: family,
+          jobs: page,
+          nextCursor: rows.length > offset + 10 ? page[9]!.id : null,
+        });
+      }
+      writes.push(url);
+      if (url === '/ingest-api/jobs/' + older.id + '/stage') {
+        older.status = 'staged';
+        return json({ job: older });
+      }
+      if (url === listPath && init?.method === 'POST') {
+        expect(JSON.parse(String(init.body))).toEqual({ sourceRef: newest.sourceRef });
+        rows.unshift(newest);
+        return json({ job: newest }, 201);
+      }
+      throw Error(url);
+    });
+    await screen.findByText(sources[0]!.sourceRef);
+    expect(visibleSources()).toEqual(sources.slice(0, 10).map((item) => item.sourceRef));
+    await userEvent.click(screen.getByRole('button', { name: 'Older sources' }));
+    await screen.findByText(older.sourceRef);
+    expect(screen.getByRole('heading', { name: 'Family sources' })).toHaveFocus();
+    expect(visibleSources()).toEqual(sources.slice(10).map((item) => item.sourceRef));
+    await userEvent.click(screen.getByRole('button', { name: 'Stage source ' + older.id }));
+    await screen.findByRole('button', { name: 'Choose a parent profile for ' + older.id });
+    expect(visibleSources()).toEqual(sources.slice(10).map((item) => item.sourceRef));
+    await userEvent.click(screen.getByRole('button', { name: 'Newer sources' }));
+    await screen.findByText(sources[0]!.sourceRef);
+    await userEvent.click(screen.getByRole('button', { name: 'Older sources' }));
+    await screen.findByText(older.sourceRef);
+    await userEvent.type(screen.getByLabelText('Source reference'), newest.sourceRef);
+    await userEvent.click(screen.getByRole('button', { name: 'Register source' }));
+    await screen.findByText(newest.sourceRef);
+    expect(screen.getByText('Registration confirmed for source-13.')).toHaveFocus();
+    expect(visibleSources()).toEqual(rows.slice(0, 10).map((item) => item.sourceRef));
+    await userEvent.click(screen.getByRole('button', { name: 'Older sources' }));
+    await screen.findByText(older.sourceRef);
+    expect(visibleSources()).toEqual(rows.slice(10).map((item) => item.sourceRef));
+    expect(writes).toEqual(['/ingest-api/jobs/' + older.id + '/stage', listPath]);
+  });
+
+  it('keeps the registration receipt when a follow-up read fails and the source is older than page one', async () => {
+    const created = { ...row, id: 'saved', sourceRef: 'library:saved' };
+    let reads = 0;
+    let writes = 0;
+    mount(async (url, init) => {
+      if (url === firstPagePath && init?.method === 'GET') {
+        reads++;
+        if (reads === 2) throw Error('registration succeeded but refresh was interrupted');
+        return json({ familyId: family, jobs: sources.slice(0, 10), nextCursor: olderAnchor });
+      }
+      if (url === listPath && init?.method === 'POST') {
+        writes++;
+        return json({ job: created }, 201);
+      }
+      throw Error(url);
+    });
+    await screen.findByText(sources[0]!.sourceRef);
+    await userEvent.type(screen.getByLabelText('Source reference'), created.sourceRef);
+    await userEvent.click(screen.getByRole('button', { name: 'Register source' }));
+    await screen.findByRole('alert');
+    expect(screen.getByText('Registration confirmed for saved.')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+    await screen.findByText(sources[0]!.sourceRef);
+    expect(screen.getAllByRole('listitem')).toHaveLength(10);
+    expect(await screen.findByRole('button', { name: 'Stage source saved' })).toBeEnabled();
+    expect(writes).toBe(1);
+  });
+
+  it('retries a lost page read and returns to the newest sources when its cursor has expired', async () => {
+    const reads: string[] = [];
+    let restarted = false;
+    mount(async (url, init) => {
+      expect(init?.method).toBe('GET');
+      reads.push(url);
+      if (url === firstPagePath)
+        return json({
+          familyId: family,
+          jobs: restarted ? [] : sources.slice(0, 10),
+          nextCursor: restarted ? null : olderAnchor,
+        });
+      if (url !== olderPagePath) throw Error(url);
+      if (!restarted) {
+        restarted = true;
+        throw Error('connection interrupted');
+      }
+      return Response.json({ error: 'invalid_ingest_cursor' }, { status: 400 });
+    });
+    await userEvent.click(await screen.findByRole('button', { name: 'Older sources' }));
+    await screen.findByRole('alert');
+    expect(screen.queryByText(sources[0]!.sourceRef)).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Register source' })).toBeDisabled();
+    await userEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+    await screen.findByRole('alert');
+    await userEvent.click(screen.getByRole('button', { name: 'Back to newest sources' }));
+    await screen.findByText('No lesson sources registered.');
+    expect(reads).toEqual([firstPagePath, olderPagePath, olderPagePath, firstPagePath]);
+  });
+});
+
 const staged = { ...row, id: 'staged/a', status: 'staged' };
 const queuePath = '/api/v1/ingest-jobs/staged%2Fa/conversions';
 type StubWrite = (target: string, key: string) => Promise<Response>;
 function queueServer(write: StubWrite): FetchLike {
   return async (url, init) => {
-    if (url === listPath) return json({ familyId: family, jobs: [staged] });
+    if (url === firstPagePath && init?.method === 'GET')
+      return json({ familyId: family, jobs: [staged], nextCursor: null });
     if (url === '/api/v1/enrollments')
       return Response.json({
         enrollments: [

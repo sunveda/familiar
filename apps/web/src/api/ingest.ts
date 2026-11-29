@@ -7,6 +7,8 @@ export interface IngestJob {
   status: 'queued' | 'staged' | 'failed';
 }
 
+const pageSize = 10;
+
 export function createIngestClient(options: ClientOptions) {
   const request = createStubRequest(options);
   const familyId = options.auth.familyId.trim();
@@ -45,17 +47,54 @@ export function createIngestClient(options: ClientOptions) {
     };
   }
 
+  async function readList(path: string) {
+    const body = receipt((await request('GET', path)).body);
+    if (
+      !('familyId' in body) ||
+      body.familyId !== familyId ||
+      !('jobs' in body) ||
+      !Array.isArray(body.jobs)
+    )
+      throw new ApiError(502, 'invalid_ingest_response', null);
+    return { body, jobs: body.jobs.map(job) };
+  }
+
   return {
     async list(): Promise<IngestJob[]> {
-      const body = receipt((await request('GET', familyPath)).body);
-      if (
-        !('familyId' in body) ||
-        body.familyId !== familyId ||
-        !('jobs' in body) ||
-        !Array.isArray(body.jobs)
-      )
+      return (await readList(familyPath)).jobs;
+    },
+    async listPage(cursor?: string): Promise<{ jobs: IngestJob[]; nextCursor: string | null }> {
+      const params = new URLSearchParams({ limit: String(pageSize) });
+      if (cursor !== undefined) params.set('cursor', cursor);
+      const { body, jobs } = await readList(familyPath + '?' + params);
+      const ids = new Set(jobs.map((row) => row.id));
+      if (ids.size !== jobs.length || jobs.some((row) => !row.id.trim()))
         throw new ApiError(502, 'invalid_ingest_response', null);
-      return body.jobs.map(job);
+
+      if ('nextCursor' in body) {
+        const { nextCursor } = body;
+        if (
+          jobs.length > pageSize ||
+          (cursor !== undefined && ids.has(cursor)) ||
+          (nextCursor !== null &&
+            (typeof nextCursor !== 'string' ||
+              jobs.length !== pageSize ||
+              nextCursor !== jobs[pageSize - 1]!.id))
+        )
+          throw new ApiError(502, 'invalid_ingest_response', null);
+        return { jobs, nextCursor };
+      }
+
+      // Older ingest services ignore the query and return registration order.
+      // Locate the exclusive anchor in this response so new registrations do
+      // not shift the next page when the guardian returns for older entries.
+      const end = cursor === undefined ? jobs.length : jobs.findIndex((row) => row.id === cursor);
+      if (end < 0 || (cursor !== undefined && !cursor.trim())) {
+        throw new ApiError(400, 'invalid_ingest_cursor', { error: 'invalid_ingest_cursor' });
+      }
+      const start = Math.max(0, end - pageSize);
+      const page = jobs.slice(start, end).reverse();
+      return { jobs: page, nextCursor: start > 0 ? jobs[start]!.id : null };
     },
     async register(sourceRef: string, key: string) {
       const body = receipt(
