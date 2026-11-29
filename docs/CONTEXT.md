@@ -31,6 +31,8 @@ Repo: https://github.com/sunveda/familiar
 
 ## Current status (2026-11-29)
 
+- [PR #42](https://github.com/sunveda/familiar/pull/42) lets the granting guardian reopen a [local consent receipt](consent.md) by ID and see its current withdrawal time.
+
 - [PR #41](https://github.com/sunveda/familiar/pull/41) records explicit, scoped [synthetic guardian consent](consent.md) through the local API. A keyed retry returns the current receipt, including any withdrawal.
 
 - [PR #40](https://github.com/sunveda/familiar/pull/40) rechecks current consent when the Python convert service starts a job and before its results enter guardian review. The worker reads consent from its local store. Cross-process withdrawal delivery remains open.

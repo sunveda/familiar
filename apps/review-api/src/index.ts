@@ -246,6 +246,17 @@ export function createRouter(
       return;
     }
 
+    if (method === 'GET' && collection === 'consents' && !action) {
+      res.setHeader('Cache-Control', 'private, no-store');
+      const consent = store.getConsent(id);
+      if (!consent || consent.familyId !== ctx.familyId || consent.guardianId !== ctx.guardianId) {
+        json(res, 404, { error: 'not_found' });
+        return;
+      }
+      json(res, 200, { consent });
+      return;
+    }
+
     if (method === 'POST' && collection === 'consents' && action === 'revoke') {
       const result = revokeConsentInStore(store, id, nowIso(), ctx.guardianId, ctx.familyId);
       if (!result.ok) {

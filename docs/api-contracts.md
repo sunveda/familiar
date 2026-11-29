@@ -33,6 +33,7 @@ Derived from code in [`apps/review-api/src/index.ts`](../apps/review-api/src/ind
 | --- | --- | --- | --- | --- |
 | GET | `/consent-policy` | stub guardian | `200` with the synthetic version and offered scope descriptions | 401 |
 | POST | `/consents` | stub guardian | `201` with the guardian's consent record, or `200` on a matching keyed retry | 400, 401, 409, 413, 415 |
+| GET | `/consents/:id` | granting guardian and family | `200 {"consent": …}` containing the current grant and withdrawal time, with `Cache-Control: private, no-store` | 400 malformed ID, 401 missing identity, 404 unknown or outside the guardian’s scope |
 | POST | `/consents/:id/revoke` | family-scoped stub | `200` with consent ID, original withdrawal time, newly revoked enrollment IDs, cancelled local job IDs and a metadata-only audit event | 401, 403, 404 |
 | GET | `/health` | none | `200 {"ok":true,"service":"review-api","ml":false,"media":"not_served"}` | none |
 | GET | `/jobs/:id/media`, `/jobs/:id/preview` | stub (401 missing ids → 404 unknown job → 403 other family) | n/a | **`501` only after those checks pass** `{"error":"not_implemented","detail":"…","media":"not_served","jobId":"…"}` |

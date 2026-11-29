@@ -547,6 +547,35 @@ describe('review-api HTTP stubs', () => {
     );
   });
 
+  test('only the granting guardian can reopen the current receipt by ID', async () => {
+    const record = consent({ id: 'receipt/音%' });
+    store.putConsent(record);
+    const url = base + '/consents/' + encodeURIComponent(record.id);
+    const read = (headers: Record<string, string>) => fetch(url, { headers });
+    assert.equal((await read({})).status, 401);
+    const expectedError = await fetch(base + '/consents/missing', { headers: stubAuth });
+    assert.equal(expectedError.status, 404);
+    const missing = await expectedError.text();
+    for (const headers of [
+      { ...stubAuth, 'x-guardian-id': 'another-guardian' },
+      { ...stubAuth, 'x-family-id': 'another-family' },
+    ]) {
+      const denied = await read(headers);
+      assert.equal(denied.status, 404);
+      assert.equal(await denied.text(), missing);
+      assert.equal(denied.headers.get('cache-control'), 'private, no-store');
+    }
+    const initial = await read(stubAuth);
+    assert.equal(initial.status, 200);
+    assert.equal(initial.headers.get('cache-control'), 'private, no-store');
+    assert.deepEqual(await initial.json(), { consent: record });
+    const withdrawal = await fetch(url + '/revoke', { method: 'POST', headers: stubAuth });
+    assert.equal(withdrawal.status, 200);
+    const { revokedAt } = await withdrawal.json();
+    assert.ok(revokedAt);
+    assert.deepEqual(await (await read(stubAuth)).json(), { consent: { ...record, revokedAt } });
+  });
+
   test('grant requires a current policy, affirmative action, and known scopes from the acting guardian', async () => {
     const valid = { policyVersion: 'demo-only', scopes: ['guardian_preview'], affirmed: true };
     const headers = { ...stubAuth, 'content-type': 'application/json' };
