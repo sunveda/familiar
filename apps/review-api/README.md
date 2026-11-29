@@ -25,6 +25,7 @@ Guardian sequence: [docs/guardian-flow.md](../../docs/guardian-flow.md). Convert
 | `POST` | `/v1/consents/:id/enrollments` | Start a metadata-only enrollment with an empty body and a required retry key. Reuse the key and receipt to recover the current status. |
 | `POST` | `/consents/:id/enrollments` | Start a pending enrollment using your own active voice and face consent. Send an empty body and use the same `Idempotency-Key` when retrying. |
 | `GET` | `/families/:id/enrollments` | List the current guardian’s enrollment IDs, modalities, statuses and lifecycle timestamps, including deleted records |
+| `POST` | `/v1/enrollments/:id/revoke` | Revoke one owned enrollment with an empty body. Its unfinished local conversions are cancelled. The consent receipt stays active. |
 | `POST` | `/enrollments/:id/revoke` | Shared state machine + fail closed for convert |
 | `POST` | `/enrollments/:id/delete` | Status `deleted`; `artifactRef` nulled; convert fail closed |
 

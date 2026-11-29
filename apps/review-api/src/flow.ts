@@ -172,6 +172,25 @@ export function convertMayRunAfterEnrollment(
   return convertJobMayRun(convertProbeJob(enrollment), enrollment, consent);
 }
 
+function cancelEnrollmentJobs(
+  store: ReviewStore,
+  familyId: FamilyId,
+  boundIds: ReadonlySet<string>,
+  at: IsoTimestamp,
+  reason: 'consent_revoked' | 'enrollment_revoked',
+): string[] {
+  const cancelledJobIds: string[] = [];
+  for (const job of store.listJobs(familyId)) {
+    if (job.kind !== 'convert' || !job.targetEnrollmentId || !boundIds.has(job.targetEnrollmentId))
+      continue;
+    if (job.status !== 'queued' && job.status !== 'running' && job.status !== 'needs_review')
+      continue;
+    store.putJob({ ...job, status: 'cancelled', updatedAt: at, errorCode: reason });
+    cancelledJobIds.push(job.id);
+  }
+  return cancelledJobIds;
+}
+
 export function revokeEnrollmentInStore(
   store: ReviewStore,
   enrollmentId: string,
@@ -197,7 +216,15 @@ export function revokeEnrollmentInStore(
   store.putEnrollment(result.enrollment);
   const consent = store.getConsent(result.enrollment.consentRecordId);
   const mayRun = convertMayRunAfterEnrollment(result.enrollment, consent);
+  const cancelledJobIds = cancelEnrollmentJobs(
+    store,
+    result.enrollment.familyId,
+    new Set([enrollmentId]),
+    at,
+    'enrollment_revoked',
+  );
   const event = intendedAudit('enrollment_revoked', result.enrollment, actorGuardianId, at, {
+    jobsCancelled: cancelledJobIds.length,
     previousStatus: current.status,
     newStatus: result.enrollment.status,
     convertJobMayRun: mayRun,
@@ -355,15 +382,13 @@ export function revokeConsentInStore(
     enrollmentAudits.push(audit);
   }
 
-  const cancelledJobIds: string[] = [];
-  for (const job of store.listJobs(result.consent.familyId)) {
-    if (job.kind !== 'convert' || !job.targetEnrollmentId || !boundIds.has(job.targetEnrollmentId))
-      continue;
-    if (job.status !== 'queued' && job.status !== 'running' && job.status !== 'needs_review')
-      continue;
-    store.putJob({ ...job, status: 'cancelled', updatedAt: at, errorCode: 'consent_revoked' });
-    cancelledJobIds.push(job.id);
-  }
+  const cancelledJobIds = cancelEnrollmentJobs(
+    store,
+    result.consent.familyId,
+    boundIds,
+    at,
+    'consent_revoked',
+  );
 
   const event = createAuditEvent({
     kind: 'consent_revoked',

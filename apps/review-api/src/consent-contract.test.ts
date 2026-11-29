@@ -318,6 +318,81 @@ test('the published guardian consent and enrollment contract describes the runni
         .length,
       1,
     );
+    const individual = '/enrollments/{id}/revoke';
+    const id = 'individual /音%';
+    const action = '/enrollments/' + encodeURIComponent(id) + '/revoke';
+    store.putEnrollment({
+      ...bound,
+      id,
+      status: 'active',
+      artifactRef: {
+        storageKey: 'opaque:demo',
+        contentType: 'application/octet-stream',
+        createdAt: own.grantedAt,
+      },
+    });
+    store.putEnrollment({ ...bound, id: 'deleted', status: 'deleted', deletedAt: own.grantedAt });
+    const sample = {
+      ...store.getJob('unfinished')!,
+      targetEnrollmentId: id,
+      requestedByGuardianId: 'other',
+    };
+    const unfinished = ['queued', 'running', 'needs_review'] as const;
+    const terminal = ['approved', 'rejected', 'failed', 'cancelled'] as const;
+    for (const status of [...unfinished, ...terminal])
+      store.putJob({ ...sample, id: status, status });
+    store.putJob({ ...sample, id: 'other-family-job', familyId: 'other' });
+    store.putJob({ ...sample, id: 'ingest', kind: 'ingest' });
+    await check(individual, action, 401, {}, 'post');
+    for (const headers of [
+      { ...owner, 'x-guardian-id': 'other' },
+      { ...owner, 'x-family-id': 'other' },
+    ]) {
+      await check(individual, action, 404, headers, 'post');
+    }
+    await check(individual, '/enrollments/missing/revoke', 404, owner, 'post');
+    await check(individual, '/enrollments/%zz/revoke', 400, owner, 'post');
+    await check(individual, '/enrollments/deleted/revoke', 409, owner, 'post');
+    await check(individual, action, 400, owner, 'post', '{}');
+    assert.equal(store.getEnrollment(id)?.status, 'active');
+    assert.equal(store.getJob('needs_review')?.status, 'needs_review');
+    const stopped = await check(individual, action, 200, owner, 'post');
+    assert.deepEqual(stopped, {
+      enrollment: {
+        ...visible,
+        id,
+        status: 'revoked',
+        revokedAt: store.getEnrollment(id)!.revokedAt,
+      },
+    });
+    for (const status of unfinished) {
+      const job = store.getJob(status)!;
+      assert.equal(job.status, 'cancelled');
+      assert.equal(job.errorCode, 'enrollment_revoked');
+      assert.equal(job.updatedAt, stopped.enrollment.revokedAt);
+    }
+    for (const status of terminal)
+      assert.deepEqual(store.getJob(status), { ...sample, id: status, status });
+    for (const other of ['other-family-job', 'ingest', 'unfinished'])
+      assert.equal(store.getJob(other)?.status, 'queued');
+    assert.equal(store.getConsent(own.id)?.revokedAt, null);
+    assert.equal(store.getEnrollment(bound.id)?.status, 'pending');
+    assert.equal(
+      (await fetch(origin + '/jobs/needs_review/approve', { method: 'POST', headers: owner }))
+        .status,
+      409,
+    );
+    store.putJob({ ...sample, id: 'stale' });
+    assert.deepEqual(await check(individual, action, 200, owner, 'post'), stopped);
+    assert.equal(store.getJob('stale')?.errorCode, 'enrollment_revoked');
+    const stoppedPending = await check(
+      individual,
+      '/enrollments/' + encodeURIComponent(pending.enrollment.id) + '/revoke',
+      200,
+      owner,
+      'post',
+    );
+    assert.deepEqual(await check(startPath, start, 200, keyed, 'post'), stoppedPending);
     const encodedRevocation = await check(
       revokePath,
       '/consents/' + encoded + '/revoke',

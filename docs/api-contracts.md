@@ -10,6 +10,8 @@ Start a pending enrollment with `POST /v1/consents/{id}/enrollments`. Send an em
 
 Call `GET /v1/enrollments` to list the current guardian's enrollments, then `GET /v1/enrollments/{id}` to refresh a status after withdrawal. Encode the ID as one URL path segment. Both return lifecycle metadata (ID, modality, status and timestamps) in the claimed family. An empty list returns 200. A missing or foreign enrollment returns 404. The loopback demo seeds `demo-enrollment` for `demo-guardian` in `demo-family`.
 
+To revoke one enrollment, send an empty `POST /v1/enrollments/{id}/revoke` as its owning guardian. The response contains its lifecycle metadata and original revocation time. Pending and active enrollments can be revoked. A deleted enrollment returns 409. The receipt stays active and siblings retain their status. Each call cancels any queued, running or review-pending conversions for that enrollment in the local review store. The separate Python services have their own in-memory stores.
+
 Pass the returned `nextCursor` to the next consent list request with URL query encoding. Encode a receipt ID as one path segment for a detail request. A missing or foreign receipt returns 404. A withdrawn receipt retains its original grant details and reports its withdrawal timestamp.
 
 ## 1. Common conventions
