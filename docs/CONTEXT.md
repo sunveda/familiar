@@ -31,6 +31,8 @@ Repo: https://github.com/sunveda/familiar
 
 ## Current status (2026-11-29)
 
+- [PR #58](https://github.com/sunveda/familiar/pull/58) connects the [web consent receipt history](web-client.md#inspect-consent-and-linked-enrollments) to the versioned guardian API. The guardian can page through receipts and inspect linked enrollment statuses after withdrawal.
+
 - [PR #57](https://github.com/sunveda/familiar/pull/57) lets guardians inspect enrollments linked to a specific consent receipt before and after withdrawal through the [local API](api-contracts.md).
 
 - [PR #56](https://github.com/sunveda/familiar/pull/56) lets a guardian activate a pending enrollment in the loopback demo using a fixed synthetic sample. Activation checks the current receipt, and retries reuse the stored sample.
@@ -71,6 +73,9 @@ Repo: https://github.com/sunveda/familiar
 - The [local review demo](../apps/review-api/README.md#run-after-npm-install-at-repo-root) starts the existing guardian router with a synthetic job. Restarting resets the review. The live identity and media integrations still require their documented prerequisites.
 
 - [PR #37](https://github.com/sunveda/familiar/pull/37) adds a paged guardian job queue. A client can filter for jobs awaiting review and continue after deciding a job.
+- [PR #51](https://github.com/sunveda/familiar/pull/51) lets a guardian reopen past approvals and rejections from the [web review screen](web-client.md#review-a-synthetic-job) and recover the recorded audit ID while the local service is running.
+
+- [PR #50](https://github.com/sunveda/familiar/pull/50) connects the [web guardian review queue](web-client.md#review-a-synthetic-job) to the local synthetic API. Guardians inspect an enrollment, confirm a demo decision and see its recorded status and audit ID.
 
 ## Earlier status (2026-09-15)
 

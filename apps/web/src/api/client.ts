@@ -1,0 +1,212 @@
+import type {
+  AuthSettings,
+  AuditEventLike,
+  ConsentPage,
+  ConsentRecordView,
+  EnrollmentView,
+  GuardianJobView,
+} from './types';
+
+/** Thrown for any non-2xx response or refused request. `code` mirrors the server `error` field. */
+export class ApiError extends Error {
+  readonly status: number;
+  readonly code: string;
+  readonly body: unknown;
+  constructor(status: number, code: string, body: unknown) {
+    super(`${status} ${code}`);
+    this.name = 'ApiError';
+    this.status = status;
+    this.code = code;
+    this.body = body;
+  }
+}
+
+export type FetchLike = (input: string, init?: RequestInit) => Promise<Response>;
+
+export interface ClientOptions {
+  baseUrl: string;
+  auth: AuthSettings;
+  fetch?: FetchLike;
+}
+
+export type PreviewResult =
+  { available: false; reason: 'not_implemented'; demoJobId?: string } | { available: true };
+
+export interface TransitionResult {
+  job: GuardianJobView;
+  intendedAudit: AuditEventLike;
+  note?: string;
+}
+
+export interface ReviewApiClient {
+  health(): Promise<{ ok: boolean; service: string }>;
+  listReceipts(cursor: string | null): Promise<ConsentPage>;
+  receiptDetails(
+    id: string,
+  ): Promise<{ consent: ConsentRecordView; enrollments: EnrollmentView[] }>;
+  listJobs(): Promise<GuardianJobView[]>;
+  getJob(id: string): Promise<GuardianJobView>;
+  approveJob(id: string, key?: string): Promise<TransitionResult>;
+  rejectJob(id: string, key?: string): Promise<TransitionResult>;
+  /** Media routes return 501 today; we never fabricate media. */
+  getPreview(id: string): Promise<PreviewResult>;
+  revokeEnrollment(id: string): Promise<Record<string, unknown>>;
+  deleteEnrollment(id: string): Promise<Record<string, unknown>>;
+}
+
+function trimBase(url: string): string {
+  return url.replace(/\/+$/, '');
+}
+
+/**
+ * STUB AUTH: sends x-family-id / x-guardian-id headers, exactly what the
+ * server's stub resolver reads. This is not authentication and must be
+ * replaced by a real IdP before any real use (docs/auth-tenancy.md).
+ */
+export function createReviewApiClient(opts: ClientOptions): ReviewApiClient {
+  const doFetch: FetchLike = opts.fetch ?? ((i, init) => fetch(i, init));
+  const base = trimBase(opts.baseUrl);
+  const { familyId, guardianId } = opts.auth;
+
+  async function request(
+    method: 'GET' | 'POST',
+    path: string,
+    { key, preview = false }: { key?: string; preview?: boolean } = {},
+  ) {
+    if (!familyId.trim() || !guardianId.trim()) {
+      // Fail closed on the client too; the server would answer 401 anyway.
+      throw new ApiError(401, 'missing_auth_headers', null);
+    }
+    let res: Response;
+    try {
+      res = await doFetch(`${base}${path}`, {
+        method,
+        headers: {
+          'x-family-id': familyId,
+          'x-guardian-id': guardianId,
+          ...(key && { 'Idempotency-Key': key }),
+        },
+        cache: 'no-store',
+      });
+    } catch {
+      throw new ApiError(0, 'network_error', null);
+    }
+    if (res.ok && preview) {
+      await res.body?.cancel();
+      return { status: res.status, body: null };
+    }
+    let body: unknown = null;
+    try {
+      body = await res.json();
+    } catch {
+      body = null;
+    }
+    if (!res.ok && !(preview && res.status === 501)) {
+      const code =
+        body && typeof body === 'object' && 'error' in body && typeof body.error === 'string'
+          ? body.error
+          : `http_${res.status}`;
+      throw new ApiError(res.status, code, body);
+    }
+    return { status: res.status, body };
+  }
+
+  function validReceipt(receipt: ConsentRecordView | null | undefined): boolean {
+    return (
+      !!receipt &&
+      typeof receipt.id === 'string' &&
+      receipt.familyId === familyId &&
+      receipt.guardianId === guardianId &&
+      receipt.affirmationMethod === 'explicit_ui' &&
+      typeof receipt.grantedAt === 'string' &&
+      typeof receipt.policyVersion === 'string' &&
+      (receipt.revokedAt === null || typeof receipt.revokedAt === 'string') &&
+      Array.isArray(receipt.scopes) &&
+      receipt.scopes.every((scope) =>
+        [
+          'face_enrollment',
+          'voice_enrollment',
+          'guardian_preview',
+          'inference_on_family_content',
+        ].includes(scope),
+      )
+    );
+  }
+
+  const enc = encodeURIComponent;
+  return {
+    async health() {
+      const r = await request('GET', '/health');
+      return r.body as { ok: boolean; service: string };
+    },
+    async listReceipts(cursor) {
+      const params = new URLSearchParams({ limit: '10' });
+      if (cursor !== null) params.set('cursor', cursor);
+      const r = await request('GET', '/v1/consents?' + params.toString());
+      const page = r.body as ConsentPage | null;
+      if (
+        !Array.isArray(page?.consents) ||
+        !page.consents.every(validReceipt) ||
+        !(page.nextCursor === null || typeof page.nextCursor === 'string')
+      )
+        throw new ApiError(502, 'invalid_receipt_list', null);
+      return page;
+    },
+    async receiptDetails(id) {
+      const path = '/v1/consents/' + enc(id);
+      const [record, linked] = await Promise.all([
+        request('GET', path),
+        request('GET', path + '/enrollments'),
+      ]);
+      const consent = (record.body as { consent?: ConsentRecordView } | null)?.consent;
+      const enrollments = (linked.body as { enrollments?: EnrollmentView[] } | null)?.enrollments;
+      if (
+        consent?.id !== id ||
+        !validReceipt(consent) ||
+        !Array.isArray(enrollments) ||
+        !enrollments.every(
+          (item) =>
+            item &&
+            typeof item.id === 'string' &&
+            ['pending', 'active', 'revoked', 'deleted'].includes(item.status),
+        )
+      )
+        throw new ApiError(502, 'invalid_receipt_details', null);
+      return { consent, enrollments };
+    },
+    async listJobs() {
+      const r = await request('GET', `/families/${enc(familyId)}/jobs`);
+      const jobs = (r.body as { jobs?: GuardianJobView[] } | null)?.jobs;
+      if (!Array.isArray(jobs)) throw new ApiError(502, 'invalid_job_list', null);
+      return jobs;
+    },
+    async getJob(id) {
+      const r = await request('GET', `/jobs/${enc(id)}`);
+      return r.body as GuardianJobView;
+    },
+    async approveJob(id, key) {
+      const r = await request('POST', `/jobs/${enc(id)}/approve`, { key });
+      return r.body as TransitionResult;
+    },
+    async rejectJob(id, key) {
+      const r = await request('POST', `/jobs/${enc(id)}/reject`, { key });
+      return r.body as TransitionResult;
+    },
+    async getPreview(id) {
+      const r = await request('GET', `/jobs/${enc(id)}/preview`, { preview: true });
+      if (r.status !== 501) return { available: true };
+      const stub = r.body as { error?: string; media?: string; jobId?: string } | null;
+      const matched =
+        stub?.error === 'not_implemented' && stub.media === 'not_served' && stub.jobId === id;
+      return { available: false, reason: 'not_implemented', ...(matched && { demoJobId: id }) };
+    },
+    async revokeEnrollment(id) {
+      const r = await request('POST', `/enrollments/${enc(id)}/revoke`);
+      return r.body as Record<string, unknown>;
+    },
+    async deleteEnrollment(id) {
+      const r = await request('POST', `/enrollments/${enc(id)}/delete`);
+      return r.body as Record<string, unknown>;
+    },
+  };
+}
