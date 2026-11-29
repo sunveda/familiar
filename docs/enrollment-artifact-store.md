@@ -10,6 +10,8 @@ Interface `EnrollmentArtifactStore` (`packages/shared/src/artifact-store.ts`): `
 
 Not production: key management/rotation, durable storage, and legal review gates are still open.
 
+The review API accepts a deletion adapter when its review store is created. The local demo uses the same in-memory adapter to seed and delete its synthetic sample. If an enrollment has a reference and its adapter is missing or cleanup fails, the API returns HTTP 503 and keeps the reference for retry. After cleanup succeeds, repeating the request returns the original deletion receipt for the lifetime of the review store.
+
 ## Caller obligations and status
 
 - `put` only checks family and enrollment scoping. It does **not** check consent or enrollment status. Callers must pass the consent gate (unrevoked, same-family, bound consent and an `active` or activating enrollment) before calling `put`, so a revoked-consent enrollment can never receive new artifacts.

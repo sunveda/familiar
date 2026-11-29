@@ -71,7 +71,7 @@ The guardian demo exposes `POST /consents/:id/revoke` under its existing family-
 - Fail closed: all transitions are computed before any write; a wrong-family request returns `wrong_family` and mutates nothing. A revoked consent or revoked enrollment never passes `convertJobMayRun`.
 - Idempotent: repeating revoke keeps the original `revokedAt` values and emits no extra `enrollment_revoked` events, but still revokes any bound enrollment that is somehow not yet revoked.
 - Audit (metadata only): one `consent_revoked` (`alreadyRevoked`, `enrollmentsRevoked`) plus one `enrollment_revoked` per cascaded enrollment (`cause: consent_revoked`, `consentRecordId`, previous/new status). No artifact keys.
-- Not yet implemented: cancelling already-running convert jobs (they fail closed at the next gate check) and deleting artifact bytes automatically.
+- Withdrawal cancels unfinished jobs in this review process and retains the sample reference. A separate deletion request from the enrollment’s guardian removes the sample. Independent worker notification still requires shared persistence or a transport.
 
 Deletion of enrollment artifacts is a product requirement, not a best-effort cleanup. Git must never have been a store for those bytes ([SECURITY.md](../SECURITY.md)).
 

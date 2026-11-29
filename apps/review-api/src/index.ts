@@ -49,6 +49,8 @@ function statusForFlowError(code: string): number {
   switch (code) {
     case 'not_found':
       return 404;
+    case 'artifact_cleanup_failed':
+      return 503;
     case 'wrong_family':
       return 403;
     case 'missing_guardian':
@@ -270,6 +272,7 @@ export function createRouter(
     }
 
     if (method === 'POST' && collection === 'enrollments' && action === 'delete') {
+      res.setHeader('Cache-Control', 'private, no-store');
       const result = deleteEnrollmentInStore(store, id, nowIso(), ctx.guardianId, ctx.familyId);
       if (!result.ok) {
         json(res, statusForFlowError(result.errorCode), {

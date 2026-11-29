@@ -22,6 +22,7 @@ import {
   mkdirSync,
   openSync,
   readFileSync,
+  statSync,
   unlinkSync,
   writeSync,
 } from 'node:fs';
@@ -304,8 +305,14 @@ export function createLocalEncryptedArtifactStore(
       return denied(familyId, enrollmentId, at, kind, 'invalid_input');
     }
     const path = pathFor(ref.storageKey);
-    if (!existsSync(path)) {
-      return { ok: true }; // already gone: idempotent, nothing readable remains
+    try {
+      // An absent sample is idempotent only when its backing directory is available.
+      if (!statSync(rootDir).isDirectory()) {
+        return denied(familyId, enrollmentId, at, kind, 'io_error');
+      }
+      if (!statSync(path, { throwIfNoEntry: false })) return { ok: true };
+    } catch {
+      return denied(familyId, enrollmentId, at, kind, 'io_error');
     }
     const parsed = readParsed(path);
     if (parsed) {
