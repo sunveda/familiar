@@ -49,6 +49,8 @@ Kids are not enrollment targets in v1 (`KidProfile` is never `targetEnrollmentId
 
 Ingest staging does **not** queue convert. After an ingest job is `staged`, convert still requires an explicit `targetEnrollmentId` and this gate (`queueConvertFromIngest` in TypeScript; Python ingest calls `queue_convert_job`). The convert app’s own queue (`queueConvertJob` / `queue_convert_job_in_store`) uses the same rule. Status stubs after queue (`queued` → `running` → `needs_review`) do not run inference.
 
+The Python convert service checks its current enrollment and consent records on queue, start, before each mock backend stage and before publishing to guardian review. If consent is withdrawn during the last stage, it discards the stage results and records one refusal. The worker observes cancellation before dispatching the next stage. These checks see changes in the same process-local store. Propagation from the separate guardian service still needs shared persistence or delivery.
+
 ## Abuse / rate-limit hooks
 
 Convert may take a **disabled / no-op** abuse hook after the consent gate. Real detection is not implemented. A hook must not allow a job the consent gate refused. Fail-closed consent always wins.

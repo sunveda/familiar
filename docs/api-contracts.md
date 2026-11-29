@@ -130,8 +130,8 @@ Refused example: `{"sourceRef":"file:///tmp/a.mp4"}` → `400 {"error":"invalid_
 | GET | `/families/:familyId/jobs` | `200 {"familyId","jobs":[Job],"ml":false,"inference":"not_run"}` | 401, 403 |
 | GET | `/jobs/:id` | `200 {"job","ml":false,"inference":"not_run"}` | 401, 403, 404 |
 | POST | `/families/:familyId/jobs` body `{"targetEnrollmentId", "sourceRef"?}` | `201 {"job","intendedAudit","ml":false,"inference":"not_run"}` | 400 `missing_target_enrollment` / `convert_refused` (+`intendedAudit`), 409 `kid_profile_not_target`, 401, 403 |
-| POST | `/jobs/:id/run` | `200 {"job",…}` `queued → running` | 403, 404, 409 |
-| POST | `/jobs/:id/complete` | `200 {"job",…}` `running → needs_review` | 403, 404, 409 |
+| POST | `/jobs/:id/run` | `200 {"job",…}` `queued → running` | 400 `convert_refused`, 403, 404, 409 |
+| POST | `/jobs/:id/complete` | `200 {"job",…}` `running → needs_review` | 400 `convert_refused`, 403, 404, 409 |
 | POST | `/jobs/:id/fail` body `{"errorCode"?}` | `200 {"job",…}` `running → failed` | 403, 404, 409 |
 | POST | `/jobs/:id/cancel` | `200 {"job",…}` `queued\|running → cancelled` | 403, 404, 409 |
 
