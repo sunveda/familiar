@@ -31,6 +31,8 @@ Repo: https://github.com/sunveda/familiar
 
 ## Current status (2026-11-29)
 
+- [PR #39](https://github.com/sunveda/familiar/pull/39) adds consent withdrawal to the local guardian demo. Withdrawing cancels affected unfinished conversions in the same review store, including jobs awaiting a decision. Independent workers still need a shared consent store or withdrawal transport.
+
 - [PR #38](https://github.com/sunveda/familiar/pull/38) lets guardians open and decide queued jobs with encoded identifiers, including Unicode and embedded slashes.
 
 - The owner resumed specification-driven development and placed Familiar third, after Taxable and Health App. Use synthetic fixtures where an integration is blocked. CoE review and CoS merge responsibilities are described in the [development guide](development.md).

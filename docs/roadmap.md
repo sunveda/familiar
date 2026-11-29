@@ -40,7 +40,7 @@ Foundation scaffold and safety docs; hardening; enrollment state machine; review
 1. (Done) #23 and #24 merged.
 2. Run the own-media spike once inputs and consent exist; update ADR 0007 from Proposed with measurements and closed licensing items.
 3. OpenAPI-first contract (`/v1`), unified error envelope, and IdP selection ([clients.md](./clients.md#2-shared-api-contract)).
-4. Durable store + durable audit store; consent revoke cascade to enrollments and in-flight jobs; HTTP routes for consent and enrollment lifecycle.
+4. Durable store and audit store, propagation of withdrawals to independent workers, and HTTP routes for consent grant and enrollment lifecycle. The local review store supports withdrawal and cancellation of unfinished conversions.
 5. Liveness/same-person enrollment design; enrollment capture + upload sessions.
 6. Private GPU convert worker behind the backend interface with gate re-check per stage; output storage and guardian-auth preview/stream.
 7. Provenance (C2PA + watermark) and abuse controls.

@@ -125,6 +125,80 @@ describe('review-api HTTP stubs', () => {
     assert.equal(body.error, 'wrong_family');
   });
 
+  test('withdraws consent across bound enrollments and unfinished local conversions', async () => {
+    const familyId = 'withdraw-test',
+      consentId = 'consent/withdraw',
+      target = 'withdraw-target';
+    const headers = { ...stubAuth, 'x-family-id': familyId };
+    store.putConsent(consent({ id: consentId, familyId }));
+    store.putEnrollment(enrollment({ id: target, consentRecordId: consentId, familyId }));
+    for (const status of [
+      'queued',
+      'running',
+      'needs_review',
+      'approved',
+      'rejected',
+      'failed',
+      'cancelled',
+    ] as const) {
+      store.putJob(job({ id: 'withdraw-' + status, familyId, status, targetEnrollmentId: target }));
+    }
+    store.putJob(
+      job({
+        id: 'withdraw-ingest',
+        kind: 'ingest',
+        familyId,
+        status: 'queued',
+        targetEnrollmentId: null,
+      }),
+    );
+    store.putJob(job({ id: 'withdraw-other', familyId, targetEnrollmentId: 'other-enrollment' }));
+    store.putJob(job({ id: 'withdraw-foreign', familyId: 'another', targetEnrollmentId: target }));
+    const path = base + '/consents/' + encodeURIComponent(consentId) + '/revoke';
+    assert.equal((await fetch(path, { method: 'POST' })).status, 401);
+    assert.equal((await fetch(path, { method: 'POST', headers: stubAuth })).status, 403);
+    assert.equal(
+      (await fetch(base + '/consents/unknown/revoke', { method: 'POST', headers })).status,
+      404,
+    );
+    assert.equal(store.getConsent(consentId)?.revokedAt, null);
+    const first = await fetch(path, { method: 'POST', headers });
+    assert.equal(first.status, 200);
+    const body = (await first.json()) as {
+      revokedAt: string;
+      revokedEnrollmentIds: string[];
+      cancelledJobIds: string[];
+      intendedAudit: { metadata: { jobsCancelled: number } };
+    };
+    assert.deepEqual(body.revokedEnrollmentIds, [target]);
+    assert.deepEqual(body.cancelledJobIds, [
+      'withdraw-queued',
+      'withdraw-running',
+      'withdraw-needs_review',
+    ]);
+    assert.equal(body.intendedAudit.metadata.jobsCancelled, 3);
+    assert.ok(!JSON.stringify(body).includes('storageKey'));
+    for (const id of body.cancelledJobIds)
+      assert.equal(store.getJob(id)?.errorCode, 'consent_revoked');
+    assert.equal(
+      (await fetch(base + '/jobs/withdraw-needs_review/approve', { method: 'POST', headers }))
+        .status,
+      409,
+    );
+    assert.equal(store.getJob('withdraw-approved')?.status, 'approved');
+    assert.equal(store.getJob('withdraw-other')?.status, 'needs_review');
+    assert.equal(store.getJob('withdraw-foreign')?.status, 'needs_review');
+    assert.equal(store.getJob('withdraw-ingest')?.status, 'queued');
+    // Repair work discovered after the first request even if its enrollment is already revoked.
+    store.putJob(job({ id: 'late-job', familyId, targetEnrollmentId: target, status: 'running' }));
+    const retry = (await (await fetch(path, { method: 'POST', headers })).json()) as typeof body;
+    assert.equal(body.revokedAt, retry.revokedAt);
+    assert.deepEqual(retry.revokedEnrollmentIds, []);
+    assert.deepEqual(retry.cancelledJobIds, ['late-job']);
+    const last = (await (await fetch(path, { method: 'POST', headers })).json()) as typeof body;
+    assert.deepEqual(last.cancelledJobIds, []);
+  });
+
   test('opens and decides jobs from a family queue using opaque resource IDs', async () => {
     const familyId = 'example/family+1';
     const id = '例 /?#%2F+';

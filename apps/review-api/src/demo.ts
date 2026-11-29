@@ -5,6 +5,41 @@ import { createMemoryStore } from './store';
 
 const startedAt = new Date().toISOString();
 const store = createMemoryStore({
+  consents: [
+    {
+      id: 'demo-consent',
+      familyId: 'demo-family',
+      guardianId: 'demo-guardian',
+      grantedAt: startedAt,
+      revokedAt: null,
+      policyVersion: 'demo-only',
+      affirmationMethod: 'explicit_ui',
+      scopes: [
+        'voice_enrollment',
+        'face_enrollment',
+        'inference_on_family_content',
+        'guardian_preview',
+      ],
+    },
+  ],
+  enrollments: [
+    {
+      id: 'demo-enrollment',
+      familyId: 'demo-family',
+      guardianId: 'demo-guardian',
+      consentRecordId: 'demo-consent',
+      modality: 'voice_and_face',
+      status: 'active',
+      artifactRef: {
+        storageKey: 'opaque:demo',
+        contentType: 'application/octet-stream',
+        createdAt: startedAt,
+      },
+      createdAt: startedAt,
+      revokedAt: null,
+      deletedAt: null,
+    },
+  ],
   jobs: [
     {
       id: 'demo-job',

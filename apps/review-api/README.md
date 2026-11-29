@@ -17,6 +17,7 @@ Guardian sequence: [docs/guardian-flow.md](../../docs/guardian-flow.md). Convert
 | `GET` | `/jobs/:id/media` | Same ordering as preview; **501** only after auth + family check |
 | `POST` | `/jobs/:id/approve` | `needs_review` → `approved`; appends `review_approved` |
 | `POST` | `/jobs/:id/reject` | `needs_review` → `rejected`; appends `review_rejected` |
+| `POST` | `/consents/:id/revoke` | Withdraw consent, revoke bound enrollments and cancel unfinished conversions in this review store |
 | `POST` | `/enrollments/:id/revoke` | Shared state machine + fail closed for convert |
 | `POST` | `/enrollments/:id/delete` | Status `deleted`; `artifactRef` nulled; convert fail closed |
 
@@ -42,5 +43,14 @@ curl -sS -H 'x-family-id: demo-family' -H 'x-guardian-id: demo-guardian' "$base/
 ```
 
 Repeat the approval command to receive the original decision and audit metadata. Use a fresh key for each new decision.
+
+To try withdrawal, restart the demo and run these commands before approving the job.
+
+```sh
+curl -sS -X POST -H 'x-family-id: demo-family' -H 'x-guardian-id: demo-guardian' "$base/consents/demo-consent/revoke"
+curl -sS -H 'x-family-id: demo-family' -H 'x-guardian-id: demo-guardian' "$base/jobs/demo-job"
+```
+
+The first response lists `demo-enrollment` and `demo-job`. The job now shows `cancelled` and `consent_revoked`. Repeating the withdrawal returns the original timestamp and any newly affected IDs.
 
 Restart the process to reset the example and try rejection. The service returns JSON metadata. The job's enrollment and source references are synthetic identifiers.

@@ -308,6 +308,7 @@ export function revokeConsentInStore(
   consent: ConsentRecord;
   intendedAudit: AuditEvent;
   revokedEnrollments: Enrollment[];
+  cancelledJobIds: string[];
   enrollmentAudits: AuditEvent[];
   convertJobMayRun: boolean;
 }> {
@@ -321,10 +322,12 @@ export function revokeConsentInStore(
   }
 
   const planned: { before: Enrollment; after: Enrollment }[] = [];
+  const boundIds = new Set<string>();
   for (const enrollment of store.listEnrollmentsByConsent(consentId)) {
     if (enrollment.familyId !== result.consent.familyId) {
       continue;
     }
+    boundIds.add(enrollment.id);
     if (enrollment.status === 'revoked' || enrollment.status === 'deleted') {
       continue;
     }
@@ -352,6 +355,16 @@ export function revokeConsentInStore(
     enrollmentAudits.push(audit);
   }
 
+  const cancelledJobIds: string[] = [];
+  for (const job of store.listJobs(result.consent.familyId)) {
+    if (job.kind !== 'convert' || !job.targetEnrollmentId || !boundIds.has(job.targetEnrollmentId))
+      continue;
+    if (job.status !== 'queued' && job.status !== 'running' && job.status !== 'needs_review')
+      continue;
+    store.putJob({ ...job, status: 'cancelled', updatedAt: at, errorCode: 'consent_revoked' });
+    cancelledJobIds.push(job.id);
+  }
+
   const event = createAuditEvent({
     kind: 'consent_revoked',
     familyId: result.consent.familyId,
@@ -361,6 +374,7 @@ export function revokeConsentInStore(
     metadata: {
       alreadyRevoked: current.revokedAt !== null,
       enrollmentsRevoked: revokedEnrollments.length,
+      jobsCancelled: cancelledJobIds.length,
     },
   });
   store.recordIntendedAudit(event);
@@ -370,6 +384,7 @@ export function revokeConsentInStore(
       consent: result.consent,
       intendedAudit: event,
       revokedEnrollments,
+      cancelledJobIds,
       enrollmentAudits,
       // Revoked consent cannot pass convertJobMayRun (fail closed).
       convertJobMayRun: false,

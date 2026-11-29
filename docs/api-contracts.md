@@ -31,6 +31,7 @@ Derived from code in [`apps/review-api/src/index.ts`](../apps/review-api/src/ind
 
 | Method | Path | Auth | Success | Errors |
 | --- | --- | --- | --- | --- |
+| POST | `/consents/:id/revoke` | family-scoped stub | `200` with consent ID, original withdrawal time, newly revoked enrollment IDs, cancelled local job IDs and a metadata-only audit event | 401, 403, 404 |
 | GET | `/health` | none | `200 {"ok":true,"service":"review-api","ml":false,"media":"not_served"}` | none |
 | GET | `/jobs/:id/media`, `/jobs/:id/preview` | stub (401 missing ids → 404 unknown job → 403 other family) | n/a | **`501` only after those checks pass** `{"error":"not_implemented","detail":"…","media":"not_served","jobId":"…"}` |
 | GET | `/families/:familyId/jobs` | stub | `200 {"familyId","jobs":[GuardianJobView]}` (all job kinds in that family); a paged request adds `nextCursor` | 400 invalid query/cursor, 401, 403 |
@@ -48,7 +49,7 @@ Caveats, stated plainly:
 
 - Media/preview routes authenticate first (401 → 404 → 403) and then answer `501`; no bytes are ever served. When real media is served, it stays behind guardian auth ([ADR 0008](./adr/0008-guardian-review-before-release.md)).
 - Approve/reject require only a same-family caller; there is no check that the caller is a guardian record (no directory exists) and no kid/guardian distinction beyond claimed headers.
-- `consent` grant/revoke logic exists as functions (`grantConsentInStore`, `revokeConsentInStore`) but has **no HTTP route**. Revoking consent cascades to every bound same-family enrollment (see [consent.md](./consent.md)). Enrollment create/activate also has none.
+- Consent withdrawal uses the same-family route above. Retrying preserves the withdrawal time and also repairs unfinished local conversions that were added after withdrawal. Consent grant and enrollment create/activate remain internal functions or planned routes. [Withdrawal behavior](./consent.md)
 - `convertJobMayRun` in revoke/delete responses is computed via a probe job; after revoke/delete it is `false`.
 
 ### Paging the guardian queue
@@ -57,7 +58,7 @@ Caveats, stated plainly:
 
 Each request reads current job states. A guardian can approve the anchor job and continue past it because the cursor identifies the job independently of its status. Refresh from the first page to see earlier jobs newly awaiting review. Both stub auth headers and family authorization apply before query or cursor validation. An unknown or foreign anchor yields `400 invalid_job_cursor`. Malformed limits, duplicate parameters and unknown statuses yield `400 invalid_job_query`. Requests without pagination or filtering continue to return the original complete list and response shape.
 
-Encode each family, job or enrollment identifier as one URL path segment (for example with `encodeURIComponent`). The API decodes the identifier once, including literal percent signs, Unicode and embedded slashes. An authenticated request with a malformed escape returns HTTP 400 and `invalid_resource_id`.
+Encode each family, job, consent or enrollment identifier as one URL path segment (for example with `encodeURIComponent`). The API decodes the identifier once, including literal percent signs, Unicode and embedded slashes. An authenticated request with a malformed escape returns HTTP 400 and `invalid_resource_id`.
 
 ### Retrying a guardian decision
 
@@ -158,5 +159,5 @@ All **planned**:
 - OpenAPI 3.1 as the single contract, generating TypeScript, Swift and Kotlin clients ([ADR 0009](./adr/0009-client-stack.md), [clients.md](./clients.md#2-shared-api-contract)); versioned under `/v1`; conformance tests against the Python and TS servers.
 - Unify response envelopes (ingest bare job vs convert wrapped), structured error schema, pagination for other list routes, idempotency keys on additional POST routes.
 - Replace stub headers with IdP-verified bearer tokens; derive `guardianId`/`familyId` from the token, never from client-supplied headers.
-- New endpoints: family/guardian/kid-profile management, consent grant/revoke, enrollment create/activate with capture upload sessions, presigned upload initiation and completion, job output preview/stream (guardian-auth only), release.
+- New endpoints: family/guardian/kid-profile management, consent grant, production withdrawal with verified identity, enrollment create/activate with capture upload sessions, presigned upload initiation and completion, job output preview/stream (guardian-auth only), release.
 - Rate limiting and malformed-body handling (`400`).
