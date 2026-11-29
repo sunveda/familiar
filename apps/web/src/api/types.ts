@@ -28,6 +28,7 @@ export interface GuardianJobView {
   previewReady: boolean;
   media: 'not_served';
   decisionAuditId?: string;
+  canPrepareDemoReview?: true;
 }
 
 export interface AuditEventLike {

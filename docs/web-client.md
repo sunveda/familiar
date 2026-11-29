@@ -64,6 +64,7 @@ Landmarks (`banner` note, `nav`, `main`), skip link, labelled inputs, 44px targe
 2. Guardian queue, job details and confirmed demo decisions.
 3. Consent and enrollment UI.
 4. Lesson source registration, staging and conversion queueing with an explicit parent enrollment.
+5. Preparing a queued synthetic lesson for guardian review.
 
 ### Start a pending demo enrollment
 
@@ -90,4 +91,10 @@ After an uncertain response, choose **Refresh** to retrieve the family's current
 
 Start the loopback review service with `npm run start -w @familiar/review-api` alongside the ingest and web servers. Use `demo-family` and `demo-guardian` to try the seeded active enrollment. In **Lesson sources**, stage a synthetic library reference, choose **Choose parent profile**, then select or enter the target enrollment ID and choose **Queue demo conversion**. For the seeded family, use `demo-enrollment`. Each lesson requires an explicit choice.
 
-If the response is interrupted, reopen the source in the same tab and choose **Retry the same request**. The receipt identifies the queued job, source job and target enrollment. The review service checks the staged source with ingest and reads the current consent itself. Withdrawal or enrollment revocation cancels unfinished jobs. A queued job has no preview or child playback. This local handoff stops at queueing.
+If the response is interrupted, reopen the source in the same tab and choose **Retry the same request**. The receipt identifies the queued job, source job and target enrollment. The review service checks the staged source with ingest and reads the current consent itself. Withdrawal or enrollment revocation cancels unfinished jobs.
+
+### Prepare a queued lesson for review
+
+[Queue a staged lesson](#queue-a-staged-lesson) and note the conversion job ID on its receipt. Open **Review**, set **Show jobs** to **Queued lessons**, and open that ID. Check the source and target enrollment, then choose **Prepare demo for review**. The review service verifies the parent’s current enrollment and consent. The same lesson opens in **Awaiting review** with metadata for a demo decision. Audio and video playback are unavailable.
+
+After an interrupted request, choose **Refresh status**. If the lesson is awaiting review, continue with the existing demo approval or rejection controls. If it is still queued and preparation is available, try again. Withdrawing consent or revoking the enrollment cancels unfinished lessons. The original job ID lets the guardian follow the change without queuing a second conversion.

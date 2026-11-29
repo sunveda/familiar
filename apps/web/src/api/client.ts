@@ -66,6 +66,7 @@ export interface ReviewApiClient {
   queueConversion(sourceId: string, targetEnrollmentId: string, key: string): Promise<string>;
   listJobs(): Promise<GuardianJobView[]>;
   getJob(id: string): Promise<GuardianJobView>;
+  prepareDemoReview(job: GuardianJobView): Promise<void>;
   approveJob(id: string, key?: string): Promise<TransitionResult>;
   rejectJob(id: string, key?: string): Promise<TransitionResult>;
   /** Media routes return 501 today; we never fabricate media. */
@@ -370,7 +371,30 @@ export function createReviewApiClient(opts: ClientOptions): ReviewApiClient {
     },
     async getJob(id) {
       const r = await request('GET', `/jobs/${enc(id)}`);
-      return r.body as GuardianJobView;
+      const job = r.body as GuardianJobView | null;
+      if (job?.id !== id || job.familyId !== familyId.trim())
+        throw new ApiError(502, 'invalid_job_details', null);
+      return job;
+    },
+    async prepareDemoReview(selected) {
+      const { status, body } = await request(
+        'POST',
+        '/families/' + enc(familyId.trim()) + '/jobs/' + enc(selected.id) + '/prepare-demo-review',
+      );
+      const job = (body as { job?: GuardianJobView } | null)?.job;
+      if (
+        status !== 200 ||
+        !job ||
+        job.id !== selected.id ||
+        job.familyId !== familyId.trim() ||
+        job.kind !== 'convert' ||
+        job.status !== 'needs_review' ||
+        job.previewReady !== true ||
+        job.media !== 'not_served' ||
+        job.sourceRef !== selected.sourceRef ||
+        job.targetEnrollmentId !== selected.targetEnrollmentId
+      )
+        throw new ApiError(502, 'invalid_preparation_receipt', null);
     },
     async approveJob(id, key) {
       const r = await request('POST', `/jobs/${enc(id)}/approve`, { key });

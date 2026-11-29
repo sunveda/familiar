@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { ReviewApiClient } from '../api/client';
 import type { GuardianJobView } from '../api/types';
 import { errorMessage } from '../errors';
@@ -22,7 +22,8 @@ export function ReviewPage() {
 
 function Queue({ client }: { client: ReviewApiClient }) {
   const { t } = useI18n();
-  const [view, setView] = useState<'pending' | 'decided'>('pending');
+  const [view, setView] = useState<'pending' | 'queued' | 'decided'>('pending');
+  const { settings } = useSettings();
   const [jobs, setJobs] = useState<GuardianJobView[]>();
   const [selected, setSelected] = useState<string | null>(null);
   const [error, setError] = useState<{ cause: unknown }>();
@@ -58,20 +59,18 @@ function Queue({ client }: { client: ReviewApiClient }) {
       />
     );
   }
-  const visible = jobs?.filter((job) =>
-    view === 'pending'
-      ? job.status === 'needs_review'
-      : job.status === 'approved' || job.status === 'rejected',
-  );
+  const visible = jobs?.filter((job) => {
+    if (view === 'queued') return job.familyId === settings.familyId.trim() && canPrepare(job);
+    if (view === 'pending') return job.status === 'needs_review';
+    return job.status === 'approved' || job.status === 'rejected';
+  });
   return (
     <>
       <label>
         {t('review.show')}
-        <select
-          value={view}
-          onChange={(event) => setView(event.target.value === 'decided' ? 'decided' : 'pending')}
-        >
+        <select value={view} onChange={(event) => setView(event.target.value as typeof view)}>
           <option value="pending">{t('status.needs_review')}</option>
+          <option value="queued">{t('review.queued')}</option>
           <option value="decided">{t('review.decided')}</option>
         </select>
       </label>
@@ -82,7 +81,15 @@ function Queue({ client }: { client: ReviewApiClient }) {
       ) : !visible ? (
         <p role="status">{t('review.loading')}</p>
       ) : !visible.length ? (
-        <p role="status">{t(view === 'decided' ? 'review.noHistory' : 'review.empty')}</p>
+        <p role="status">
+          {t(
+            view === 'decided'
+              ? 'review.noHistory'
+              : view === 'queued'
+                ? 'review.noQueued'
+                : 'review.empty',
+          )}
+        </p>
       ) : (
         <ul className="review-list">
           {visible.map((job) => (
@@ -105,6 +112,17 @@ function Queue({ client }: { client: ReviewApiClient }) {
   );
 }
 
+function canPrepare(job: GuardianJobView) {
+  return (
+    job.kind === 'convert' &&
+    job.status === 'queued' &&
+    job.canPrepareDemoReview === true &&
+    !!job.targetEnrollmentId &&
+    !!job.sourceRef &&
+    job.media === 'not_served'
+  );
+}
+
 function JobReview({
   client,
   id,
@@ -123,6 +141,7 @@ function JobReview({
   const [refresh, setRefresh] = useState(0);
   const [choice, setChoice] = useState<'approve' | 'reject'>();
   const [busy, setBusy] = useState(false);
+  const preparing = useRef(false);
   const [audit, setAudit] = useState<string>();
   const [keys] = useState(() => new Map<string, string>());
 
@@ -136,7 +155,6 @@ function JobReview({
     async function read() {
       const updated = await client.getJob(id);
       if (!current) return;
-      if (updated.id !== id) throw new Error('Unexpected job in review response');
       setJob(updated);
       setAudit(updated.decisionAuditId);
       if (
@@ -157,6 +175,23 @@ function JobReview({
       current = false;
     };
   }, [client, id, refresh, history]);
+
+  async function prepare() {
+    if (busy || preparing.current || history || !job || !canPrepare(job)) return;
+    preparing.current = true;
+    setBusy(true);
+    try {
+      await client.prepareDemoReview(job);
+      // Read again before showing any decision: consent could have changed in the meantime.
+      setJob(undefined);
+      setRefresh((n) => n + 1);
+    } catch (cause) {
+      setError({ cause });
+    } finally {
+      preparing.current = false;
+      setBusy(false);
+    }
+  }
 
   async function decide() {
     if (history || !choice || previewState !== 'demo' || job?.status !== 'needs_review' || busy)
@@ -193,12 +228,20 @@ function JobReview({
         <>
           <dl>
             <dt>{t('review.status')}</dt>
-            <dd>{t(`status.${job.status}`)}</dd>
+            <dd role="status">{t(`status.${job.status}`)}</dd>
             <dt>{t('review.enrollment')}</dt>
             <dd>{job.targetEnrollmentId ?? '—'}</dd>
             <dt>{t('review.source')}</dt>
             <dd>{job.sourceRef ?? '—'}</dd>
           </dl>
+          {!history && !error && canPrepare(job) && (
+            <>
+              <p>{t('review.prepareNote')}</p>
+              <button type="button" disabled={busy} onClick={prepare}>
+                {t('review.prepare')}
+              </button>
+            </>
+          )}
           {audit && <p role="status">{t('review.recorded', { id: audit })}</p>}
         </>
       )}

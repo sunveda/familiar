@@ -54,7 +54,9 @@ export interface ReviewStore {
   listAuditsByFamily(familyId: FamilyId): AuditEvent[];
   listAuditsByJob(jobId: JobId): AuditEvent[];
   auditLog: AuditLog;
-  conversionReceipts: Map<string, ConversionReceipt>;
+  readonly conversionReceipts: ReadonlyMap<string, ConversionReceipt>;
+  recordQueuedLesson(key: string, receipt: ConversionReceipt, job: Job): void;
+  isQueuedLesson(job: Job): boolean;
   reviewReceipts: Map<string, ReviewReceipt>;
 }
 
@@ -75,6 +77,8 @@ export function createMemoryStore(
   const enrollments = new Map<EnrollmentId, Enrollment>();
   const consents = new Map<ConsentRecordId, ConsentRecord>();
   const recorded: AuditEvent[] = [];
+  const conversionReceipts = new Map<string, ConversionReceipt>();
+  const originalLessons = new Map<JobId, Job>();
 
   for (const job of seed.jobs ?? []) {
     jobs.set(job.id, job);
@@ -90,7 +94,23 @@ export function createMemoryStore(
     artifacts,
     syntheticSamples: demo?.syntheticSamples,
     auditLog,
-    conversionReceipts: new Map(),
+    conversionReceipts,
+    recordQueuedLesson(key, receipt, job) {
+      jobs.set(job.id, job);
+      originalLessons.set(job.id, { ...job });
+      conversionReceipts.set(key, receipt);
+    },
+    isQueuedLesson(job) {
+      const original = originalLessons.get(job.id);
+      return (
+        job.kind === 'convert' &&
+        original !== undefined &&
+        original.familyId === job.familyId &&
+        original.sourceRef === job.sourceRef &&
+        original.targetEnrollmentId === job.targetEnrollmentId &&
+        original.requestedByGuardianId === job.requestedByGuardianId
+      );
+    },
     reviewReceipts: new Map(),
     listJobs(familyId: FamilyId): Job[] {
       return [...jobs.values()].filter((job) => job.familyId === familyId);

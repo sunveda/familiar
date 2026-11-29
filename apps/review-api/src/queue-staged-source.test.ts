@@ -198,3 +198,96 @@ test('a mismatched source family, job identity or pointer cannot become a local 
   assert.deepEqual(store.listJobs('family'), []);
   assert.deepEqual(store.intendedAudits(), []);
 });
+
+test('a staged conversion reaches guardian review once and keeps its explicit decision', async (t) => {
+  const { queue, base, store } = await setup(t, async () => source);
+  const { jobId } = await (await queue('prepare')).json();
+  const headers = { 'x-family-id': 'family', 'x-guardian-id': 'reviewing-guardian' };
+  const jobsUrl = base + '/families/family/jobs';
+  const prepare = () =>
+    fetch(jobsUrl + '/' + jobId + '/prepare-demo-review', { method: 'POST', headers });
+  const jobUrl = base + '/jobs/' + jobId;
+  const queued = await (await fetch(jobUrl, { headers })).json();
+  assert.equal(queued.canPrepareDemoReview, true);
+  const queuedList = await (await fetch(jobsUrl + '?status=queued', { headers })).json();
+  assert.equal(queuedList.jobs[0].canPrepareDemoReview, true);
+  assert.equal(queued.previewReady, false);
+  const replies = await Promise.all([prepare(), prepare()]);
+  assert.deepEqual(
+    replies.map((reply) => reply.status),
+    [200, 200],
+  );
+  assert.equal(replies[0]?.headers.get('cache-control'), 'private, no-store');
+  const [first, second] = await Promise.all(replies.map((reply) => reply.json()));
+  assert.deepEqual(first, second);
+  assert.equal(first.job.id, jobId);
+  assert.equal(first.job.sourceRef, source.sourceRef);
+  assert.equal(first.job.targetEnrollmentId, enrollment.id);
+  assert.equal(first.job.status, 'needs_review');
+  assert.equal(first.job.previewReady, true);
+  assert.equal(first.job.media, 'not_served');
+  assert.equal(Object.hasOwn(first.job, 'canPrepareDemoReview'), false);
+  assert.equal(store.listJobs('family').length, 1);
+  const ready = await (await fetch(jobsUrl + '?status=needs_review', { headers })).json();
+  assert.deepEqual(ready.jobs, [first.job]);
+  assert.equal((await fetch(jobUrl + '/preview', { headers })).status, 501);
+  for (const event of store.listAuditsByJob(jobId)) assert.notEqual(event.kind, 'review_approved');
+  const approved = await fetch(jobUrl + '/approve', { method: 'POST', headers });
+  assert.equal(approved.status, 200);
+  assert.equal((await prepare()).status, 409);
+  assert.equal(store.getJob(jobId)?.status, 'approved');
+});
+
+test('preparation authenticates, scopes the family, requires an empty body and checks queue provenance', async (t) => {
+  const { queue, base, store } = await setup(t, async () => source);
+  const { jobId } = await (await queue('provenance')).json();
+  const queued = store.getJob(jobId)!;
+  const headers = { 'x-family-id': 'family', 'x-guardian-id': 'parent' };
+  function post(family: string, id: string, auth: Record<string, string> = headers, body?: string) {
+    return fetch(base + '/families/' + family + '/jobs/' + id + '/prepare-demo-review', {
+      method: 'POST',
+      headers: auth,
+      body,
+    });
+  }
+  assert.equal((await post('family', jobId, {})).status, 401);
+  assert.equal((await post('other', jobId)).status, 403);
+  assert.equal((await post('other', jobId, { ...headers, 'x-family-id': 'other' })).status, 404);
+  assert.equal((await post('family', '%zz')).status, 400);
+  assert.equal((await post('family', jobId, headers, '{}')).status, 400);
+  assert.equal(store.getJob(jobId)?.status, 'queued');
+  store.putJob({ ...queued, id: 'legacy' });
+  assert.equal((await post('family', 'legacy')).status, 404);
+  store.putJob({ ...queued, sourceRef: 'library:different' });
+  assert.equal((await post('family', jobId)).status, 404);
+  store.putJob(queued);
+  for (const status of ['running', 'cancelled', 'rejected', 'approved', 'failed'] as const) {
+    store.putJob({ ...queued, status });
+    assert.equal((await post('family', jobId)).status, 409);
+    assert.equal(store.getJob(jobId)?.status, status);
+  }
+});
+
+test('a consent change between queueing and preparation cancels the job and a retry cannot revive it', async (t) => {
+  const { queue, base, store } = await setup(t, async () => source);
+  const { jobId } = await (await queue('changed-consent')).json();
+  store.putConsent({ ...consent, scopes: [] });
+  const headers = { 'x-family-id': 'family', 'x-guardian-id': 'requesting-parent' };
+  const view = await (await fetch(base + '/jobs/' + jobId, { headers })).json();
+  assert.equal(Object.hasOwn(view, 'canPrepareDemoReview'), false);
+  const prepare = () =>
+    fetch(base + '/families/family/jobs/' + jobId + '/prepare-demo-review', {
+      method: 'POST',
+      headers,
+    });
+  const refused = await prepare();
+  assert.equal(refused.status, 403);
+  assert.deepEqual(await refused.json(), { error: 'convert_refused' });
+  assert.equal(store.getJob(jobId)?.status, 'cancelled');
+  store.putConsent(consent);
+  assert.equal((await prepare()).status, 409);
+  assert.deepEqual(
+    store.listAuditsByJob(jobId).map((event) => event.kind),
+    ['convert_queued', 'convert_refused'],
+  );
+});
