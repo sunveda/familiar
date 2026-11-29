@@ -46,16 +46,12 @@ export function EnrollmentStart({
         throw new ApiError(502, 'enrollment_link_unconfirmed', null);
       complete(details, committed.current);
     } catch (error) {
-      if (
-        !committed.current &&
-        (key.current === null ||
-          (error instanceof ApiError && [400, 401, 403, 404, 409, 413, 415].includes(error.status)))
-      ) {
-        setCause(error);
-        setPhase('refused');
-      } else {
-        setPhase('unknown');
-      }
+      const refused =
+        key.current === null ||
+        (error instanceof ApiError && [400, 401, 403, 404, 409, 413, 415].includes(error.status));
+      setCause(refused ? error : undefined);
+      // A refused retry cannot settle an earlier write whose response was lost.
+      setPhase(refused && phase === 'confirm' && !committed.current ? 'refused' : 'unknown');
     } finally {
       busy.current = false;
       setSubmitting(false);
@@ -67,7 +63,12 @@ export function EnrollmentStart({
       <legend>{t('consent.enrollmentPrompt', { id: consentId })}</legend>
       <p>{t('consent.enrollmentNote')}</p>
       {phase === 'refused' && <p role="alert">{errorMessage(cause, t)}</p>}
-      {phase === 'unknown' && <p role="alert">{t('consent.enrollmentUnknown')}</p>}
+      {phase === 'unknown' && (
+        <p role="alert">
+          {t('consent.enrollmentUnknown')}
+          {cause !== undefined && <> {errorMessage(cause, t)}</>}
+        </p>
+      )}
       {phase === 'sending' && <p role="status">{t('consent.enrollmentSending')}</p>}
       {phase === 'confirm' && (
         <button type="button" onClick={cancel}>
