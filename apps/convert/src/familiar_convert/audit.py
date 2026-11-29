@@ -14,6 +14,7 @@ AUDIT_EVENT_KINDS = frozenset(
     {
         "consent_granted",
         "consent_revoked",
+        "enrollment_created",
         "enrollment_revoked",
         "enrollment_deleted",
         "convert_refused",

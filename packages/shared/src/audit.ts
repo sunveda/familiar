@@ -18,6 +18,7 @@ import type {
 export const AUDIT_EVENT_KINDS: readonly AuditEventKind[] = [
   'consent_granted',
   'consent_revoked',
+  'enrollment_created',
   'enrollment_revoked',
   'enrollment_deleted',
   'artifact_stored',

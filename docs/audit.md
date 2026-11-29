@@ -31,6 +31,7 @@ Nested objects in `metadata` are also refused. Do not log voice/face samples, em
 | Kind | Where it appends |
 | --- | --- |
 | `consent_granted` / `consent_revoked` | Shared `grantConsent` / `revokeConsent`; review-api store wrappers |
+| `enrollment_created` | Local guardian starts a pending enrollment. Includes the consent receipt ID, modality and status. |
 | `enrollment_revoked` / `enrollment_deleted` | review-api revoke/delete (shared enrollment machine unchanged) |
 | `convert_queued` / `convert_refused` | Shared convert queue + ingest handoff; Python convert/ingest stores |
 | `review_approved` / `review_rejected` | review-api approve/reject |

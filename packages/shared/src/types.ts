@@ -166,6 +166,7 @@ export type KidProfileStatus = 'active' | 'archived';
 export type AuditEventKind =
   | 'consent_granted'
   | 'consent_revoked'
+  | 'enrollment_created'
   | 'enrollment_revoked'
   | 'enrollment_deleted'
   | 'artifact_stored'

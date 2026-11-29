@@ -2,7 +2,7 @@
 
 Derived from code in [`apps/review-api/src/index.ts`](../apps/review-api/src/index.ts), [`apps/ingest/.../http.py`](../apps/ingest/src/familiar_ingest/http.py) and [`apps/convert/.../http.py`](../apps/convert/src/familiar_convert/http.py). These are **stub, in-memory** HTTP surfaces: no persistence, no ML, no media. All example ids and values are synthetic.
 
-> Planned (not built): OpenAPI-first contract and generated clients, real auth, versioned paths, enrollment-create / consent / capture / upload / release endpoints. See [§6](#6-future-openapi-and-planned-endpoints) and [clients.md](./clients.md).
+> Planned (not built): OpenAPI-first contract and generated clients, real auth, versioned paths, production enrollment / consent / capture / upload / release endpoints. See [§6](#6-future-openapi-and-planned-endpoints) and [clients.md](./clients.md).
 
 ## 1. Common conventions
 
@@ -41,6 +41,8 @@ Derived from code in [`apps/review-api/src/index.ts`](../apps/review-api/src/ind
 | GET | `/jobs/:id` | stub | `200 GuardianJobView` | 401, 403, 404 |
 | POST | `/jobs/:id/approve` | stub | `200 {"job","intendedAudit","note"}` | 400 `invalid_idempotency_key`, 401, 403, 404, 409 `illegal_job_status` or `idempotency_conflict` |
 | POST | `/jobs/:id/reject` | stub | `200 {"job","intendedAudit"}` | 400 `invalid_idempotency_key`, 401, 403, 404, 409 `illegal_job_status` or `idempotency_conflict` |
+| POST | `/consents/:id/enrollments` | owning guardian and family | Empty body. Creates a pending voice-and-face record (`201`), or returns its current state on a matching keyed retry (`200`). | 400 unexpected body or invalid key, 401 missing identity, 403 insufficient scopes, 404 unknown or foreign receipt, 409 withdrawn consent or conflicting key |
+| GET | `/families/:familyId/enrollments` | owning guardian and family | Lifecycle metadata for this guardian’s enrollments | 401, 403 |
 | POST | `/enrollments/:id/revoke` | stub | `200 {"enrollmentId","status","revokedAt","intendedAudit","convertJobs":"fail_closed","convertJobMayRun"}` | 401, 403, 404, 409 |
 | POST | `/enrollments/:id/delete` | stub | `200 {"enrollmentId","status","deletedAt","artifactRef","intendedAudit","convertJobs","convertJobMayRun"}` | 401, 403, 404, 409 |
 
@@ -52,7 +54,7 @@ Caveats, stated plainly:
 
 - Media/preview routes authenticate first (401 → 404 → 403) and then answer `501`; no bytes are ever served. When real media is served, it stays behind guardian auth ([ADR 0008](./adr/0008-guardian-review-before-release.md)).
 - Approve/reject require only a same-family caller; there is no check that the caller is a guardian record (no directory exists) and no kid/guardian distinction beyond claimed headers.
-- Consent withdrawal uses the same-family route above. Retrying preserves the withdrawal time and also repairs unfinished local conversions that were added after withdrawal. The local grant route accepts explicit affirmation for the current demo policy. Enrollment creation and activation remain planned routes. [Withdrawal behavior](./consent.md)
+- Consent withdrawal uses the same-family route above. Retrying preserves the withdrawal time and also repairs unfinished local conversions that were added after withdrawal. The local grant route accepts explicit affirmation for the current demo policy. Guardians can create pending metadata from their own active consent. Capture sessions and activation are planned. [Withdrawal behavior](./consent.md)
 - `convertJobMayRun` in revoke/delete responses is computed via a probe job; after revoke/delete it is `false`.
 
 ### Paging the guardian queue
