@@ -154,6 +154,7 @@ class IngestHttpTests(unittest.TestCase):
         status, listed = self._json("GET", "/families/fam_1/jobs", headers=STUB_AUTH)
         self.assertEqual(status, 200)
         self.assertEqual([job["id"] for job in listed["jobs"]], [job_id])
+        self.assertEqual(listed["media"], "not_stored")
 
         status, other = self._json(
             "GET",
@@ -163,9 +164,10 @@ class IngestHttpTests(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertEqual(other["jobs"], [])
 
-        status, crossed = self._json("GET", "/families/fam_2/jobs", headers=STUB_AUTH)
-        self.assertEqual(status, 403)
-        self.assertEqual(crossed["error"], "wrong_family")
+        for method in ("GET", "POST"):
+            status, crossed = self._json(method, "/families/other%20family/jobs", headers=STUB_AUTH)
+            self.assertEqual(status, 403)
+            self.assertEqual(crossed, {"error": "wrong_family", "familyId": "other family"})
 
         status, staged = self._json(
             "POST",

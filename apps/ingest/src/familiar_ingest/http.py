@@ -115,9 +115,10 @@ def create_handler(store: IngestStore) -> type[BaseHTTPRequestHandler]:
 
             family_jobs = _match(path, "/families/", "/jobs")
             if family_jobs is not None:
-                same = assert_same_family(ctx, unquote(family_jobs) if family_jobs != ctx.family_id else family_jobs)
+                requested_family = family_jobs if family_jobs == ctx.family_id else unquote(family_jobs)
+                same = assert_same_family(ctx, requested_family)
                 if not same["ok"]:
-                    _json(self, 403, {"error": "wrong_family", "familyId": family_jobs})
+                    _json(self, 403, {"error": "wrong_family", "familyId": requested_family})
                     return
                 listed = list_family_ingest_jobs(store, ctx.family_id)
                 _json(self, 200, {"familyId": ctx.family_id, "jobs": listed, "media": "not_stored"})
@@ -147,9 +148,10 @@ def create_handler(store: IngestStore) -> type[BaseHTTPRequestHandler]:
 
             family_create = _match(path, "/families/", "/jobs")
             if family_create is not None:
-                same = assert_same_family(ctx, unquote(family_create) if family_create != ctx.family_id else family_create)
+                requested_family = family_create if family_create == ctx.family_id else unquote(family_create)
+                same = assert_same_family(ctx, requested_family)
                 if not same["ok"]:
-                    _json(self, 403, {"error": "wrong_family", "familyId": family_create})
+                    _json(self, 403, {"error": "wrong_family", "familyId": requested_family})
                     return
                 keys = self.headers.get_all("Idempotency-Key", [])
                 if keys and (len(keys) != 1 or not keys[0].strip() or len(keys[0]) > 128):
