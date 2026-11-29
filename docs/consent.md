@@ -96,3 +96,9 @@ Do **not** start real biometric capture or storage until this gate is completed.
 - [ ] *[placeholder — security]* Enrollment-store design approved (opaque refs only in this repo)
 
 Until the boxes that counsel/product own are filled and signed off, convert/ingest remain stubs: no samples, no embeddings, no models.
+
+## Record a synthetic grant
+
+Read `GET /consent-policy` using the demo's stub family and guardian headers to obtain the current text version and available scopes. Present each purpose for explicit selection. Submit `POST /consents` with JSON such as `{"policyVersion":"demo-only","affirmed":true,"scopes":["guardian_preview"]}`. The service takes the actor and family from the stub context, records the time and returns the selected purposes. This example permits preview only. A grant by itself creates no enrollment.
+
+For retries, reuse one `Idempotency-Key` for one guardian action. A matching retry returns the current consent record, including any withdrawal time. Reusing the key with different scopes returns HTTP 409. A fresh affirmative action can use a fresh key. These receipts and audits live for the duration of the demo process. The synthetic policy and claimed headers are local substitutes pending real identity and approved policy text.

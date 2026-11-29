@@ -27,6 +27,7 @@ import {
   revokeConsentInStore,
   revokeEnrollmentInStore,
 } from './flow';
+import { demoConsentPolicy, grantFromRequest } from './grant';
 import { createMemoryStore, type ReviewStore } from './store';
 
 const port = Number(process.env.REVIEW_API_PORT ?? 3000);
@@ -94,6 +95,20 @@ export function createRouter(
 
     const ctx = requireStubAuth(req, res);
     if (!ctx) {
+      return;
+    }
+
+    if (method === 'GET' && url === '/consent-policy') {
+      json(res, 200, demoConsentPolicy);
+      return;
+    }
+
+    if (method === 'POST' && url === '/consents') {
+      res.setHeader('Cache-Control', 'private, no-store');
+      void grantFromRequest(req, ctx, store).then(
+        ({ status, body }) => json(res, status, body),
+        () => json(res, 500, { error: 'grant_not_recorded' }),
+      );
       return;
     }
 

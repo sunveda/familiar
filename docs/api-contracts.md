@@ -31,6 +31,8 @@ Derived from code in [`apps/review-api/src/index.ts`](../apps/review-api/src/ind
 
 | Method | Path | Auth | Success | Errors |
 | --- | --- | --- | --- | --- |
+| GET | `/consent-policy` | stub guardian | `200` with the synthetic version and offered scope descriptions | 401 |
+| POST | `/consents` | stub guardian | `201` with the guardian's consent record, or `200` on a matching keyed retry | 400, 401, 409, 413, 415 |
 | POST | `/consents/:id/revoke` | family-scoped stub | `200` with consent ID, original withdrawal time, newly revoked enrollment IDs, cancelled local job IDs and a metadata-only audit event | 401, 403, 404 |
 | GET | `/health` | none | `200 {"ok":true,"service":"review-api","ml":false,"media":"not_served"}` | none |
 | GET | `/jobs/:id/media`, `/jobs/:id/preview` | stub (401 missing ids → 404 unknown job → 403 other family) | n/a | **`501` only after those checks pass** `{"error":"not_implemented","detail":"…","media":"not_served","jobId":"…"}` |
@@ -49,7 +51,7 @@ Caveats, stated plainly:
 
 - Media/preview routes authenticate first (401 → 404 → 403) and then answer `501`; no bytes are ever served. When real media is served, it stays behind guardian auth ([ADR 0008](./adr/0008-guardian-review-before-release.md)).
 - Approve/reject require only a same-family caller; there is no check that the caller is a guardian record (no directory exists) and no kid/guardian distinction beyond claimed headers.
-- Consent withdrawal uses the same-family route above. Retrying preserves the withdrawal time and also repairs unfinished local conversions that were added after withdrawal. Consent grant and enrollment create/activate remain internal functions or planned routes. [Withdrawal behavior](./consent.md)
+- Consent withdrawal uses the same-family route above. Retrying preserves the withdrawal time and also repairs unfinished local conversions that were added after withdrawal. The local grant route accepts explicit affirmation for the current demo policy. Enrollment creation and activation remain planned routes. [Withdrawal behavior](./consent.md)
 - `convertJobMayRun` in revoke/delete responses is computed via a probe job; after revoke/delete it is `false`.
 
 ### Paging the guardian queue
