@@ -1,8 +1,8 @@
 {
   "openapi": "3.1.0",
   "info": {
-    "title": "Familiar local guardian consent",
-    "version": "1.1.0",
+    "title": "Familiar local guardian consent and enrollment",
+    "version": "1.2.0",
     "description": "Synthetic local review service. The two demo headers are claimed identifiers. Production guardian authentication is pending."
   },
   "servers": [
@@ -477,6 +477,113 @@
           }
         }
       }
+    },
+    "/enrollments": {
+      "get": {
+        "operationId": "listGuardianEnrollments",
+        "summary": "List enrollment status records owned by the current guardian in the claimed family.",
+        "responses": {
+          "200": {
+            "description": "List enrollment status records owned by the current guardian in the claimed family.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnrollmentList"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "description": "Enrollment metadata is private.",
+                "schema": {
+                  "type": "string",
+                  "enum": ["private, no-store"]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/IdentityRequired"
+          }
+        }
+      }
+    },
+    "/enrollments/{id}": {
+      "get": {
+        "operationId": "getGuardianEnrollment",
+        "summary": "Read the current status of one enrollment owned by this guardian in the claimed family.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Opaque enrollment identifier encoded as a single path segment.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Read the current status of one enrollment owned by this guardian in the claimed family.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnrollmentDetail"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "description": "Enrollment metadata is private.",
+                "schema": {
+                  "type": "string",
+                  "enum": ["private, no-store"]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/IdentityRequired"
+          },
+          "400": {
+            "description": "The identifier is malformed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["error"],
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "enum": ["invalid_resource_id"]
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The enrollment is missing or belongs to a different guardian or family.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["error"],
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "enum": ["not_found"]
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -655,6 +762,59 @@
             "description": "Selected purposes. The service normalizes duplicates and scope order."
           }
         }
+      },
+      "EnrollmentStatusView": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "modality": {
+            "type": "string",
+            "enum": ["voice", "face", "voice_and_face"]
+          },
+          "status": {
+            "type": "string",
+            "enum": ["pending", "active", "revoked", "deleted"]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "revokedAt": {
+            "type": ["string", "null"],
+            "format": "date-time"
+          },
+          "deletedAt": {
+            "type": ["string", "null"],
+            "format": "date-time"
+          }
+        },
+        "required": ["id", "modality", "status", "createdAt", "revokedAt", "deletedAt"],
+        "additionalProperties": false
+      },
+      "EnrollmentList": {
+        "type": "object",
+        "properties": {
+          "enrollments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EnrollmentStatusView"
+            }
+          }
+        },
+        "required": ["enrollments"],
+        "additionalProperties": false
+      },
+      "EnrollmentDetail": {
+        "type": "object",
+        "properties": {
+          "enrollment": {
+            "$ref": "#/components/schemas/EnrollmentStatusView"
+          }
+        },
+        "required": ["enrollment"],
+        "additionalProperties": false
       }
     }
   }
