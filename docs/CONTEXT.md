@@ -30,7 +30,11 @@ Repo: https://github.com/sunveda/familiar
 - **Auth:** stub tenancy only (`docs/auth-tenancy.md`). Production IdP / OIDC / JWT **blocked**
 - Safety rails required: consent records, enrollment scope, fail-closed family checks — see README + CONTRIBUTING
 
-## Current status (2026-09-15)
+## Current status (2026-11-29)
+
+- [PR #50](https://github.com/sunveda/familiar/pull/50) connects the [web guardian review queue](web-client.md#review-a-synthetic-job) to the local synthetic API. Guardians inspect an enrollment, confirm a demo decision and see its recorded status and audit ID.
+
+## Earlier status (2026-09-15)
 
 ### `main` (approx.)
 

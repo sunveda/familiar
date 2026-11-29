@@ -94,12 +94,26 @@ export function createRouter(
       return;
     }
 
+    // Match the raw route first so an escaped slash stays inside its identifier.
+    const resource = /^\/(families|jobs|enrollments)\/([^/]+)(?:\/([^/]+))?\/?$/.exec(url);
+    if (!resource) {
+      json(res, 404, { error: 'not_found' });
+      return;
+    }
+    const [, collection, encodedId, action] = resource;
+    let id: string;
+    try {
+      id = decodeURIComponent(encodedId!);
+    } catch {
+      json(res, 400, { error: 'invalid_resource_id' });
+      return;
+    }
+
     // Media/preview: authenticate (401) → job exists (404) → same family (403)
     // → only then 501. Auth and authorization happen before the not-implemented
     // answer so unauthenticated callers learn nothing. No bytes are ever served.
-    const media = url.match(/^\/jobs\/([^/]+)\/(media|preview)\/?$/);
-    if (method === 'GET' && media) {
-      const jobId = media[1] ?? '';
+    if (method === 'GET' && collection === 'jobs' && (action === 'media' || action === 'preview')) {
+      const jobId = id;
       const found = getFamilyJob(store, jobId, ctx.familyId);
       if (!found.ok) {
         json(res, statusForFlowError(found.errorCode), { error: found.errorCode, jobId });
@@ -109,9 +123,7 @@ export function createRouter(
       return;
     }
 
-    const familyJobs = url.match(/^\/families\/([^/]+)\/jobs\/?$/);
-    if (method === 'GET' && familyJobs) {
-      const id = familyJobs[1] ?? '';
+    if (method === 'GET' && collection === 'families' && action === 'jobs') {
       const same = assertSameFamily(ctx, id);
       if (!same.ok) {
         refuseWrongFamily(res, { familyId: id });
@@ -121,13 +133,12 @@ export function createRouter(
       return;
     }
 
-    const approve = url.match(/^\/jobs\/([^/]+)\/approve\/?$/);
-    if (method === 'POST' && approve) {
-      const result = approveJob(store, approve[1] ?? '', nowIso(), ctx.guardianId, ctx.familyId);
+    if (method === 'POST' && collection === 'jobs' && action === 'approve') {
+      const result = approveJob(store, id, nowIso(), ctx.guardianId, ctx.familyId);
       if (!result.ok) {
         json(res, statusForFlowError(result.errorCode), {
           error: result.errorCode,
-          jobId: approve[1],
+          jobId: id,
         });
         return;
       }
@@ -139,13 +150,12 @@ export function createRouter(
       return;
     }
 
-    const reject = url.match(/^\/jobs\/([^/]+)\/reject\/?$/);
-    if (method === 'POST' && reject) {
-      const result = rejectJob(store, reject[1] ?? '', nowIso(), ctx.guardianId, ctx.familyId);
+    if (method === 'POST' && collection === 'jobs' && action === 'reject') {
+      const result = rejectJob(store, id, nowIso(), ctx.guardianId, ctx.familyId);
       if (!result.ok) {
         json(res, statusForFlowError(result.errorCode), {
           error: result.errorCode,
-          jobId: reject[1],
+          jobId: id,
         });
         return;
       }
@@ -156,30 +166,22 @@ export function createRouter(
       return;
     }
 
-    const job = url.match(/^\/jobs\/([^/]+)\/?$/);
-    if (method === 'GET' && job) {
-      const result = getFamilyJob(store, job[1] ?? '', ctx.familyId);
+    if (method === 'GET' && collection === 'jobs' && action === undefined) {
+      const result = getFamilyJob(store, id, ctx.familyId);
       if (!result.ok) {
-        json(res, statusForFlowError(result.errorCode), { error: result.errorCode, jobId: job[1] });
+        json(res, statusForFlowError(result.errorCode), { error: result.errorCode, jobId: id });
         return;
       }
       json(res, 200, result.value);
       return;
     }
 
-    const revoke = url.match(/^\/enrollments\/([^/]+)\/revoke\/?$/);
-    if (method === 'POST' && revoke) {
-      const result = revokeEnrollmentInStore(
-        store,
-        revoke[1] ?? '',
-        nowIso(),
-        ctx.guardianId,
-        ctx.familyId,
-      );
+    if (method === 'POST' && collection === 'enrollments' && action === 'revoke') {
+      const result = revokeEnrollmentInStore(store, id, nowIso(), ctx.guardianId, ctx.familyId);
       if (!result.ok) {
         json(res, statusForFlowError(result.errorCode), {
           error: result.errorCode,
-          enrollmentId: revoke[1],
+          enrollmentId: id,
           convertJobs: 'fail_closed',
         });
         return;
@@ -195,19 +197,12 @@ export function createRouter(
       return;
     }
 
-    const del = url.match(/^\/enrollments\/([^/]+)\/delete\/?$/);
-    if (method === 'POST' && del) {
-      const result = deleteEnrollmentInStore(
-        store,
-        del[1] ?? '',
-        nowIso(),
-        ctx.guardianId,
-        ctx.familyId,
-      );
+    if (method === 'POST' && collection === 'enrollments' && action === 'delete') {
+      const result = deleteEnrollmentInStore(store, id, nowIso(), ctx.guardianId, ctx.familyId);
       if (!result.ok) {
         json(res, statusForFlowError(result.errorCode), {
           error: result.errorCode,
-          enrollmentId: del[1],
+          enrollmentId: id,
           convertJobs: 'fail_closed',
         });
         return;

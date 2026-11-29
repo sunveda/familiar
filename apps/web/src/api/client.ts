@@ -22,7 +22,8 @@ export interface ClientOptions {
   fetch?: FetchLike;
 }
 
-export type PreviewResult = { available: false; reason: 'not_implemented' } | { available: true };
+export type PreviewResult =
+  { available: false; reason: 'not_implemented'; demoJobId?: string } | { available: true };
 
 export interface TransitionResult {
   job: GuardianJobView;
@@ -34,8 +35,8 @@ export interface ReviewApiClient {
   health(): Promise<{ ok: boolean; service: string }>;
   listJobs(): Promise<GuardianJobView[]>;
   getJob(id: string): Promise<GuardianJobView>;
-  approveJob(id: string): Promise<TransitionResult>;
-  rejectJob(id: string): Promise<TransitionResult>;
+  approveJob(id: string, key?: string): Promise<TransitionResult>;
+  rejectJob(id: string, key?: string): Promise<TransitionResult>;
   /** Media routes return 501 today; we never fabricate media. */
   getPreview(id: string): Promise<PreviewResult>;
   revokeEnrollment(id: string): Promise<Record<string, unknown>>;
@@ -56,7 +57,11 @@ export function createReviewApiClient(opts: ClientOptions): ReviewApiClient {
   const base = trimBase(opts.baseUrl);
   const { familyId, guardianId } = opts.auth;
 
-  async function request(method: 'GET' | 'POST', path: string, allow: number[] = []) {
+  async function request(
+    method: 'GET' | 'POST',
+    path: string,
+    { key, preview = false }: { key?: string; preview?: boolean } = {},
+  ) {
     if (!familyId.trim() || !guardianId.trim()) {
       // Fail closed on the client too; the server would answer 401 anyway.
       throw new ApiError(401, 'missing_auth_headers', null);
@@ -65,10 +70,19 @@ export function createReviewApiClient(opts: ClientOptions): ReviewApiClient {
     try {
       res = await doFetch(`${base}${path}`, {
         method,
-        headers: { 'x-family-id': familyId, 'x-guardian-id': guardianId },
+        headers: {
+          'x-family-id': familyId,
+          'x-guardian-id': guardianId,
+          ...(key && { 'Idempotency-Key': key }),
+        },
+        cache: 'no-store',
       });
     } catch {
       throw new ApiError(0, 'network_error', null);
+    }
+    if (res.ok && preview) {
+      await res.body?.cancel();
+      return { status: res.status, body: null };
     }
     let body: unknown = null;
     try {
@@ -76,7 +90,7 @@ export function createReviewApiClient(opts: ClientOptions): ReviewApiClient {
     } catch {
       body = null;
     }
-    if (!res.ok && !allow.includes(res.status)) {
+    if (!res.ok && !(preview && res.status === 501)) {
       const code =
         body && typeof body === 'object' && 'error' in body && typeof body.error === 'string'
           ? body.error
@@ -94,25 +108,29 @@ export function createReviewApiClient(opts: ClientOptions): ReviewApiClient {
     },
     async listJobs() {
       const r = await request('GET', `/families/${enc(familyId)}/jobs`);
-      return (r.body as { jobs: GuardianJobView[] }).jobs;
+      const jobs = (r.body as { jobs?: GuardianJobView[] } | null)?.jobs;
+      if (!Array.isArray(jobs)) throw new ApiError(502, 'invalid_job_list', null);
+      return jobs;
     },
     async getJob(id) {
       const r = await request('GET', `/jobs/${enc(id)}`);
       return r.body as GuardianJobView;
     },
-    async approveJob(id) {
-      const r = await request('POST', `/jobs/${enc(id)}/approve`);
+    async approveJob(id, key) {
+      const r = await request('POST', `/jobs/${enc(id)}/approve`, { key });
       return r.body as TransitionResult;
     },
-    async rejectJob(id) {
-      const r = await request('POST', `/jobs/${enc(id)}/reject`);
+    async rejectJob(id, key) {
+      const r = await request('POST', `/jobs/${enc(id)}/reject`, { key });
       return r.body as TransitionResult;
     },
     async getPreview(id) {
-      const r = await request('GET', `/jobs/${enc(id)}/preview`, [501]);
-      return r.status === 501
-        ? { available: false, reason: 'not_implemented' }
-        : { available: true };
+      const r = await request('GET', `/jobs/${enc(id)}/preview`, { preview: true });
+      if (r.status !== 501) return { available: true };
+      const stub = r.body as { error?: string; media?: string; jobId?: string } | null;
+      const matched =
+        stub?.error === 'not_implemented' && stub.media === 'not_served' && stub.jobId === id;
+      return { available: false, reason: 'not_implemented', ...(matched && { demoJobId: id }) };
     },
     async revokeEnrollment(id) {
       const r = await request('POST', `/enrollments/${enc(id)}/revoke`);
