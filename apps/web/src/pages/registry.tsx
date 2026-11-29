@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import type { MessageKey } from '../i18n/messages';
+import { ConsentPage } from './ConsentPage';
 import { HomePage } from './HomePage';
 import { ReviewPage } from './ReviewPage';
 import { SettingsPage } from './SettingsPage';
@@ -13,6 +14,7 @@ export interface PageDef {
 /** Add pages here; the shell builds navigation from this list. */
 export const pages: PageDef[] = [
   { id: 'home', labelKey: 'nav.home', render: () => <HomePage /> },
+  { id: 'consent', labelKey: 'nav.consent', render: () => <ConsentPage /> },
   { id: 'review', labelKey: 'nav.review', render: () => <ReviewPage /> },
   { id: 'settings', labelKey: 'nav.settings', render: () => <SettingsPage /> },
 ];

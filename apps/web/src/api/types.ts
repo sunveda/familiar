@@ -45,9 +45,6 @@ export type EnrollmentModality = 'voice' | 'face' | 'voice_and_face';
 
 export interface EnrollmentView {
   id: string;
-  familyId: string;
-  guardianId: string;
-  consentRecordId: string;
   modality: EnrollmentModality;
   status: EnrollmentStatus;
   createdAt: string;
@@ -74,6 +71,11 @@ export interface ConsentRecordView {
   revokedAt: string | null;
   affirmationMethod: 'explicit_ui';
   scopes: ConsentScope[];
+}
+
+export interface ConsentPage {
+  consents: ConsentRecordView[];
+  nextCursor: string | null;
 }
 
 export interface AuthSettings {

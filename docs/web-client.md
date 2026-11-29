@@ -36,6 +36,10 @@ Run `npm run start -w @familiar/review-api` in one terminal and `npm run dev -w 
 
 Open **Review**, choose `demo-job`, and inspect its target enrollment and source reference. The local backend provides metadata and reports that playback is unavailable. Choose a demo approval or rejection, then confirm or cancel. A recorded decision shows the server's new status and audit ID. After a request error, refresh the job to see the server's current status before making another decision. Return to the queue to reload pending jobs. Select **Past decisions** to reopen approvals and rejections, including after a browser reload. Job details show the original audit ID when the local API has the matching record. History is read-only. Restarting the demo API resets its synthetic state.
 
+## Inspect consent and linked enrollments
+
+With the local demo settings above, open **Consent & enrollment** and select `demo-consent`. Its details show the policy version, consent date, agreed purposes and current statuses of linked enrollments. The seeded receipt links to `demo-enrollment`. After withdrawing the receipt through the local API, choose **Refresh** to see its withdrawal time and the updated enrollment status. **Older receipts** and **Newer receipts** move through the guardian’s history ten receipts at a time. The Japanese view is available in the language selector.
+
 ## Accessibility and i18n
 
 Landmarks (`banner` note, `nav`, `main`), skip link, labelled inputs, 44px targets, visible focus, `role=status` live regions, responsive layout. Strings live in `src/i18n/messages.ts` (English and Japanese). Japanese strings are a first scaffold and need a native review.

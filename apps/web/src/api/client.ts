@@ -1,4 +1,11 @@
-import type { AuthSettings, AuditEventLike, GuardianJobView } from './types';
+import type {
+  AuthSettings,
+  AuditEventLike,
+  ConsentPage,
+  ConsentRecordView,
+  EnrollmentView,
+  GuardianJobView,
+} from './types';
 
 /** Thrown for any non-2xx response or refused request. `code` mirrors the server `error` field. */
 export class ApiError extends Error {
@@ -33,6 +40,10 @@ export interface TransitionResult {
 
 export interface ReviewApiClient {
   health(): Promise<{ ok: boolean; service: string }>;
+  listReceipts(cursor: string | null): Promise<ConsentPage>;
+  receiptDetails(
+    id: string,
+  ): Promise<{ consent: ConsentRecordView; enrollments: EnrollmentView[] }>;
   listJobs(): Promise<GuardianJobView[]>;
   getJob(id: string): Promise<GuardianJobView>;
   approveJob(id: string, key?: string): Promise<TransitionResult>;
@@ -100,11 +111,67 @@ export function createReviewApiClient(opts: ClientOptions): ReviewApiClient {
     return { status: res.status, body };
   }
 
+  function validReceipt(receipt: ConsentRecordView | null | undefined): boolean {
+    return (
+      !!receipt &&
+      typeof receipt.id === 'string' &&
+      receipt.familyId === familyId &&
+      receipt.guardianId === guardianId &&
+      typeof receipt.grantedAt === 'string' &&
+      typeof receipt.policyVersion === 'string' &&
+      (receipt.revokedAt === null || typeof receipt.revokedAt === 'string') &&
+      Array.isArray(receipt.scopes) &&
+      receipt.scopes.every((scope) =>
+        [
+          'face_enrollment',
+          'voice_enrollment',
+          'guardian_preview',
+          'inference_on_family_content',
+        ].includes(scope),
+      )
+    );
+  }
+
   const enc = encodeURIComponent;
   return {
     async health() {
       const r = await request('GET', '/health');
       return r.body as { ok: boolean; service: string };
+    },
+    async listReceipts(cursor) {
+      const params = new URLSearchParams({ limit: '10' });
+      if (cursor !== null) params.set('cursor', cursor);
+      const r = await request('GET', '/v1/consents?' + params.toString());
+      const page = r.body as ConsentPage | null;
+      if (
+        !Array.isArray(page?.consents) ||
+        !page.consents.every(validReceipt) ||
+        !(page.nextCursor === null || typeof page.nextCursor === 'string')
+      )
+        throw new ApiError(502, 'invalid_receipt_list', null);
+      return page;
+    },
+    async receiptDetails(id) {
+      const path = '/v1/consents/' + enc(id);
+      const [record, linked] = await Promise.all([
+        request('GET', path),
+        request('GET', path + '/enrollments'),
+      ]);
+      const consent = (record.body as { consent?: ConsentRecordView } | null)?.consent;
+      const enrollments = (linked.body as { enrollments?: EnrollmentView[] } | null)?.enrollments;
+      if (
+        consent?.id !== id ||
+        !validReceipt(consent) ||
+        !Array.isArray(enrollments) ||
+        !enrollments.every(
+          (item) =>
+            item &&
+            typeof item.id === 'string' &&
+            ['pending', 'active', 'revoked', 'deleted'].includes(item.status),
+        )
+      )
+        throw new ApiError(502, 'invalid_receipt_details', null);
+      return { consent, enrollments };
     },
     async listJobs() {
       const r = await request('GET', `/families/${enc(familyId)}/jobs`);
