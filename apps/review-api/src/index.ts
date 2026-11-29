@@ -28,6 +28,7 @@ import {
   revokeEnrollmentInStore,
 } from './flow';
 import { demoConsentPolicy, grantFromRequest } from './grant';
+import { enrollmentView, startEnrollment } from './start-enrollment';
 import { createMemoryStore, type ReviewStore } from './store';
 
 const port = Number(process.env.REVIEW_API_PORT ?? 3000);
@@ -147,16 +148,7 @@ export function createRouter(
         refuseWrongFamily(res, { familyId: id });
         return;
       }
-      const enrollments = store
-        .listGuardianEnrollments(id, ctx.guardianId)
-        .map(({ id, modality, status, createdAt, revokedAt, deletedAt }) => ({
-          id,
-          modality,
-          status,
-          createdAt,
-          revokedAt,
-          deletedAt,
-        }));
+      const enrollments = store.listGuardianEnrollments(id, ctx.guardianId).map(enrollmentView);
       json(res, 200, { enrollments });
       return;
     }
@@ -263,6 +255,13 @@ export function createRouter(
         return;
       }
       json(res, 200, result.value);
+      return;
+    }
+
+    if (method === 'POST' && collection === 'consents' && action === 'enrollments') {
+      res.setHeader('Cache-Control', 'private, no-store');
+      const result = startEnrollment(req, ctx, store, id);
+      json(res, result.status, result.body);
       return;
     }
 

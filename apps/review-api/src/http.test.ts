@@ -7,7 +7,12 @@ import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { after, before, describe, test } from 'node:test';
 
-import type { ConsentRecord, Enrollment, Job } from '../../../packages/shared/src/index';
+import {
+  convertJobMayRun,
+  type ConsentRecord,
+  type Enrollment,
+  type Job,
+} from '../../../packages/shared/src/index';
 
 import { createRouter } from './index';
 import { createMemoryStore } from './store';
@@ -123,6 +128,96 @@ describe('review-api HTTP stubs', () => {
     assert.equal(res.status, 403);
     const body = (await res.json()) as { error: string };
     assert.equal(body.error, 'wrong_family');
+  });
+
+  test('starts one pending enrollment on a concurrent retry and never reactivates it', async () => {
+    const familyId = 'start-enrollment';
+    const headers = { ...stubAuth, 'x-family-id': familyId, 'idempotency-key': 'first-start' };
+    const grant = await fetch(base + '/consents', {
+      method: 'POST',
+      headers: { ...headers, 'content-type': 'application/json' },
+      body: JSON.stringify({
+        policyVersion: 'demo-only',
+        affirmed: true,
+        scopes: ['voice_enrollment', 'face_enrollment', 'inference_on_family_content'],
+      }),
+    });
+    assert.equal(grant.status, 201);
+    const { consent: receipt } = (await grant.json()) as { consent: ConsentRecord };
+    const path = base + '/consents/' + encodeURIComponent(receipt.id) + '/enrollments';
+    const post = () => fetch(path, { method: 'POST', headers });
+    const attempts = await Promise.all([post(), post()]);
+    assert.deepEqual(attempts.map((r) => r.status).sort(), [200, 201]);
+    const { enrollment: view } = (await attempts[0].json()) as {
+      enrollment: Pick<Enrollment, 'id' | 'status'>;
+    };
+    const retry = (await attempts[1].json()) as { enrollment: Pick<Enrollment, 'id' | 'status'> };
+    assert.deepEqual(retry.enrollment, view);
+    assert.equal(view.status, 'pending');
+    assert.equal('artifactRef' in view, false);
+    const target = store.getEnrollment(view.id)!;
+    assert.equal(target.guardianId, headers['x-guardian-id']);
+    assert.equal(target.consentRecordId, receipt.id);
+    assert.equal(target.artifactRef, null);
+    assert.equal(
+      convertJobMayRun(job({ familyId, targetEnrollmentId: view.id }), target, receipt),
+      false,
+    );
+    assert.equal(
+      store.listAuditsByFamily(familyId).filter((e) => e.kind === 'enrollment_created').length,
+      1,
+    );
+    const other = consent({ id: 'another-receipt', familyId });
+    store.putConsent(other);
+    assert.equal(
+      (await fetch(base + '/consents/' + other.id + '/enrollments', { method: 'POST', headers }))
+        .status,
+      409,
+    );
+    await fetch(base + '/consents/' + receipt.id + '/revoke', { method: 'POST', headers });
+    const replay = await post();
+    assert.equal(replay.status, 200);
+    assert.equal(
+      ((await replay.json()) as { enrollment: Enrollment }).enrollment.status,
+      'revoked',
+    );
+    assert.equal(
+      (await fetch(path, { method: 'POST', headers: { ...headers, 'idempotency-key': 'fresh' } }))
+        .status,
+      409,
+    );
+    assert.equal(store.listEnrollmentsByConsent(receipt.id).length, 1);
+  });
+
+  test('requires owner, current consent and both enrollment scopes before creating a record', async () => {
+    const familyId = 'start-checks',
+      consentId = 'start/許可',
+      path = base + '/consents/' + encodeURIComponent(consentId) + '/enrollments';
+    const headers = { ...stubAuth, 'x-family-id': familyId };
+    store.putConsent(consent({ id: consentId, familyId }));
+    assert.equal((await fetch(path, { method: 'POST' })).status, 401);
+    assert.equal((await fetch(path, { method: 'POST', headers: stubAuth })).status, 404);
+    assert.equal(
+      (await fetch(path, { method: 'POST', headers: { ...headers, 'x-guardian-id': 'other' } }))
+        .status,
+      404,
+    );
+    assert.equal((await fetch(path, { method: 'POST', headers, body: '{}' })).status, 400);
+    assert.equal(
+      (
+        await fetch(path, {
+          method: 'POST',
+          headers: { ...headers, 'idempotency-key': 'a'.repeat(129) },
+        })
+      ).status,
+      400,
+    );
+    for (const scope of ['face_enrollment', 'voice_enrollment'] as const) {
+      store.putConsent(consent({ id: consentId, familyId, scopes: [scope] }));
+      assert.equal((await fetch(path, { method: 'POST', headers })).status, 403);
+    }
+    assert.deepEqual(store.listEnrollmentsByConsent(consentId), []);
+    assert.deepEqual(store.listAuditsByFamily(familyId), []);
   });
 
   test('lists only the current guardian’s enrollment metadata and reflects deletion', async () => {

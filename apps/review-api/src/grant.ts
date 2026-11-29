@@ -1,4 +1,4 @@
-import { createHash, randomUUID } from 'node:crypto';
+import { requestResourceId } from './request-id';
 import type { IncomingMessage } from 'node:http';
 import {
   grantConsent,
@@ -39,9 +39,8 @@ export async function grantFromRequest(req: IncomingMessage, ctx: AuthContext, s
   if (req.headers['content-type']?.split(';')[0]?.trim().toLowerCase() !== 'application/json') {
     return { status: 415, body: { error: 'expected_json' } };
   }
-  const keys = req.headersDistinct['idempotency-key'];
-  const key = keys?.[0];
-  if (keys && (keys.length !== 1 || !key || key.length > 128)) {
+  const id = requestResourceId('grant', req, ctx);
+  if (!id) {
     return { status: 400, body: { error: 'invalid_idempotency_key' } };
   }
   let raw: unknown;
@@ -69,12 +68,6 @@ export async function grantFromRequest(req: IncomingMessage, ctx: AuthContext, s
 
   const selected = new Set(body.scopes);
   const scopes = allowedScopes.filter((scope) => selected.has(scope));
-  const id = key
-    ? 'grant_' +
-      createHash('sha256')
-        .update(JSON.stringify([ctx.familyId, ctx.guardianId, key]))
-        .digest('hex')
-    : 'grant_' + randomUUID();
   const existing = store.getConsent(id);
   if (existing) {
     if (
