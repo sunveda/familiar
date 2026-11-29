@@ -141,6 +141,26 @@ export function createRouter(
       return;
     }
 
+    if (method === 'GET' && collection === 'families' && action === 'enrollments') {
+      res.setHeader('Cache-Control', 'private, no-store');
+      if (!assertSameFamily(ctx, id).ok) {
+        refuseWrongFamily(res, { familyId: id });
+        return;
+      }
+      const enrollments = store
+        .listGuardianEnrollments(id, ctx.guardianId)
+        .map(({ id, modality, status, createdAt, revokedAt, deletedAt }) => ({
+          id,
+          modality,
+          status,
+          createdAt,
+          revokedAt,
+          deletedAt,
+        }));
+      json(res, 200, { enrollments });
+      return;
+    }
+
     if (method === 'GET' && collection === 'families' && action === 'jobs') {
       const same = assertSameFamily(ctx, id);
       if (!same.ok) {

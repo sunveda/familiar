@@ -21,6 +21,7 @@ Guardian sequence: [docs/guardian-flow.md](../../docs/guardian-flow.md). Convert
 | `POST` | `/consents` | Record a guardian’s explicit scope selections |
 | `GET` | `/consents/:id` | Reopen the granting guardian’s current receipt, including its withdrawal time |
 | `POST` | `/consents/:id/revoke` | Withdraw consent, revoke bound enrollments and cancel unfinished conversions in this review store |
+| `GET` | `/families/:id/enrollments` | List the current guardian’s enrollment IDs, modalities, statuses and lifecycle timestamps, including deleted records |
 | `POST` | `/enrollments/:id/revoke` | Shared state machine + fail closed for convert |
 | `POST` | `/enrollments/:id/delete` | Status `deleted`; `artifactRef` nulled; convert fail closed |
 

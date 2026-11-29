@@ -31,6 +31,8 @@ Repo: https://github.com/sunveda/familiar
 
 ## Current status (2026-11-29)
 
+- [PR #43](https://github.com/sunveda/familiar/pull/43) adds an owner-scoped enrollment list to the local guardian review API. It reflects revocation and deletion and exposes only lifecycle metadata.
+
 - [PR #42](https://github.com/sunveda/familiar/pull/42) lets the granting guardian reopen a [local consent receipt](consent.md) by ID and see its current withdrawal time.
 
 - [PR #41](https://github.com/sunveda/familiar/pull/41) records explicit, scoped [synthetic guardian consent](consent.md) through the local API. A keyed retry returns the current receipt, including any withdrawal.
