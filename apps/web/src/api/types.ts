@@ -59,8 +59,19 @@ export interface KidProfileView {
   managedByGuardianId: string;
 }
 
-export type ConsentScope =
-  'voice_enrollment' | 'face_enrollment' | 'inference_on_family_content' | 'guardian_preview';
+export const consentScopes = [
+  'voice_enrollment',
+  'face_enrollment',
+  'inference_on_family_content',
+  'guardian_preview',
+] as const;
+export type ConsentScope = (typeof consentScopes)[number];
+
+export interface ConsentPolicy {
+  synthetic: true;
+  version: string;
+  scopes: Record<ConsentScope, string>;
+}
 
 export interface ConsentRecordView {
   id: string;

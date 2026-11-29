@@ -1,8 +1,11 @@
 import { fullFormats } from 'ajv-formats/dist/formats.js';
+import { consentScopes } from './types';
 import type {
   AuthSettings,
   AuditEventLike,
   ConsentPage,
+  ConsentPolicy,
+  ConsentScope,
   ConsentRecordView,
   EnrollmentView,
   GuardianJobView,
@@ -47,6 +50,8 @@ export interface TransitionResult {
 
 export interface ReviewApiClient {
   health(): Promise<{ ok: boolean; service: string }>;
+  consentPolicy(): Promise<ConsentPolicy>;
+  grantConsent(version: string, scopes: ConsentScope[], key: string): Promise<ConsentRecordView>;
   listReceipts(cursor: string | null): Promise<ConsentPage>;
   receiptDetails(
     id: string,
@@ -80,7 +85,7 @@ export function createReviewApiClient(opts: ClientOptions): ReviewApiClient {
   async function request(
     method: 'GET' | 'POST',
     path: string,
-    { key, preview = false }: { key?: string; preview?: boolean } = {},
+    { key, preview = false, payload }: { key?: string; preview?: boolean; payload?: object } = {},
   ) {
     if (!familyId.trim() || !guardianId.trim()) {
       // Fail closed on the client too; the server would answer 401 anyway.
@@ -94,7 +99,9 @@ export function createReviewApiClient(opts: ClientOptions): ReviewApiClient {
           'x-family-id': familyId,
           'x-guardian-id': guardianId,
           ...(key && { 'Idempotency-Key': key }),
+          ...(payload && { 'Content-Type': 'application/json' }),
         },
+        ...(payload && { body: JSON.stringify(payload) }),
         cache: 'no-store',
       });
     } catch {
@@ -131,14 +138,7 @@ export function createReviewApiClient(opts: ClientOptions): ReviewApiClient {
       typeof receipt.policyVersion === 'string' &&
       (receipt.revokedAt === null || isReceiptTime(receipt.revokedAt)) &&
       Array.isArray(receipt.scopes) &&
-      receipt.scopes.every((scope) =>
-        [
-          'face_enrollment',
-          'voice_enrollment',
-          'guardian_preview',
-          'inference_on_family_content',
-        ].includes(scope),
-      )
+      receipt.scopes.every((scope) => consentScopes.includes(scope))
     );
   }
 
@@ -170,6 +170,49 @@ export function createReviewApiClient(opts: ClientOptions): ReviewApiClient {
     async health() {
       const r = await request('GET', '/health');
       return r.body as { ok: boolean; service: string };
+    },
+    async consentPolicy() {
+      const { body } = await request('GET', '/v1/consent-policy');
+      const policy = body as ConsentPolicy | null;
+      if (
+        policy?.synthetic !== true ||
+        typeof policy.version !== 'string' ||
+        !policy.version.trim() ||
+        !policy.scopes ||
+        typeof policy.scopes !== 'object' ||
+        Array.isArray(policy.scopes) ||
+        Object.keys(policy.scopes).length !== consentScopes.length ||
+        !consentScopes.every(
+          (scope) => typeof policy.scopes[scope] === 'string' && policy.scopes[scope].trim(),
+        )
+      )
+        throw new ApiError(502, 'invalid_consent_policy', null);
+      return policy;
+    },
+    async grantConsent(version, scopes, key) {
+      if (
+        !key.trim() ||
+        !version.trim() ||
+        !scopes.length ||
+        new Set(scopes).size !== scopes.length ||
+        !scopes.every((scope) => consentScopes.includes(scope))
+      )
+        throw new ApiError(400, 'invalid_grant', null);
+      const { body } = await request('POST', '/v1/consents', {
+        key,
+        payload: { policyVersion: version, affirmed: true, scopes },
+      });
+      const receipt = (body as { consent?: ConsentRecordView } | null)?.consent;
+      if (
+        !receipt ||
+        !validReceipt(receipt) ||
+        !receipt.id.trim() ||
+        receipt.policyVersion !== version ||
+        receipt.scopes.length !== scopes.length ||
+        !scopes.every((scope) => receipt.scopes.includes(scope))
+      )
+        throw new ApiError(502, 'invalid_grant_receipt', null);
+      return receipt;
     },
     async listReceipts(cursor) {
       const params = new URLSearchParams({ limit: '10' });

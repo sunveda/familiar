@@ -40,6 +40,12 @@ Open **Review**, choose `demo-job`, and inspect its target enrollment and source
 
 With the local demo settings above, open **Consent & enrollment** and select `demo-consent`. Its details show the policy version, consent date, agreed purposes and current statuses of linked enrollments. The seeded receipt links to `demo-enrollment`. Choose **Withdraw consent** to review the effect on that receipt, then cancel or choose **Confirm withdrawal**. The local service revokes linked enrollments and cancels their unfinished conversions. The client shows the returned withdrawal time and reads the updated enrollment statuses. If the response is lost, use **Refresh** to check the receipt before trying again. **Older receipts** and **Newer receipts** move through the guardian’s history ten receipts at a time. The Japanese view is available in the language selector.
 
+### Grant consent in the local demo
+
+Choose **New demo consent** to read the version and wording returned by the local policy service. Select each purpose individually, affirm the selection and choose **Record my demo consent**. Editing a purpose clears the affirmation. A successful response shows the receipt ID and its current status. **Open receipt details** loads its linked enrollments and withdrawal action.
+
+If the response is lost, **Retry this selection** submits the same purposes and request key while the form remains open. If you leave the form, check your receipt history before making another grant. The Japanese interface displays the service's original English policy text alongside the Japanese purpose labels.
+
 ## Accessibility and i18n
 
 Landmarks (`banner` note, `nav`, `main`), skip link, labelled inputs, 44px targets, visible focus, `role=status` live regions, responsive layout. Strings live in `src/i18n/messages.ts` (English and Japanese). Japanese strings are a first scaffold and need a native review.
