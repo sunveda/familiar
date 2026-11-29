@@ -99,15 +99,17 @@ export type JobKind = 'ingest' | 'convert' | 'review';
  * Ingest stubs use `queued` → `staged` | `failed` (no download).
  * Convert still starts `queued` after an explicit profile pick.
  */
-export type JobStatus =
-  | 'queued'
-  | 'staged'
-  | 'running'
-  | 'needs_review'
-  | 'approved'
-  | 'rejected'
-  | 'failed'
-  | 'cancelled';
+export const JOB_STATUSES = [
+  'queued',
+  'staged',
+  'running',
+  'needs_review',
+  'approved',
+  'rejected',
+  'failed',
+  'cancelled',
+] as const;
+export type JobStatus = (typeof JOB_STATUSES)[number];
 
 /**
  * Convert jobs MUST set targetEnrollmentId to the enrolled profile the user
