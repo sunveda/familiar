@@ -70,3 +70,9 @@ Landmarks (`banner` note, `nav`, `main`), skip link, labelled inputs, 44px targe
 In **Consent & enrollment**, open an active receipt that includes both voice and face enrollment. Choose **Start demo enrollment**, review the receipt ID, and confirm. The demo service creates a pending metadata record. The receipt shows the returned enrollment after checking its linked list. It collects no media. Additional inference or preview purposes are separate selections.
 
 If the result is uncertain, **Retry the same enrollment** reuses the original request key. Once the service has returned the enrollment ID, retry only reloads the receipt and linked list. If you leave the screen or reload the browser, reopen the receipt and check its linked enrollments before starting another. A withdrawal in another tab takes effect on the service and is reflected when the receipt is refreshed.
+
+### Activate a synthetic sample
+
+Open the consent receipt, choose **Activate sample enrollment** beside a pending enrollment and check its ID. **Confirm sample activation** asks the local service to check consent again and store a fixed test marker. The browser sends an empty request body. It never opens a camera, microphone or file picker.
+
+After confirmation, the client reloads the receipt and its enrollments. If the response was interrupted, choose **Refresh** to read the current status before trying again. A later withdrawal or deletion appears in that read. The review queue and any child-facing release still require their own decisions.

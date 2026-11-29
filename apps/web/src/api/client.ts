@@ -56,6 +56,7 @@ export interface ReviewApiClient {
   receiptDetails(
     id: string,
   ): Promise<{ consent: ConsentRecordView; enrollments: EnrollmentView[] }>;
+  activateSample(id: string, modality: EnrollmentView['modality']): Promise<void>;
   deleteLinkedEnrollment(id: string): Promise<string>;
   revokeLinkedEnrollment(id: string): Promise<string>;
   startEnrollment(consentId: string, key: string): Promise<EnrollmentView>;
@@ -261,6 +262,24 @@ export function createReviewApiClient(opts: ClientOptions): ReviewApiClient {
       )
         throw new ApiError(502, 'invalid_enrollment_receipt', null);
       return item;
+    },
+    async activateSample(id, modality) {
+      const { status, body } = await request(
+        'POST',
+        '/v1/enrollments/' + enc(id) + '/activate-sample',
+      );
+      const item = (body as { enrollment?: EnrollmentView } | null)?.enrollment;
+      if (
+        status !== 200 ||
+        !item ||
+        item.id !== id ||
+        item.modality !== modality ||
+        item.status !== 'active' ||
+        !isReceiptTime(item.createdAt) ||
+        item.revokedAt !== null ||
+        item.deletedAt !== null
+      )
+        throw new ApiError(502, 'invalid_activation_receipt', null);
     },
     async deleteLinkedEnrollment(id) {
       const { status, body } = await request('POST', '/v1/enrollments/' + enc(id) + '/delete');
