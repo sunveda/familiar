@@ -31,6 +31,8 @@ Repo: https://github.com/sunveda/familiar
 
 ## Current status (2026-11-30)
 
+- [Draft PR #68](https://github.com/sunveda/familiar/pull/68) connects a queued lesson’s receipt to its current job in Review. The guardian can check the source, enrollment and status before choosing whether to prepare the demo.
+
 - [Draft PR #67](https://github.com/sunveda/familiar/pull/67) lets a guardian prepare a queued synthetic lesson and review it under the same job ID. The local service checks the selected parent’s current consent before preparing the lesson. [Walk through the demo](web-client.md#prepare-a-queued-lesson-for-review).
 
 - [Draft PR #66](https://github.com/sunveda/familiar/pull/66) lets a guardian queue a staged lesson for an explicitly selected enrollment. The local review service checks current consent and owns the queued job, so enrollment revocation and consent withdrawal also cancel it. [Try the handoff](web-client.md#queue-a-staged-lesson).

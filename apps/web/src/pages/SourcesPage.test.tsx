@@ -2,6 +2,7 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import type { FetchLike } from '../api/client';
+import { App } from '../App';
 import { saveSettings } from '../api/settings';
 import { I18nProvider } from '../i18n';
 import { SettingsProvider } from '../settings-context';
@@ -129,9 +130,9 @@ function queueServer(write: StubWrite): FetchLike {
     return write(body.targetEnrollmentId, new Headers(init.headers).get('Idempotency-Key') ?? '');
   };
 }
-const queued = (target: string) =>
+const queued = (target: string, jobId = 'job-7') =>
   Response.json(
-    { jobId: 'job-7', ingestJobId: staged.id, targetEnrollmentId: target, status: 'queued' },
+    { jobId, ingestJobId: staged.id, targetEnrollmentId: target, status: 'queued' },
     { status: 201 },
   );
 const openConversion = async () => {
@@ -235,4 +236,98 @@ describe('staged lesson conversion', () => {
     expect(keys[1]).toBe(keys[0]);
     expect(keys[2]).not.toBe(keys[0]);
   });
+});
+
+describe('open a conversion receipt in Review', () => {
+  it.each([
+    {
+      language: 'en',
+      status: 'queued',
+      open: 'Open job in Review',
+      nav: 'Review',
+      back: 'Back to queue',
+      show: 'Show jobs',
+      state: 'Queued',
+    },
+    {
+      language: 'ja',
+      status: 'cancelled',
+      open: 'レビューでジョブを開く',
+      nav: 'レビュー',
+      back: '一覧に戻る',
+      show: '表示するジョブ',
+      state: '取り消し済み',
+    },
+  ])(
+    'reads the exact job in $language and shows its current $status state',
+    async ({ language, status, open, nav, back, show, state }) => {
+      const id = 'lesson /同%2F';
+      const job = {
+        id,
+        familyId: family,
+        requestedByGuardianId: 'guardian',
+        kind: 'convert',
+        status,
+        targetEnrollmentId: 'my-profile',
+        sourceRef: staged.sourceRef,
+        media: 'not_served',
+        canPrepareDemoReview: status === 'queued' ? true : undefined,
+        previewReady: false,
+        errorCode: status === 'cancelled' ? 'consent_revoked' : null,
+      };
+      const detail = '/api/jobs/' + encodeURIComponent(id);
+      const calls: string[] = [];
+      const queue = queueServer(async (target) => queued(target, id));
+      const fetchImpl: FetchLike = async (url, init) => {
+        calls.push(init?.method + ' ' + url);
+        if (url === detail) {
+          const headers = new Headers(init?.headers);
+          expect(headers.get('x-family-id')).toBe(family);
+          expect(headers.get('x-guardian-id')).toBe('guardian');
+          return Response.json(job);
+        }
+        if (url === '/api/families/family%201/jobs') return Response.json({ jobs: [job] });
+        return queue(url, init);
+      };
+      saveSettings({ familyId: family, guardianId: 'guardian', baseUrl: '/api' });
+      render(
+        <I18nProvider initial="en">
+          <SettingsProvider fetchImpl={fetchImpl}>
+            <App />
+          </SettingsProvider>
+        </I18nProvider>,
+      );
+      await userEvent.click(screen.getByRole('button', { name: 'Lesson sources' }));
+      await userEvent.type(await openConversion(), 'my-profile');
+      expect(screen.queryByRole('button', { name: 'Open job in Review' })).not.toBeInTheDocument();
+      await userEvent.click(screen.getByRole('button', { name: 'Queue demo conversion' }));
+      await screen.findByText(
+        `Demo job ${id} was queued for source staged/a with enrollment my-profile.`,
+      );
+      expect(calls).not.toContain('GET ' + detail);
+      if (language === 'ja') await userEvent.selectOptions(screen.getByLabelText('Language'), 'ja');
+      const openedAt = calls.length;
+      await userEvent.click(screen.getByRole('button', { name: open }));
+      expect(await screen.findByRole('heading', { name: id, level: 3 })).toHaveFocus();
+      expect(await screen.findByText(state)).toHaveAttribute('role', 'status');
+      expect(screen.getByRole('button', { name: nav, current: 'page' })).toBeInTheDocument();
+      expect(calls.slice(openedAt)).toEqual(['GET ' + detail]);
+      if (status === 'queued')
+        expect(screen.getByRole('button', { name: 'Prepare demo for review' })).toBeEnabled();
+      else
+        expect(
+          screen.queryByRole('button', { name: 'デモ教材をレビュー用に準備する' }),
+        ).not.toBeInTheDocument();
+      await userEvent.click(screen.getByRole('button', { name: back }));
+      expect(await screen.findByLabelText(show)).toHaveValue('queued');
+      expect(calls).toContain('GET /api/families/family%201/jobs');
+      await userEvent.click(
+        screen.getByRole('button', { name: language === 'en' ? 'Home' : 'ホーム' }),
+      );
+      await userEvent.click(screen.getByRole('button', { name: nav }));
+      expect(await screen.findByLabelText(show)).toHaveValue('pending');
+      expect(screen.queryByRole('heading', { name: id })).not.toBeInTheDocument();
+      expect(calls.filter((call) => call.startsWith('POST '))).toEqual(['POST ' + queuePath]);
+    },
+  );
 });
