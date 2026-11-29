@@ -639,8 +639,8 @@
         "properties": {
           "policyVersion": {
             "type": "string",
-            "const": "demo-only",
-            "description": "Current synthetic policy version from the consent-policy operation."
+            "minLength": 1,
+            "description": "Submit the version returned by the consent-policy operation. The service rejects stale versions."
           },
           "affirmed": {
             "type": "boolean",

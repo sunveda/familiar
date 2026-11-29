@@ -113,6 +113,12 @@ test('the published guardian consent contract describes the running HTTP service
     const grantSchema = doc.paths['/consents'].post.requestBody.content['application/json'].schema;
     const validateGrant = ajv.compile({ components: doc.components, ...grantSchema });
     assert.ok(validateGrant(input));
+    const otherPolicy = { ...input, policyVersion: 'another-policy-version' };
+    assert.ok(validateGrant(otherPolicy));
+    assert.deepEqual(
+      await check('/consents', '/consents', 400, grantHeaders, 'post', JSON.stringify(otherPolicy)),
+      { error: 'invalid_grant' },
+    );
     assert.equal(validateGrant({ ...input, affirmed: false }), false);
     const body = JSON.stringify(input);
     await check('/consents', '/consents', 401, {}, 'post', body);
