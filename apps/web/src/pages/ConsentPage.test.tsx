@@ -336,6 +336,46 @@ describe('granting explicit demo consent', () => {
   const affirm = () => screen.getByRole('checkbox', { name: /I agree to the selected purposes/ });
   const send = () => screen.getByRole('button', { name: 'Record my demo consent' });
 
+  it.each([false, true])(
+    'restores the filtered page only before a grant attempt (submitted %s)',
+    async (submit) => {
+      const withdrawn = { ...receipt, revokedAt: '2026-02-01T00:00:00Z' };
+      const older = { ...withdrawn, id: 'older-withdrawn' };
+      let writes = 0;
+      mount(async (url, init) => {
+        if (url.endsWith('/consent-policy')) return json(policy);
+        if (init?.method === 'POST') {
+          writes++;
+          throw new Error('lost response');
+        }
+        const params = new URL(url, 'http://localhost').searchParams;
+        if (params.get('status') !== 'withdrawn')
+          return json({ consents: [receipt], nextCursor: null });
+        if (params.get('cursor') === withdrawn.id)
+          return json({ consents: [older], nextCursor: null });
+        return json({ consents: [withdrawn], nextCursor: withdrawn.id });
+      });
+      const filter = () => screen.getByRole('combobox', { name: 'Receipt status' });
+      await userEvent.selectOptions(filter(), 'withdrawn');
+      await userEvent.click(await screen.findByRole('button', { name: 'Older receipts' }));
+      await screen.findByRole('button', { name: older.id });
+      await open();
+      await screen.findByText(policy.version);
+      await userEvent.click(preview());
+      if (submit) {
+        await userEvent.click(affirm());
+        await userEvent.click(send());
+        expect(await screen.findByRole('alert')).toHaveTextContent('outcome is unknown');
+      }
+      await userEvent.click(screen.getByRole('button', { name: 'Back to receipts' }));
+      expect(
+        await screen.findByRole('button', { name: submit ? receipt.id : older.id }),
+      ).toBeVisible();
+      expect(filter()).toHaveValue(submit ? '' : 'withdrawn');
+      expect(writes).toBe(submit ? 1 : 0);
+    },
+  );
+
   it('shows service wording, requires a fresh affirmation after edits and opens the owned receipt', async () => {
     let writes = 0;
     const record = {

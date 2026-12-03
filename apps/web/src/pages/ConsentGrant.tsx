@@ -19,7 +19,7 @@ export function ConsentGrant({
   open,
 }: {
   client: ReviewApiClient;
-  back: () => void;
+  back: (grantAttempted: boolean) => void;
   open: (id: string) => void;
 }) {
   const { t } = useI18n();
@@ -142,7 +142,11 @@ export function ConsentGrant({
           </button>
         </>
       )}{' '}
-      <button type="button" disabled={!receipt && phase === 'sending'} onClick={back}>
+      <button
+        type="button"
+        disabled={!receipt && phase === 'sending'}
+        onClick={() => back(phase !== 'edit')}
+      >
         {t('consent.back')}
       </button>
     </section>

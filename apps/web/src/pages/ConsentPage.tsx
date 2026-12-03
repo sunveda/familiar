@@ -84,12 +84,16 @@ function History({ client }: { client: ReviewApiClient }) {
     return (
       <ConsentGrant
         client={client}
-        back={() => {
+        back={(grantAttempted) => {
           setGranting(false);
-          setCursors([null]);
+          if (grantAttempted) {
+            setStatus(undefined);
+            setCursors([null]);
+          }
         }}
         open={(value) => {
           setGranting(false);
+          setStatus(undefined);
           setCursors([null]);
           select(value);
         }}
