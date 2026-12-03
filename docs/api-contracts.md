@@ -112,6 +112,10 @@ Send `GET /v1/families/{familyId}/jobs/{jobId}` with the guardian and family hea
 
 All responses from the versioned detail route carry `Cache-Control: private, no-store`. Missing identity headers return HTTP 401 before path validation. A malformed path escape returns 400 with `invalid_resource_id`. A family path that differs from the family header returns 403 with `wrong_family`. Once the family matches, both an unknown job and a job owned by another family return 404 with `not_found`. Each error body contains only `error`.
 
+### Check a guardian job preview
+
+The web review page checks `GET /v1/families/{familyId}/jobs/{jobId}/preview` before enabling a demo decision. It uses the same identity, path encoding, cache controls and error responses as the family job detail. For an authorized job the local backend returns HTTP 501 with the requested job ID, `error: "not_implemented"`, `media: "not_served"` and a descriptive message. The existing `GET /jobs/{jobId}/preview` remains available.
+
 ### Retrying a guardian decision
 
 Clients can send a single `Idempotency-Key` header with an approval or rejection. Generate a fresh opaque key for each new decision and reuse it if the response is lost. The local store accepts 1–128 characters and keeps successful responses for its lifetime. A repeated request by the same family and guardian for the same job and decision returns the original 200 body, including its timestamp and audit event. Reusing that key for another job or the opposite decision returns 409 `idempotency_conflict`. A malformed key returns 400 `invalid_idempotency_key`. Without a key, a second decision on a terminal job returns 409 `illegal_job_status`.
