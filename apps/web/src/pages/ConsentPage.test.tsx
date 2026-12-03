@@ -99,6 +99,34 @@ describe('guardian consent receipt history', () => {
     expect(await screen.findByRole('button', { name: receipt.id })).toBeVisible();
   });
 
+  it.each([
+    ['duplicate receipt', [receipt, receipt], null],
+    ['oversized page', Array.from({ length: 11 }, (_, n) => ({ ...receipt, id: String(n) })), null],
+    ['unknown boundary', [receipt], 'not-the-last-receipt'],
+    ['empty page with a boundary', [], receipt.id],
+    ['blank receipt ID', [{ ...receipt, id: ' ' }], null],
+  ] as const)('withholds the history on a %s', async (_label, consents, nextCursor) => {
+    mount(async () => json({ consents, nextCursor }));
+    expect(await screen.findByRole('alert')).toBeVisible();
+    expect(screen.queryByRole('button', { name: receipt.id })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Older receipts' })).toBeNull();
+  });
+
+  it('rejects an older page containing the receipt it was asked to continue after', async () => {
+    let repaired = false;
+    mount(async (url) => {
+      if (!url.includes('cursor=')) return json({ consents: [receipt], nextCursor: receipt.id });
+      const older = { ...receipt, id: 'older-receipt' };
+      return json({ consents: repaired ? [older] : [receipt, older], nextCursor: null });
+    });
+    await userEvent.click(await screen.findByRole('button', { name: 'Older receipts' }));
+    expect(await screen.findByRole('alert')).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'older-receipt' })).toBeNull();
+    repaired = true;
+    await userEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+    expect(await screen.findByRole('button', { name: 'older-receipt' })).toBeVisible();
+  });
+
   it('refuses an active receipt returned for the withdrawn filter', async () => {
     mount(async () => json({ consents: [receipt], nextCursor: null }));
     await screen.findByRole('button', { name: receipt.id });

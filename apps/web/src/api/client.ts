@@ -238,6 +238,7 @@ export function createReviewApiClient(opts: ClientOptions): ReviewApiClient {
     return { job, intendedAudit: audit, ...(receipt.note !== undefined && { note: receipt.note }) };
   }
 
+  const receiptPageSize = 10;
   const jobPageSize = 25;
   async function readJobs(params?: URLSearchParams) {
     const { status, body } = await request('GET', params ? jobsPath() + '?' + params : jobsPath());
@@ -392,17 +393,29 @@ export function createReviewApiClient(opts: ClientOptions): ReviewApiClient {
       return receipt;
     },
     async listReceipts(cursor, status) {
-      const params = new URLSearchParams({ limit: '10' });
+      const params = new URLSearchParams({ limit: String(receiptPageSize) });
       if (status) params.set('status', status);
       if (cursor !== null) params.set('cursor', cursor);
       const r = await request('GET', '/v1/consents?' + params.toString());
       const page = r.body as ConsentPage | null;
+      if (!Array.isArray(page?.consents) || page.consents.length > receiptPageSize)
+        throw new ApiError(502, 'invalid_receipt_list', null);
+
+      const ids = new Set<string>();
+      for (const row of page.consents) {
+        if (
+          !validReceipt(row) ||
+          !row.id.trim() ||
+          row.id === cursor ||
+          ids.has(row.id) ||
+          (status && (row.revokedAt === null) !== (status === 'active'))
+        )
+          throw new ApiError(502, 'invalid_receipt_list', null);
+        ids.add(row.id);
+      }
       if (
-        !Array.isArray(page?.consents) ||
-        !page.consents.every(validReceipt) ||
-        (status &&
-          !page.consents.every((row) => (row.revokedAt === null) === (status === 'active'))) ||
-        !(page.nextCursor === null || typeof page.nextCursor === 'string')
+        page.nextCursor !== null &&
+        (typeof page.nextCursor !== 'string' || page.nextCursor !== page.consents.at(-1)?.id)
       )
         throw new ApiError(502, 'invalid_receipt_list', null);
       return page;
