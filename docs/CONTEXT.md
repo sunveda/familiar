@@ -31,7 +31,7 @@ Repo: https://github.com/sunveda/familiar
 
 ## Current status (2026-12-03)
 
-- Keyboard navigation now focuses the selected guardian page. The skip link and main landmark use the active language.
+- Keyboard navigation now focuses the selected guardian page. The skip link and main landmark use the active language, including after reload. [Draft PR #82](https://github.com/sunveda/familiar/pull/82)
 
 - The guardian review page checks the decision job and its audit event before showing confirmation. An unverified response offers a fresh job read. [Draft PR #81](https://github.com/sunveda/familiar/pull/81)
 
