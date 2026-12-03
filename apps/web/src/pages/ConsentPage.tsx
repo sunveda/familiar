@@ -139,6 +139,11 @@ function History({ client }: { client: ReviewApiClient }) {
         next={(value) => setCursors([...cursors, value])}
       />
       <div className="row">
+        {id === null && cursors.length > 2 && (
+          <button type="button" onClick={() => setCursors([null])}>
+            {t('consent.newest')}
+          </button>
+        )}
         {id === null && cursors.length > 1 && (
           <button type="button" onClick={() => setCursors(cursors.slice(0, -1))}>
             {t('consent.prev')}

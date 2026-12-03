@@ -53,6 +53,35 @@ describe('guardian consent receipt history', () => {
     expect(historical.getByText(revokedAt)).toHaveAttribute('datetime', revokedAt);
   });
 
+  it('returns directly to newly granted receipts without losing the active filter', async () => {
+    let newGrant = false;
+    const requests: (string | null)[] = [];
+    mount(async (url) => {
+      const query = new URL(url, 'http://localhost').searchParams;
+      if (query.get('status') !== 'active') return json({ consents: [], nextCursor: null });
+      const cursor = query.get('cursor');
+      requests.push(cursor);
+      const pages = new Map([
+        [null, newGrant ? 'just-granted' : 'first'],
+        ['first', 'second'],
+        ['second', 'third'],
+      ]);
+      const id = pages.get(cursor)!;
+      return json({ consents: [{ ...receipt, id }], nextCursor: id === 'third' ? null : id });
+    });
+    const filter = screen.getByRole('combobox', { name: 'Receipt status' });
+    await userEvent.selectOptions(filter, 'active');
+    await userEvent.click(await screen.findByRole('button', { name: 'Older receipts' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Older receipts' }));
+    await screen.findByRole('button', { name: 'third' });
+    newGrant = true;
+    await userEvent.click(screen.getByRole('button', { name: 'Back to newest receipts' }));
+    expect(await screen.findByRole('button', { name: 'just-granted' })).toBeVisible();
+    expect(filter).toHaveValue('active');
+    expect(requests).toEqual([null, 'first', 'second', null]);
+    expect(screen.queryByRole('button', { name: 'Newer receipts' })).toBeNull();
+  });
+
   it('pages in both directions, opens an encoded ID and refreshes its linked enrollment', async () => {
     let withdrawn = false;
     mount(async (url, init) => {
