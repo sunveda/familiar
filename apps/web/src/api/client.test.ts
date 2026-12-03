@@ -55,6 +55,13 @@ describe('review-api client', () => {
       { familyId: auth.familyId, jobs: [queueJob, { ...queueJob, id: 'j2', familyId: 'other' }] },
     ],
     ['repeated ID', { familyId: auth.familyId, jobs: [queueJob, queueJob] }],
+    [
+      'detail-only decision ID',
+      {
+        familyId: auth.familyId,
+        jobs: [{ ...queueJob, status: 'approved', decisionAuditId: 'audit' }],
+      },
+    ],
     ['unknown status', { familyId: auth.familyId, jobs: [{ ...queueJob, status: 'complete' }] }],
     ['invalid date', { familyId: auth.familyId, jobs: [{ ...queueJob, updatedAt: 'yesterday' }] }],
     [
@@ -95,6 +102,45 @@ describe('review-api client', () => {
     await expect(client.listJobs()).rejects.toMatchObject({
       status: 502,
       code: 'invalid_job_list',
+    });
+  });
+
+  it('reads the selected decision from the encoded family route without caching', async () => {
+    const familyId = 'family /%';
+    const id = 'job /日本';
+    const detail = { ...queueJob, familyId, id, status: 'rejected', decisionAuditId: 'audit-42' };
+    const fetch = mockFetch(200, detail);
+    const client = createReviewApiClient({ baseUrl: '/api/', auth: { ...auth, familyId }, fetch });
+    await expect(client.getJob(id)).resolves.toEqual(detail);
+    expect(fetch).toHaveBeenCalledExactlyOnceWith(
+      '/api/v1/families/family%20%2F%25/jobs/job%20%2F%E6%97%A5%E6%9C%AC',
+      {
+        method: 'GET',
+        cache: 'no-store',
+        headers: { 'x-family-id': familyId, 'x-guardian-id': auth.guardianId },
+      },
+    );
+  });
+
+  it.each([
+    ['a different job', { ...queueJob, id: 'other' }],
+    ['a foreign family', { ...queueJob, familyId: 'other' }],
+    ['a wrapped job', { job: queueJob }],
+    ['an unexpected field', { ...queueJob, playback: 'blocked' }],
+    ['invalid media', { ...queueJob, media: 'available' }],
+    ['an invalid timestamp', { ...queueJob, updatedAt: '2016-12-31T24:59:60+01:00' }],
+    ['a decision on a running job', { ...queueJob, decisionAuditId: 'audit' }],
+    ['an empty decision ID', { ...queueJob, status: 'rejected', decisionAuditId: ' ' }],
+    ['a non-string decision ID', { ...queueJob, status: 'approved', decisionAuditId: 123 }],
+  ])('withholds detail for %s', async (_scenario, response) => {
+    const client = createReviewApiClient({
+      baseUrl: '/api',
+      auth,
+      fetch: mockFetch(200, response),
+    });
+    await expect(client.getJob(queueJob.id)).rejects.toMatchObject({
+      status: 502,
+      code: 'invalid_job_details',
     });
   });
 

@@ -125,7 +125,7 @@ export function createRouter(
 
     const familyRead =
       method === 'GET' &&
-      /^\/v1\/families\/([^/]+)\/(?:approved-lessons|jobs\/([^/]+)\/activity)\/?$/.exec(url);
+      /^\/v1\/families\/([^/]+)\/(?:approved-lessons|jobs\/([^/]+)(?:\/(activity))?)\/?$/.exec(url);
     const queueRead = method === 'GET' ? /^\/v1\/(families)\/([^/]+)\/(jobs)\/?$/.exec(url) : null;
     if (familyRead || queueRead) res.setHeader('Cache-Control', 'private, no-store');
     const ctx = requireStubAuth(req, res);
@@ -145,6 +145,12 @@ export function createRouter(
       }
       if (!assertSameFamily(ctx, familyId).ok) {
         json(res, 403, { error: 'wrong_family' });
+        return;
+      }
+      if (jobId !== undefined && !familyRead[3]) {
+        const detail = getFamilyJob(store, jobId, ctx.familyId);
+        if (detail.ok) json(res, 200, detail.value);
+        else json(res, 404, { error: 'not_found' });
         return;
       }
       const result =
