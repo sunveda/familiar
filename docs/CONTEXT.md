@@ -29,7 +29,11 @@ Repo: https://github.com/sunveda/familiar
 - **Auth:** stub tenancy only (`docs/auth-tenancy.md`). Production IdP / OIDC / JWT **blocked**
 - Safety rails required: consent records, enrollment scope, fail-closed family checks — see README + CONTRIBUTING
 
-## Current status (2026-11-30)
+## Current status (2026-12-03)
+
+- [Draft PR #75](https://github.com/sunveda/familiar/pull/75) orders catalog approvals across a leap second while preserving each recorded timestamp. Equivalent offsets share the same position in time, with job ID breaking ties. [Approved lesson catalog contract](api-contracts.md#read-the-approved-lesson-catalog).
+
+## Earlier status (2026-11-30)
 
 - [Draft PR #73](https://github.com/sunveda/familiar/pull/73) lets a guardian open the recorded conversion and review activity for one family job. Each entry shows the event ID, kind and time from the local review service. [Inspect a job’s activity](web-client.md#inspect-recorded-job-activity).
 
