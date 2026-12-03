@@ -211,6 +211,8 @@ Remaining work:
 
 `GET /v1/families/{familyId}/approved-lessons` returns the currently eligible lesson metadata for the authenticated family. Each item contains `jobId`, `sourceRef` and `approvedAt`, ordered by most recent approval. The response includes `familyId`, `lessons` and `media: "not_served"`. The service checks the recorded approval, current linked enrollment and consent on every call. It returns an empty list when no lesson qualifies. Guardian review history retains the original decision when a lesson later loses eligibility.
 
+The catalog preserves the recorded `approvedAt` string, including its UTC offset and fractional seconds. It orders approvals by the instant they represent, newest first. For the 2016 leap second, the order is `2017-01-01T00:00:00Z`, then `2016-12-31T23:59:60Z`, then `2016-12-31T23:59:59.9999Z`. The timestamps `2017-01-01T05:29:60+05:30` and `2016-12-31T23:59:60Z` represent the same leap second. When approval instants are equal, job IDs sort in ascending order.
+
 ### Read recorded activity for one job
 
 Send `GET /v1/families/{familyId}/jobs/{jobId}/activity` with the guardian and family headers. Encode each ID as a separate path segment. For a known job, HTTP 200 returns `familyId`, `jobId` and `events`. Each event contains only `id`, `kind` and `at`. The service returns conversion queueing, conversion refusal, review approval and review rejection records from this job’s family. The OpenAPI contract lists their wire names. [API schema](../api/openapi.json)

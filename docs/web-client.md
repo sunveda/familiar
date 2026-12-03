@@ -108,7 +108,7 @@ After an interrupted request, choose **Refresh status**. If the lesson is awaiti
 
 ### Inspect approved lessons
 
-In the loopback demo, use **Review** to approve a prepared synthetic lesson. Open **Approved lessons** to see its source reference, job ID and approval time. Rejected lessons and lessons still awaiting review stay in their respective review lists. **Refresh** checks current eligibility again. A withdrawn consent or revoked enrollment removes a lesson from the catalog while preserving its past review decision.
+In the loopback demo, use **Review** to approve a prepared synthetic lesson. Open **Approved lessons** to see its source reference, job ID and approval time. The newest approval appears first, and each row displays its recorded time with the original offset and precision. Rejected lessons and lessons still awaiting review stay in their respective review lists. **Refresh** checks current eligibility again. A withdrawn consent or revoked enrollment removes a lesson from the catalog while preserving its past review decision.
 
 Select the **Job ID** in an approved lesson’s row to open its decision in **Review**. Review reads the current record for that ID and family, showing the job’s status, target enrollment, source reference and decision audit ID when available. This detail is read-only, including when the job’s status has changed since the catalog loaded. If the read fails, choose **Refresh status** to retry.
 

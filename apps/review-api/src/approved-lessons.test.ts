@@ -213,6 +213,39 @@ test('approvals retain fractional precision and use job ID only for the same ins
   );
 });
 
+test('orders original approval timestamps through the UTC leap second and following midnight', () => {
+  const store = fixture();
+  const expected = [
+    ['after', '2017-01-01\t01:00:00+01'],
+    ['late-leap', '2016-12-31t23:59:60.12000000000000000000001z'],
+    ['same-a', '2017-01-01T05:29:60.1200+05:30'],
+    ['same-b', '2016-12-31 22:29:60.12-0130'],
+    ['early-leap', '2016-12-31T23:59:60.00000000000000000000001Z'],
+    ['leap-start', '2016-12-31T23:59:60Z'],
+    ['before', '2016-12-31T23:59:59.99999999999999999999999Z'],
+  ] as const;
+  // ajv-formats can accept impossible local clocks in its leap-second branch.
+  // The last two fractions round past its accepted range and are not accepted
+  // by the shared schema validator used by clients.
+  for (const at of [
+    '2016-12-31T24:59:00+01:00',
+    '2016-12-31T23:60:05+00:01',
+    '2016-12-31T10:00:59.99999999999999999999999Z',
+    '2016-12-31T23:59:60.99999999999999999999999Z',
+  ]) {
+    store.putJob(review(at));
+    assert.ok(approveJob(store, at, at, 'approving-guardian', family).ok);
+  }
+  for (const [id, at] of [...expected].reverse()) {
+    store.putJob(review(id));
+    assert.ok(approveJob(store, id, at, 'approving-guardian', family).ok);
+  }
+  assert.deepEqual(
+    approvedLessons(store, family).lessons.map(({ jobId, approvedAt }) => [jobId, approvedAt]),
+    expected,
+  );
+});
+
 test('catalog reads authenticate before validating scoped family paths', async (t) => {
   const base = await serve(t, fixture());
   async function check(
