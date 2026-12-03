@@ -162,6 +162,47 @@ export function createReviewApiClient(opts: ClientOptions): ReviewApiClient {
   }
 
   const enc = encodeURIComponent;
+  const scopedFamilyId = familyId.trim();
+  const jobsPath = () => '/v1/families/' + enc(scopedFamilyId) + '/jobs';
+
+  function readJob(value: unknown, selectedId?: string): GuardianJobView {
+    const row = value as Partial<GuardianJobView> | null;
+    const hasDecision = row != null && typeof row === 'object' && 'decisionAuditId' in row;
+    if (
+      row?.familyId !== scopedFamilyId ||
+      typeof row.id !== 'string' ||
+      !row.id.trim() ||
+      (selectedId !== undefined && row.id !== selectedId) ||
+      typeof row.requestedByGuardianId !== 'string' ||
+      !row.requestedByGuardianId.trim() ||
+      !row.kind ||
+      !jobKinds.includes(row.kind) ||
+      !row.status ||
+      !jobStatuses.includes(row.status) ||
+      ![row.targetEnrollmentId, row.sourceRef, row.errorCode].every(
+        (field) => field === null || typeof field === 'string',
+      ) ||
+      !isReceiptTime(row.createdAt) ||
+      !isReceiptTime(row.updatedAt) ||
+      row.previewReady !== (row.status === 'needs_review') ||
+      row.media !== 'not_served' ||
+      ('canPrepareDemoReview' in row &&
+        (row.canPrepareDemoReview !== true || row.kind !== 'convert' || row.status !== 'queued')) ||
+      (hasDecision &&
+        (selectedId === undefined ||
+          (row.status !== 'approved' && row.status !== 'rejected') ||
+          typeof row.decisionAuditId !== 'string' ||
+          !row.decisionAuditId.trim())) ||
+      Object.keys(row).length !== 12 + Number(!!row.canPrepareDemoReview) + Number(hasDecision)
+    )
+      throw new ApiError(
+        502,
+        selectedId === undefined ? 'invalid_job_list' : 'invalid_job_details',
+        null,
+      );
+    return row as GuardianJobView;
+  }
+
   function readReceipt(body: unknown, id: string) {
     const receipt = (body as { consent?: ConsentRecordView } | null)?.consent;
     if (receipt?.id !== id || !validReceipt(receipt))
@@ -425,12 +466,11 @@ export function createReviewApiClient(opts: ClientOptions): ReviewApiClient {
       return readApprovedLessons(params);
     },
     async listJobs() {
-      const scope = familyId.trim();
-      const { status, body } = await request('GET', '/v1/families/' + enc(scope) + '/jobs');
+      const { status, body } = await request('GET', jobsPath());
       const list = body as { familyId?: unknown; jobs?: unknown } | null;
       if (
         status !== 200 ||
-        list?.familyId !== scope ||
+        list?.familyId !== scopedFamilyId ||
         !Array.isArray(list.jobs) ||
         Object.keys(list).length !== 2
       )
@@ -438,48 +478,19 @@ export function createReviewApiClient(opts: ClientOptions): ReviewApiClient {
 
       const ids = new Set<string>();
       return list.jobs.map((value: unknown) => {
-        const row = value as Partial<GuardianJobView> | null;
-        if (
-          row?.familyId !== scope ||
-          typeof row.id !== 'string' ||
-          !row.id.trim() ||
-          ids.has(row.id) ||
-          typeof row.requestedByGuardianId !== 'string' ||
-          !row.requestedByGuardianId.trim() ||
-          !row.kind ||
-          !jobKinds.includes(row.kind) ||
-          !row.status ||
-          !jobStatuses.includes(row.status) ||
-          ![row.targetEnrollmentId, row.sourceRef, row.errorCode].every(
-            (field) => field === null || typeof field === 'string',
-          ) ||
-          !isReceiptTime(row.createdAt) ||
-          !isReceiptTime(row.updatedAt) ||
-          row.previewReady !== (row.status === 'needs_review') ||
-          row.media !== 'not_served' ||
-          ('canPrepareDemoReview' in row &&
-            (row.canPrepareDemoReview !== true ||
-              row.kind !== 'convert' ||
-              row.status !== 'queued')) ||
-          Object.keys(row).length !== (row.canPrepareDemoReview ? 13 : 12)
-        )
-          throw new ApiError(502, 'invalid_job_list', null);
+        const row = readJob(value);
+        if (ids.has(row.id)) throw new ApiError(502, 'invalid_job_list', null);
         ids.add(row.id);
-        return row as GuardianJobView;
+        return row;
       });
     },
     async getJob(id) {
-      const r = await request('GET', `/jobs/${enc(id)}`);
-      const job = r.body as GuardianJobView | null;
-      if (job?.id !== id || job.familyId !== familyId.trim())
-        throw new ApiError(502, 'invalid_job_details', null);
-      return job;
+      const { status, body } = await request('GET', jobsPath() + '/' + enc(id));
+      if (status !== 200) throw new ApiError(502, 'invalid_job_details', null);
+      return readJob(body, id);
     },
     async getJobActivity(id) {
-      const { status, body } = await request(
-        'GET',
-        '/v1/families/' + enc(familyId.trim()) + '/jobs/' + enc(id) + '/activity',
-      );
+      const { status, body } = await request('GET', jobsPath() + '/' + enc(id) + '/activity');
       const receipt = body as { familyId?: unknown; jobId?: unknown; events?: unknown } | null;
       if (
         status !== 200 ||

@@ -24,13 +24,13 @@ Pass the returned `nextCursor` to the next consent list request with URL query e
 
 Send `POST /v1/ingest-jobs/{id}/conversions` to the local review service with the family and guardian headers, a fresh `Idempotency-Key` and `{"targetEnrollmentId":"demo-enrollment"}`. The source ID comes from the ingest service. The review service fetches it over loopback and checks the current enrollment and its linked consent before queueing. A guardian may select another enrolled parent in the same family.
 
-A successful submission returns HTTP 201 with `jobId`, `ingestJobId`, `targetEnrollmentId` and the original `queued` status. Retry an interrupted submission with the same key, source and target to recover its receipt. Read `GET /jobs/{jobId}` for the current state, including cancellation after withdrawal.
+A successful submission returns HTTP 201 with `jobId`, `ingestJobId`, `targetEnrollmentId` and the original `queued` status. Retry an interrupted submission with the same key, source and target to recover its receipt. Read `GET /v1/families/{familyId}/jobs/{jobId}` for the current state, including cancellation after withdrawal.
 
 ### Prepare a queued lesson for guardian review
 
 Use the conversion `jobId` returned by the queue call. The family list and job detail include `canPrepareDemoReview: true` on queued lessons eligible for preparation. Send an empty `POST /families/{familyId}/jobs/{jobId}/prepare-demo-review` with the same family and guardian headers. This route is relative to the review service root. The job's existing queue receipt ties it to the staged source.
 
-HTTP 200 returns `{"job": …}` with the original ID, `status: "needs_review"`, `previewReady: true` and `media: "not_served"`. The service checks the selected parent’s enrollment and consent before advancing the synthetic job. The job ID identifies the attempt. A retry while consent is still valid and the job awaits review returns its original preparation timestamp. A failed consent check cancels the unfinished job and returns HTTP 403 with `convert_refused`. A job already cancelled by withdrawal returns HTTP 409 with `illegal_job_status`. Following an interrupted request, read `GET /jobs/{jobId}` for the current state. A guardian approves or rejects in a separate step. [OpenAPI contract](../api/openapi.json)
+HTTP 200 returns `{"job": …}` with the original ID, `status: "needs_review"`, `previewReady: true` and `media: "not_served"`. The service checks the selected parent’s enrollment and consent before advancing the synthetic job. The job ID identifies the attempt. A retry while consent is still valid and the job awaits review returns its original preparation timestamp. A failed consent check cancels the unfinished job and returns HTTP 403 with `convert_refused`. A job already cancelled by withdrawal returns HTTP 409 with `illegal_job_status`. Following an interrupted request, read `GET /v1/families/{familyId}/jobs/{jobId}` for the current state. A guardian approves or rejects in a separate step. [OpenAPI contract](../api/openapi.json)
 
 ## 1. Common conventions
 
@@ -67,6 +67,7 @@ HTTP 200 returns `{"job": …}` with the original ID, `status: "needs_review"`, 
 | GET | `/health` | none | `200 {"ok":true,"service":"review-api","ml":false,"media":"not_served"}` | none |
 | GET | `/jobs/:id/media`, `/jobs/:id/preview` | stub (401 missing ids → 404 unknown job → 403 other family) | n/a | **`501` only after those checks pass** `{"error":"not_implemented","detail":"…","media":"not_served","jobId":"…"}` |
 | GET | `/v1/families/:familyId/jobs`, `/families/:familyId/jobs` | stub | `200 {"familyId","jobs":[GuardianJobView]}` for all job kinds in that family. A paged request adds `nextCursor`. | 400 invalid path/query/cursor, 401, 403 |
+| GET | `/v1/families/:familyId/jobs/:jobId` | family-scoped stub | `200 GuardianJobView` | 400 malformed path, 401 missing identity, 403 wrong family path, 404 unknown or other-family job |
 | GET | `/jobs/:id` | stub | `200 GuardianJobView` | 401, 403, 404 |
 | POST | `/families/:familyId/jobs/:jobId/prepare-demo-review` | family-scoped stub | `200 {"job": …}` with a synthetic lesson awaiting review | 400, 401, 403, 404, 409 |
 | POST | `/jobs/:id/approve` | stub | `200 {"job","intendedAudit","note"}` | 400 `invalid_idempotency_key`, 401, 403, 404, 409 `illegal_job_status` or `idempotency_conflict` |
@@ -78,9 +79,9 @@ HTTP 200 returns `{"job": …}` with the original ID, `status: "needs_review"`, 
 
 `GuardianJobView` = `Job` plus `previewReady` (`true` only when `status === 'needs_review'`) and `media: "not_served"`.
 
-On an individual approved or rejected job, `GET /jobs/:id` also returns `decisionAuditId` when the local audit log contains the matching family, job, decision and update time. Seeded jobs can have a terminal status without an audit record.
+The individual job response can also include the recorded decision audit ID. [Read one guardian job](#read-one-guardian-job)
 
-Error bodies: job routes `{"error":"…","jobId":"…"}`; enrollment routes `{"error":"…","enrollmentId":"…","convertJobs":"fail_closed"}`.
+Error bodies on the original job and enrollment routes: job routes `{"error":"…","jobId":"…"}`; enrollment routes `{"error":"…","enrollmentId":"…","convertJobs":"fail_closed"}`.
 
 Caveats, stated plainly:
 
@@ -104,6 +105,12 @@ For one page of pending reviews, append `?status=needs_review&limit=25`. Supplyi
 Each request reads current job states. A guardian can approve the last job on a page and continue past it because its queue position stays the same. Start from the first page to see earlier jobs newly awaiting review. Both identity headers and family authorization are checked before query validation. Missing identity returns HTTP 401, a family mismatch returns 403 with `wrong_family` and the requested `familyId`, and a blank, unknown or other-family cursor returns 400 with `invalid_job_cursor`. Repeated recognized parameters, invalid limits and unknown statuses return 400 with `invalid_job_query`. The service ignores unrecognized query names.
 
 Encode each family, job, consent or enrollment identifier as one URL path segment (for example with `encodeURIComponent`). The API decodes the identifier once, including literal percent signs, Unicode and embedded slashes. An authenticated request with a malformed escape returns HTTP 400 and `invalid_resource_id`.
+
+### Read one guardian job
+
+Send `GET /v1/families/{familyId}/jobs/{jobId}` with the guardian and family headers. Encode each identifier as a separate path segment. HTTP 200 returns the current job as a bare object, with the same fields as the original `GET /jobs/{jobId}`. For an approved or rejected job, the response includes `decisionAuditId` when the local audit log contains the matching family, job, decision and update time. An approved or rejected seed job can have no recorded decision ID. [OpenAPI contract](../api/openapi.json)
+
+All responses from the versioned detail route carry `Cache-Control: private, no-store`. Missing identity headers return HTTP 401 before path validation. A malformed path escape returns 400 with `invalid_resource_id`. A family path that differs from the family header returns 403 with `wrong_family`. Once the family matches, both an unknown job and a job owned by another family return 404 with `not_found`. Each error body contains only `error`.
 
 ### Retrying a guardian decision
 

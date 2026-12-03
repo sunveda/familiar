@@ -401,10 +401,13 @@ describe('open a conversion receipt in Review', () => {
     await queueFromSources(async (url, init) => {
       if (init?.method === 'POST') writes.push(url);
       if (url === firstPagePath && offline) throw Error('refresh interrupted');
-      if (url.startsWith('/api/jobs/')) {
+      if (url === '/api/v1/families/family%201/jobs/confirmed%2F7') {
         detailReads.push(url);
         return Response.json({
           id: jobId,
+          createdAt: '2026-11-28T01:00:00Z',
+          updatedAt: '2026-11-28T02:00:00Z',
+          errorCode: null,
           familyId: family,
           requestedByGuardianId: 'guardian',
           kind: 'convert',
@@ -431,7 +434,7 @@ describe('open a conversion receipt in Review', () => {
     await userEvent.click(await screen.findByRole('button', action));
     await screen.findByText('Cancelled');
     expect(screen.getByRole('heading', { name: jobId })).toBeInTheDocument();
-    expect(detailReads).toEqual(['/api/jobs/confirmed%2F7']);
+    expect(detailReads).toEqual(['/api/v1/families/family%201/jobs/confirmed%2F7']);
     expect(writes).toEqual([queuePath]);
   });
 
@@ -491,7 +494,7 @@ describe('open a conversion receipt in Review', () => {
         updatedAt: '2026-11-28T02:00:00Z',
         errorCode: status === 'cancelled' ? 'consent_revoked' : null,
       };
-      const detail = '/api/jobs/' + encodeURIComponent(id);
+      const detail = '/api/v1/families/family%201/jobs/' + encodeURIComponent(id);
       const calls: string[] = [];
       const queue = queueServer(async (target) => queued(target, id));
       const fetchImpl: FetchLike = async (url, init) => {

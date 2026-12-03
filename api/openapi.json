@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Familiar local guardian API",
-    "version": "1.10.0",
+    "version": "1.11.0",
     "description": "Synthetic local review service. The two demo headers are claimed identifiers. Production guardian authentication is pending."
   },
   "servers": [
@@ -1812,6 +1812,53 @@
         }
       }
     },
+    "/families/{familyId}/jobs/{jobId}": {
+      "get": {
+        "operationId": "getGuardianJob",
+        "summary": "Read one job in the authenticated family.",
+        "description": "Both identity headers are required. A job outside the authorized family has the same response as an unknown job. All responses carry Cache-Control: private, no-store.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/FamilyIdPath"
+          },
+          {
+            "$ref": "#/components/parameters/JobIdPath"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Current family job as a bare object. An approved or rejected job can include its recorded decision audit ID.",
+            "headers": {
+              "Cache-Control": {
+                "description": "Guardian job details are private.",
+                "schema": {
+                  "const": "private, no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GuardianJobDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/MalformedJobPath"
+          },
+          "401": {
+            "$ref": "#/components/responses/IdentityRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/FamilyPathMismatch"
+          },
+          "404": {
+            "$ref": "#/components/responses/FamilyJobNotFound"
+          }
+        }
+      }
+    },
     "/families/{familyId}/jobs/{jobId}/activity": {
       "get": {
         "operationId": "getGuardianJobActivity",
@@ -1819,26 +1866,10 @@
         "description": "Returns a metadata-only view of the existing audit log for the current local review process. Each row identifies a recorded activity, its kind and its time.",
         "parameters": [
           {
-            "name": "familyId",
-            "in": "path",
-            "required": true,
-            "description": "Family ID encoded as a single path segment.",
-            "schema": {
-              "type": "string",
-              "minLength": 1,
-              "pattern": "\\S"
-            }
+            "$ref": "#/components/parameters/FamilyIdPath"
           },
           {
-            "name": "jobId",
-            "in": "path",
-            "required": true,
-            "description": "Job ID encoded as a single path segment.",
-            "schema": {
-              "type": "string",
-              "minLength": 1,
-              "pattern": "\\S"
-            }
+            "$ref": "#/components/parameters/JobIdPath"
           }
         ],
         "responses": {
@@ -1861,58 +1892,16 @@
             }
           },
           "400": {
-            "description": "A path identifier is malformed.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "error": {
-                      "const": "invalid_resource_id"
-                    }
-                  },
-                  "required": ["error"],
-                  "additionalProperties": false
-                }
-              }
-            }
+            "$ref": "#/components/responses/MalformedJobPath"
           },
           "401": {
             "$ref": "#/components/responses/IdentityRequired"
           },
           "403": {
-            "description": "The path identifies a different family from the claimed family header.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "error": {
-                      "const": "wrong_family"
-                    }
-                  },
-                  "required": ["error"],
-                  "additionalProperties": false
-                }
-              }
-            }
+            "$ref": "#/components/responses/FamilyPathMismatch"
           },
           "404": {
-            "description": "The job is missing or belongs to another family.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "error": {
-                      "const": "not_found"
-                    }
-                  },
-                  "required": ["error"],
-                  "additionalProperties": false
-                }
-              }
-            }
+            "$ref": "#/components/responses/FamilyJobNotFound"
           },
           "503": {
             "description": "The local audit store could not complete the activity read.",
@@ -1962,6 +1951,57 @@
                   "enum": ["missing_guardian", "missing_family"]
                 }
               },
+              "additionalProperties": false
+            }
+          }
+        }
+      },
+      "MalformedJobPath": {
+        "description": "A path identifier is malformed.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "properties": {
+                "error": {
+                  "const": "invalid_resource_id"
+                }
+              },
+              "required": ["error"],
+              "additionalProperties": false
+            }
+          }
+        }
+      },
+      "FamilyPathMismatch": {
+        "description": "The path identifies a different family from the claimed family header.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "properties": {
+                "error": {
+                  "const": "wrong_family"
+                }
+              },
+              "required": ["error"],
+              "additionalProperties": false
+            }
+          }
+        }
+      },
+      "FamilyJobNotFound": {
+        "description": "The job is missing or belongs to another family.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "properties": {
+                "error": {
+                  "const": "not_found"
+                }
+              },
+              "required": ["error"],
               "additionalProperties": false
             }
           }
@@ -2406,7 +2446,7 @@
           "cancelled"
         ]
       },
-      "GuardianJobListEntry": {
+      "GuardianJobDetail": {
         "type": "object",
         "properties": {
           "id": {
@@ -2458,6 +2498,12 @@
           "canPrepareDemoReview": {
             "const": true,
             "description": "Present on a queued source-backed conversion eligible for synthetic preparation under current consent."
+          },
+          "decisionAuditId": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "\\S",
+            "description": "ID of the matching recorded approval or rejection when available."
           }
         },
         "required": [
@@ -2506,7 +2552,21 @@
                 "const": "queued"
               }
             }
+          },
+          "decisionAuditId": {
+            "properties": {
+              "status": {
+                "enum": ["approved", "rejected"]
+              }
+            }
           }
+        }
+      },
+      "GuardianJobListEntry": {
+        "type": "object",
+        "$ref": "#/components/schemas/GuardianJobDetail",
+        "properties": {
+          "decisionAuditId": false
         }
       },
       "GuardianJobList": {
@@ -2550,6 +2610,30 @@
         },
         "required": ["familyId", "jobs", "nextCursor"],
         "additionalProperties": false
+      }
+    },
+    "parameters": {
+      "FamilyIdPath": {
+        "name": "familyId",
+        "in": "path",
+        "required": true,
+        "description": "Family ID encoded as a single path segment.",
+        "schema": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
+        }
+      },
+      "JobIdPath": {
+        "name": "jobId",
+        "in": "path",
+        "required": true,
+        "description": "Job ID encoded as a single path segment.",
+        "schema": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
+        }
       }
     }
   }

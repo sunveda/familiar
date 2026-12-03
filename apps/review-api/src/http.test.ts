@@ -560,6 +560,60 @@ describe('review-api HTTP stubs', () => {
       await check('fam_1', '?cursor=' + cursor, stubAuth, 400, { error: 'invalid_job_cursor' });
   });
 
+  test('versioned job detail reopens the original decision for an opaque family and job ID', async () => {
+    const familyId = 'detail /%2F';
+    const headers = { ...stubAuth, 'x-family-id': familyId };
+    for (const decision of ['approve', 'reject'] as const) {
+      const id = '例 /?#%2F+ ' + decision;
+      store.putJob(job({ id, familyId }));
+      const legacy = base + '/jobs/' + encodeURIComponent(id);
+      const path =
+        base + '/v1/families/' + encodeURIComponent(familyId) + '/jobs/' + encodeURIComponent(id);
+      const initial = await fetch(path, { headers });
+      assert.equal(initial.status, 200);
+      assert.equal(initial.headers.get('cache-control'), 'private, no-store');
+      const open = await initial.json();
+      assert.deepEqual(open, await (await fetch(legacy, { headers })).json());
+      assert.equal(open.id, id);
+      assert.equal(open.previewReady, true);
+      assert.equal(open.media, 'not_served');
+      assert.equal(Object.hasOwn(open, 'decisionAuditId'), false);
+
+      const recorded = await (
+        await fetch(legacy + '/' + decision, { method: 'POST', headers })
+      ).json();
+      const detail = await (await fetch(path, { headers })).json();
+      assert.deepEqual(detail, await (await fetch(legacy, { headers })).json());
+      assert.equal(detail.status, decision === 'approve' ? 'approved' : 'rejected');
+      assert.equal(detail.decisionAuditId, recorded.intendedAudit.id);
+      assert.equal(detail.previewReady, false);
+    }
+  });
+
+  test('versioned job detail checks identity and does not disclose foreign-owned jobs', async () => {
+    async function check(
+      family: string,
+      id: string,
+      headers: Record<string, string>,
+      status: number,
+      error: string,
+    ) {
+      const res = await fetch(base + '/v1/families/' + family + '/jobs/' + id, { headers });
+      assert.equal(res.status, status);
+      assert.equal(res.headers.get('cache-control'), 'private, no-store');
+      assert.deepEqual(await res.json(), { error });
+    }
+    await check('%zz', '%zz', {}, 401, 'missing_guardian');
+    await check('fam_1', 'job_1', { 'x-guardian-id': 'g' }, 401, 'missing_family');
+    await check('%zz', 'job_1', stubAuth, 400, 'invalid_resource_id');
+    await check('fam_1', '%zz', stubAuth, 400, 'invalid_resource_id');
+    await check('fam_2', 'job_fam2', stubAuth, 403, 'wrong_family');
+    await check('fam_1', 'job_fam2', stubAuth, 404, 'not_found');
+    await check('fam_1', 'unknown', stubAuth, 404, 'not_found');
+    const legacy = await fetch(base + '/jobs/job_fam2', { headers: stubAuth });
+    assert.equal(legacy.status, 403);
+  });
+
   test('family-scoped routes refuse missing stub headers', async () => {
     const res = await fetch(`${base}/families/fam_1/jobs`);
     assert.equal(res.status, 401);

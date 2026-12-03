@@ -149,7 +149,7 @@ describe('guardian review', () => {
         posted++;
         throw Error('lost');
       }
-      return json({ ...job, status: posted ? 'approved' : 'needs_review' });
+      return json({ ...job, status: posted ? 'approved' : 'needs_review', previewReady: !posted });
     });
     await userEvent.click(await screen.findByRole('button', { name: 'job/a' }));
     await userEvent.click(await screen.findByRole('button', { name: 'Approve demo job' }));
@@ -159,6 +159,26 @@ describe('guardian review', () => {
     expect(await screen.findByText('Approved')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Approve demo job' })).not.toBeInTheDocument();
     expect(posted).toBe(1);
+  });
+
+  it('withholds another family’s detail and retries the selected job without using its preview', async () => {
+    const detailPath = queuePath + '/job%2Fa';
+    const requests: string[] = [];
+    mount(async (url, init) => {
+      requests.push(init?.method + ' ' + url);
+      if (url === queuePath) return json({ familyId: 'family', jobs: [job] });
+      if (url === detailPath && requests.length === 2)
+        return json({ ...job, familyId: 'other-family', sourceRef: 'library:private' });
+      if (url === detailPath) return json({ ...job, status: 'cancelled', previewReady: false });
+      throw Error(url);
+    });
+    await userEvent.click(await screen.findByRole('button', { name: job.id }));
+    await screen.findByRole('alert');
+    expect(screen.queryByText('library:private')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Approve demo job' })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Refresh status' }));
+    await screen.findByText('Cancelled');
+    expect(requests).toEqual(['GET ' + queuePath, 'GET ' + detailPath, 'GET ' + detailPath]);
   });
 
   it('requires the stub preview descriptor for the selected job', async () => {

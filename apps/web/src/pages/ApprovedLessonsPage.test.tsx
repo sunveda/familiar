@@ -131,7 +131,11 @@ it.each([
   'opens the selected job as read-only history in $language and checks eligibility on return',
   async ({ language, current, catalog, open, section, state, back, empty }) => {
     const selected = { ...earlier, jobId: 'lesson /日本+%' };
-    const detail = '/api/jobs/' + encodeURIComponent(selected.jobId);
+    const detail =
+      '/api/v1/families/' +
+      encodeURIComponent(familyId) +
+      '/jobs/' +
+      encodeURIComponent(selected.jobId);
     const calls: string[] = [];
     let reads = 0;
     mount(async (url, init) => {
@@ -144,6 +148,10 @@ it.each([
       if (url === detail)
         return Response.json({
           id: selected.jobId,
+          requestedByGuardianId: guardianId,
+          createdAt: '2026-11-28T00:00:00Z',
+          updatedAt: selected.approvedAt,
+          errorCode: null,
           familyId,
           kind: 'convert',
           status: current,
