@@ -31,6 +31,8 @@ Repo: https://github.com/sunveda/familiar
 
 ## Current status (2026-12-03)
 
+- [Draft PR #85](https://github.com/sunveda/familiar/pull/85) checks consent history page boundaries before displaying a guardian’s receipts. Refresh retries the current page.
+
 - Guardians can filter consent history by active or withdrawn status across pages. [Draft PR #84](https://github.com/sunveda/familiar/pull/84)
 
 - Returning from an approved lesson’s decision reloads the same catalog page and checks eligibility again. [Draft PR #83](https://github.com/sunveda/familiar/pull/83)
