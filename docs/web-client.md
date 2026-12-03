@@ -52,7 +52,7 @@ Open a consent receipt and choose **Delete enrollment** beside the selected enro
 
 ### Grant consent in the local demo
 
-Use **Receipt status** to show active or withdrawn receipts across the full history. Changing the status starts at the newest matching receipts. Returning from receipt details retains the filter and reads that page again.
+Use **Receipt status** to show active or withdrawn receipts across the full history. Changing the status starts at the newest matching receipts. Returning from receipt details retains the filter and reads that page again. Leaving a new consent form before submission also restores the filtered page. After a grant attempt, returning to history shows the newest receipts across all statuses so the guardian can check the outcome.
 
 Choose **New demo consent** to read the version and wording returned by the local policy service. Select each purpose individually, affirm the selection and choose **Record my demo consent**. Editing a purpose clears the affirmation. A successful response shows the receipt ID and its current status. **Open receipt details** loads its linked enrollments and withdrawal action.
 
