@@ -25,7 +25,7 @@ describe('review-api client', () => {
   it('sends the active family and guardian to the versioned review queue', async () => {
     const familyId = 'family /日本%';
     const jobs = [
-      { ...queueJob, familyId },
+      { ...queueJob, familyId, updatedAt: '2017-01-01T05:29:60.125+05:30' },
       {
         ...queueJob,
         id: 'j2',
@@ -57,6 +57,14 @@ describe('review-api client', () => {
     ['repeated ID', { familyId: auth.familyId, jobs: [queueJob, queueJob] }],
     ['unknown status', { familyId: auth.familyId, jobs: [{ ...queueJob, status: 'complete' }] }],
     ['invalid date', { familyId: auth.familyId, jobs: [{ ...queueJob, updatedAt: 'yesterday' }] }],
+    [
+      'out-of-range local hour',
+      { familyId: auth.familyId, jobs: [{ ...queueJob, createdAt: '2016-12-31T24:59:60+01:00' }] },
+    ],
+    [
+      'out-of-range local minute',
+      { familyId: auth.familyId, jobs: [{ ...queueJob, updatedAt: '2016-12-31T23:60:60+00:01' }] },
+    ],
     [
       'missing nullable field',
       { familyId: auth.familyId, jobs: [{ ...queueJob, sourceRef: undefined }] },

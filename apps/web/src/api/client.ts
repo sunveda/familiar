@@ -1,4 +1,5 @@
 import { fullFormats } from 'ajv-formats/dist/formats.js';
+import { hasValidLocalClock } from '../../../../packages/shared/src/local-clock';
 import { consentScopes, jobActivityKinds, jobKinds, jobStatuses } from './types';
 import type {
   ApprovedLesson,
@@ -17,7 +18,7 @@ import type {
 // Use the API contract's date-time validator without bundling the schema compiler.
 const receiptDateTime = fullFormats['date-time'] as { validate: (value: string) => boolean };
 function isReceiptTime(value: unknown): value is string {
-  return typeof value === 'string' && receiptDateTime.validate(value);
+  return typeof value === 'string' && receiptDateTime.validate(value) && hasValidLocalClock(value);
 }
 
 /** Thrown for any non-2xx response or refused request. `code` mirrors the server `error` field. */
