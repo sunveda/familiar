@@ -31,6 +31,8 @@ Repo: https://github.com/sunveda/familiar
 
 ## Current status (2026-12-03)
 
+- [Draft PR #79](https://github.com/sunveda/familiar/pull/79) checks the selected job’s preview through the [family-scoped preview endpoint](api-contracts.md#check-a-guardian-job-preview). The local service returns its synthetic receipt after checking ownership.
+
 - [Draft PR #78](https://github.com/sunveda/familiar/pull/78) opens the selected review job through its family-scoped v1 detail route. Guardians can reopen the recorded decision ID for an approved or rejected job. [Job detail API](api-contracts.md#read-one-guardian-job)
 
 - [Draft PR #77](https://github.com/sunveda/familiar/pull/77) moves guardian Review to the versioned family jobs list. API clients can read the entire queue or page through its current statuses. [Guardian queue API](api-contracts.md#paging-the-guardian-queue)

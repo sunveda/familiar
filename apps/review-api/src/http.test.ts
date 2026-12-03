@@ -1,3 +1,4 @@
+import { mediaNotServedBody } from './flow';
 /**
  * HTTP stubs for guardian review. Never streams preview bytes.
  */
@@ -619,6 +620,35 @@ describe('review-api HTTP stubs', () => {
     assert.equal(res.status, 401);
     const body = (await res.json()) as { error: string };
     assert.equal(body.error, 'missing_guardian');
+  });
+
+  test('versioned preview scopes the demo response and never serves media', async () => {
+    const id = 'preview /例%2F';
+    store.putJob(job({ id, familyId: 'fam_1' }));
+    const preview = (family: string, encodedId: string) =>
+      base + '/v1/families/' + family + '/jobs/' + encodedId + '/preview';
+    for (const [path, headers, status, error] of [
+      [preview('fam_1', '%zz'), {}, 401, 'missing_guardian'],
+      [preview('fam_1', '%zz'), stubAuth, 400, 'invalid_resource_id'],
+      [preview('fam_2', 'job_fam2'), stubAuth, 403, 'wrong_family'],
+      [preview('fam_1', 'job_fam2'), stubAuth, 404, 'not_found'],
+      [preview('fam_1', 'unknown'), stubAuth, 404, 'not_found'],
+    ] as const) {
+      const res = await fetch(path, { headers });
+      assert.equal(res.status, status);
+      assert.equal(res.headers.get('cache-control'), 'private, no-store');
+      assert.deepEqual(await res.json(), { error });
+    }
+    const scoped = await fetch(preview('fam_1', encodeURIComponent(id)), { headers: stubAuth });
+    const original = await fetch(base + '/jobs/' + encodeURIComponent(id) + '/preview', {
+      headers: stubAuth,
+    });
+    assert.equal(scoped.status, 501);
+    assert.equal(scoped.headers.get('cache-control'), 'private, no-store');
+    assert.equal(scoped.headers.get('content-type'), 'application/json');
+    const receipt = await scoped.json();
+    assert.deepEqual(receipt, await original.json());
+    assert.deepEqual(receipt, { ...mediaNotServedBody, jobId: id });
   });
 
   describe('media/preview auth ordering (401 → 404 → 403 → 501)', () => {

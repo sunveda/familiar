@@ -544,7 +544,7 @@ export function createReviewApiClient(opts: ClientOptions): ReviewApiClient {
       return r.body as TransitionResult;
     },
     async getPreview(id) {
-      const r = await request('GET', `/jobs/${enc(id)}/preview`, { preview: true });
+      const r = await request('GET', jobsPath() + '/' + enc(id) + '/preview', { preview: true });
       if (r.status !== 501) return { available: true };
       const stub = r.body as { error?: string; media?: string; jobId?: string } | null;
       const matched =

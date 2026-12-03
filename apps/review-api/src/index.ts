@@ -125,7 +125,9 @@ export function createRouter(
 
     const familyRead =
       method === 'GET' &&
-      /^\/v1\/families\/([^/]+)\/(?:approved-lessons|jobs\/([^/]+)(?:\/(activity))?)\/?$/.exec(url);
+      /^\/v1\/families\/([^/]+)\/(?:approved-lessons|jobs\/([^/]+)(?:\/(activity|preview))?)\/?$/.exec(
+        url,
+      );
     const queueRead = method === 'GET' ? /^\/v1\/(families)\/([^/]+)\/(jobs)\/?$/.exec(url) : null;
     if (familyRead || queueRead) res.setHeader('Cache-Control', 'private, no-store');
     const ctx = requireStubAuth(req, res);
@@ -147,10 +149,11 @@ export function createRouter(
         json(res, 403, { error: 'wrong_family' });
         return;
       }
-      if (jobId !== undefined && !familyRead[3]) {
+      if (jobId !== undefined && familyRead[3] !== 'activity') {
         const detail = getFamilyJob(store, jobId, ctx.familyId);
-        if (detail.ok) json(res, 200, detail.value);
-        else json(res, 404, { error: 'not_found' });
+        if (!detail.ok) json(res, 404, { error: 'not_found' });
+        else if (familyRead[3] === 'preview') json(res, 501, { ...mediaNotServedBody, jobId });
+        else json(res, 200, detail.value);
         return;
       }
       const result =

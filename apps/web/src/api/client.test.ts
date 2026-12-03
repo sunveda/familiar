@@ -175,6 +175,25 @@ describe('review-api client', () => {
     expect(await c.getPreview('j1')).toEqual({ available: false, reason: 'not_implemented' });
   });
 
+  it('checks the preview for the selected family and encoded job ID', async () => {
+    const id = 'a/%2F';
+    const f = mockFetch(501, { error: 'not_implemented', media: 'not_served', jobId: id });
+    const c = createReviewApiClient({
+      baseUrl: '/api',
+      auth: { familyId: 'f/a', guardianId: 'g' },
+      fetch: f,
+    });
+    expect(await c.getPreview(id)).toEqual({
+      available: false,
+      reason: 'not_implemented',
+      demoJobId: id,
+    });
+    expect(f).toHaveBeenCalledWith(
+      '/api/v1/families/f%2Fa/jobs/a%2F%252F/preview',
+      expect.objectContaining({ method: 'GET' }),
+    );
+  });
+
   it('url-encodes ids and POSTs approve', async () => {
     const f = mockFetch(200, { job: {}, intendedAudit: {} });
     const c = createReviewApiClient({ baseUrl: '/api', auth, fetch: f });

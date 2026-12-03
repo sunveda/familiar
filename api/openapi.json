@@ -1922,6 +1922,69 @@
           }
         }
       }
+    },
+    "/families/{familyId}/jobs/{jobId}/preview": {
+      "get": {
+        "operationId": "getGuardianJobPreview",
+        "summary": "Check the local guardian preview for one job.",
+        "description": "The local service returns a JSON placeholder for an authorized job. No media is served. All responses carry Cache-Control: private, no-store.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/FamilyIdPath"
+          },
+          {
+            "$ref": "#/components/parameters/JobIdPath"
+          }
+        ],
+        "responses": {
+          "400": {
+            "$ref": "#/components/responses/MalformedJobPath"
+          },
+          "401": {
+            "$ref": "#/components/responses/IdentityRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/FamilyPathMismatch"
+          },
+          "404": {
+            "$ref": "#/components/responses/FamilyJobNotFound"
+          },
+          "501": {
+            "description": "The local service has no playable preview.",
+            "headers": {
+              "Cache-Control": {
+                "description": "Guardian job details are private.",
+                "schema": {
+                  "const": "private, no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["error", "media", "detail", "jobId"],
+                  "properties": {
+                    "error": {
+                      "const": "not_implemented"
+                    },
+                    "media": {
+                      "const": "not_served"
+                    },
+                    "detail": {
+                      "type": "string"
+                    },
+                    "jobId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
