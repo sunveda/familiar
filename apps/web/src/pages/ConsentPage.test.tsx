@@ -66,6 +66,50 @@ describe('guardian consent receipt history', () => {
     expect(screen.getByText('Revoked')).toBeVisible();
     expect(screen.getByText('2026-02-01T00:00:00Z')).toBeVisible();
   });
+  it('starts a new filter at the newest page and retains it through receipt details', async () => {
+    const withdrawn = { ...receipt, id: 'withdrawn-first', revokedAt: '2026-02-01T00:00:00Z' };
+    const older = { ...withdrawn, id: 'withdrawn-older' };
+    mount(async (url) => {
+      const { pathname, searchParams } = new URL(url, 'http://localhost');
+      if (pathname.endsWith('/enrollments')) return json({ enrollments: [] });
+      if (pathname.endsWith('/withdrawn-older')) return json({ consent: older });
+      const status = searchParams.get('status');
+      if (status === 'withdrawn')
+        return json(
+          searchParams.has('cursor')
+            ? { consents: [older], nextCursor: null }
+            : { consents: [withdrawn], nextCursor: withdrawn.id },
+        );
+      expect(searchParams.has('cursor')).toBe(false);
+      return json({ consents: status === 'active' ? [] : [receipt], nextCursor: null });
+    });
+    const filter = () => screen.getByRole('combobox', { name: 'Receipt status' });
+    await screen.findByRole('button', { name: receipt.id });
+    await userEvent.selectOptions(filter(), 'withdrawn');
+    await userEvent.click(await screen.findByRole('button', { name: 'Older receipts' }));
+    await userEvent.click(await screen.findByRole('button', { name: older.id }));
+    await screen.findByText('Guardian preview');
+    await userEvent.click(screen.getByRole('button', { name: 'Back to receipts' }));
+    expect(await screen.findByRole('button', { name: older.id })).toBeVisible();
+    expect(filter()).toHaveValue('withdrawn');
+    await userEvent.selectOptions(filter(), 'active');
+    expect(await screen.findByText('No receipts match this status.')).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Newer receipts' })).toBeNull();
+    await userEvent.selectOptions(filter(), '');
+    expect(await screen.findByRole('button', { name: receipt.id })).toBeVisible();
+  });
+
+  it('refuses an active receipt returned for the withdrawn filter', async () => {
+    mount(async () => json({ consents: [receipt], nextCursor: null }));
+    await screen.findByRole('button', { name: receipt.id });
+    await userEvent.selectOptions(
+      screen.getByRole('combobox', { name: 'Receipt status' }),
+      'withdrawn',
+    );
+    expect(await screen.findByRole('alert')).toBeVisible();
+    expect(screen.queryByRole('button', { name: receipt.id })).toBeNull();
+  });
+
   it('refuses a malformed or mis-scoped history before rendering any receipt', async () => {
     let invalid: unknown = null;
     mount(async () => json({ consents: [receipt, invalid], nextCursor: null }));

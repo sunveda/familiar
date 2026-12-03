@@ -52,6 +52,8 @@ Open a consent receipt and choose **Delete enrollment** beside the selected enro
 
 ### Grant consent in the local demo
 
+Use **Receipt status** to show active or withdrawn receipts across the full history. Changing the status starts at the newest matching receipts. Returning from receipt details retains the filter and reads that page again.
+
 Choose **New demo consent** to read the version and wording returned by the local policy service. Select each purpose individually, affirm the selection and choose **Record my demo consent**. Editing a purpose clears the affirmation. A successful response shows the receipt ID and its current status. **Open receipt details** loads its linked enrollments and withdrawal action.
 
 If the response is lost, **Retry this selection** submits the same purposes and request key while the form remains open. If you leave the form, check your receipt history before making another grant. The Japanese interface displays the service's original English policy text alongside the Japanese purpose labels.

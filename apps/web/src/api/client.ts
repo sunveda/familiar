@@ -8,6 +8,7 @@ import type {
   AuditEventLike,
   ConsentPage,
   ConsentPolicy,
+  ReceiptStatus,
   ConsentScope,
   ConsentRecordView,
   EnrollmentView,
@@ -56,7 +57,7 @@ export interface ReviewApiClient {
   health(): Promise<{ ok: boolean; service: string }>;
   consentPolicy(): Promise<ConsentPolicy>;
   grantConsent(version: string, scopes: ConsentScope[], key: string): Promise<ConsentRecordView>;
-  listReceipts(cursor: string | null): Promise<ConsentPage>;
+  listReceipts(cursor: string | null, status?: ReceiptStatus): Promise<ConsentPage>;
   receiptDetails(
     id: string,
   ): Promise<{ consent: ConsentRecordView; enrollments: EnrollmentView[] }>;
@@ -390,14 +391,17 @@ export function createReviewApiClient(opts: ClientOptions): ReviewApiClient {
         throw new ApiError(502, 'invalid_grant_receipt', null);
       return receipt;
     },
-    async listReceipts(cursor) {
+    async listReceipts(cursor, status) {
       const params = new URLSearchParams({ limit: '10' });
+      if (status) params.set('status', status);
       if (cursor !== null) params.set('cursor', cursor);
       const r = await request('GET', '/v1/consents?' + params.toString());
       const page = r.body as ConsentPage | null;
       if (
         !Array.isArray(page?.consents) ||
         !page.consents.every(validReceipt) ||
+        (status &&
+          !page.consents.every((row) => (row.revokedAt === null) === (status === 'active'))) ||
         !(page.nextCursor === null || typeof page.nextCursor === 'string')
       )
         throw new ApiError(502, 'invalid_receipt_list', null);
