@@ -31,6 +31,8 @@ Repo: https://github.com/sunveda/familiar
 
 ## Current status (2026-12-03)
 
+- [Draft PR #76](https://github.com/sunveda/familiar/pull/76) lets guardians browse approved lessons a page at a time. Each page checks current consent and enrollment. The original unpaged catalog call remains available.
+
 - [Draft PR #75](https://github.com/sunveda/familiar/pull/75) orders catalog approvals across a leap second while preserving each recorded timestamp. Equivalent offsets share the same position in time, with job ID breaking ties. [Approved lesson catalog contract](api-contracts.md#read-the-approved-lesson-catalog).
 
 ## Earlier status (2026-11-30)

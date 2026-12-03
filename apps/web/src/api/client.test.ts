@@ -107,6 +107,61 @@ describe('approved lesson catalog responses', () => {
       status: 502,
       code: 'invalid_approved_lessons',
     });
+    const paged = createReviewApiClient({
+      baseUrl: '/api',
+      auth,
+      fetch: mockFetch(200, { ...(response as object), nextCursor: null }),
+    });
+    await expect(paged.listApprovedLessonsPage()).rejects.toMatchObject({
+      status: 502,
+      code: 'invalid_approved_lessons',
+    });
+  });
+  it('keeps unpaged reads compatible and encodes the opaque paging cursor', async () => {
+    const calls: string[] = [];
+    const cursor = 'opaque +/%日本';
+    const client = createReviewApiClient({
+      baseUrl: '/api',
+      auth,
+      fetch: async (url, init) => {
+        expect(init?.method).toBe('GET');
+        expect(init?.cache).toBe('no-store');
+        expect(new Headers(init?.headers).get('x-family-id')).toBe(auth.familyId);
+        calls.push(url);
+        if (!url.includes('?')) return Response.json(catalog);
+        return Response.json({ ...catalog, nextCursor: null });
+      },
+    });
+    expect(await client.listApprovedLessons()).toEqual([lesson]);
+    expect(await client.listApprovedLessonsPage(cursor)).toEqual({
+      lessons: [lesson],
+      nextCursor: null,
+    });
+    expect(calls).toEqual([
+      '/api/v1/families/fam_1/approved-lessons',
+      '/api/v1/families/fam_1/approved-lessons?limit=25&cursor=opaque+%2B%2F%25%E6%97%A5%E6%9C%AC',
+    ]);
+  });
+
+  it.each([
+    ['missing continuation field', catalog],
+    ['extra property but missing cursor', { ...catalog, other: null }],
+    ['unexpected type', { ...catalog, nextCursor: 123 }],
+    ['whitespace cursor', { ...catalog, nextCursor: ' ' }],
+    ['repeated cursor', { ...catalog, nextCursor: 'last-page' }],
+    [
+      'too many rows',
+      {
+        ...catalog,
+        nextCursor: null,
+        lessons: Array.from({ length: 26 }, (_, i) => ({ ...lesson, jobId: 'job-' + i })),
+      },
+    ],
+  ])('rejects a paged response with %s', async (_label, data) => {
+    const client = createReviewApiClient({ baseUrl: '/api', auth, fetch: mockFetch(200, data) });
+    await expect(client.listApprovedLessonsPage('last-page')).rejects.toMatchObject({
+      code: 'invalid_approved_lessons',
+    });
   });
 });
 

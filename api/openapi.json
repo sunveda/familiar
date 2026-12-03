@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Familiar local guardian API",
-    "version": "1.8.0",
+    "version": "1.9.0",
     "description": "Synthetic local review service. The two demo headers are claimed identifiers. Production guardian authentication is pending."
   },
   "servers": [
@@ -1591,7 +1591,7 @@
       "get": {
         "operationId": "listApprovedLessons",
         "summary": "List approved lesson metadata for guardians in the claimed family.",
-        "description": "Reads the current catalog of eligible, guardian-approved lessons. The response contains source references and approval times. The local service provides no media playback.",
+        "description": "Reads eligible guardian-approved lessons in descending approval time and ascending job ID for equal instants. With no query the response contains every eligible lesson. A limit or cursor requests one page. Every read checks current eligibility.",
         "parameters": [
           {
             "name": "familyId",
@@ -1603,11 +1603,31 @@
               "minLength": 1,
               "pattern": "\\S"
             }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "Maximum lessons per page, written as an unpadded positive decimal integer. A cursor alone requests 25 lessons.",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "description": "Opaque family-specific position from nextCursor. URL-encode and pass the value unchanged to continue after the original approval, including after its consent is withdrawn.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "pattern": "\\S"
+            }
           }
         ],
         "responses": {
           "200": {
-            "description": "Current approved lessons for this family. An empty array means no lessons qualify.",
+            "description": "The complete catalog for a request without a query, or a page with nextCursor for a request with limit or cursor. A null nextCursor marks the final page.",
             "headers": {
               "Cache-Control": {
                 "description": "Guardian catalog metadata is private.",
@@ -1619,20 +1639,32 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ApprovedLessons"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/ApprovedLessons"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ApprovedLessonsPage"
+                    }
+                  ]
                 }
               }
             }
           },
           "400": {
-            "description": "The family identifier is malformed.",
+            "description": "Malformed family identifier, unsupported or repeated query parameters, invalid limit, or an empty, malformed, unknown or foreign cursor.",
             "content": {
               "application/json": {
                 "schema": {
                   "type": "object",
                   "properties": {
                     "error": {
-                      "const": "invalid_resource_id"
+                      "type": "string",
+                      "enum": [
+                        "invalid_resource_id",
+                        "invalid_approved_lesson_query",
+                        "invalid_approved_lesson_cursor"
+                      ]
                     }
                   },
                   "required": ["error"],
@@ -2124,6 +2156,28 @@
         "required": ["job"],
         "additionalProperties": false
       },
+      "ApprovedLesson": {
+        "type": "object",
+        "properties": {
+          "jobId": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "\\S"
+          },
+          "sourceRef": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Opaque registered lesson reference.",
+            "pattern": "\\S"
+          },
+          "approvedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": ["jobId", "sourceRef", "approvedAt"],
+        "additionalProperties": false
+      },
       "ApprovedLessons": {
         "type": "object",
         "properties": {
@@ -2136,26 +2190,7 @@
             "type": "array",
             "description": "One entry per eligible approved job. Sorted by most recent approval, then by ascending job ID for equal approval times.",
             "items": {
-              "type": "object",
-              "properties": {
-                "jobId": {
-                  "type": "string",
-                  "minLength": 1,
-                  "pattern": "\\S"
-                },
-                "sourceRef": {
-                  "type": "string",
-                  "minLength": 1,
-                  "description": "Opaque registered lesson reference.",
-                  "pattern": "\\S"
-                },
-                "approvedAt": {
-                  "type": "string",
-                  "format": "date-time"
-                }
-              },
-              "required": ["jobId", "sourceRef", "approvedAt"],
-              "additionalProperties": false
+              "$ref": "#/components/schemas/ApprovedLesson"
             },
             "uniqueItems": true
           },
@@ -2164,6 +2199,36 @@
           }
         },
         "required": ["familyId", "lessons", "media"],
+        "additionalProperties": false
+      },
+      "ApprovedLessonsPage": {
+        "type": "object",
+        "properties": {
+          "familyId": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "\\S"
+          },
+          "lessons": {
+            "type": "array",
+            "description": "One entry per eligible approved job. Sorted by most recent approval, then by ascending job ID for equal approval times.",
+            "items": {
+              "$ref": "#/components/schemas/ApprovedLesson"
+            },
+            "uniqueItems": true,
+            "maxItems": 100
+          },
+          "media": {
+            "const": "not_served"
+          },
+          "nextCursor": {
+            "type": ["string", "null"],
+            "minLength": 1,
+            "pattern": "\\S",
+            "description": "Opaque continuation position, or null when this read found no further eligible lessons."
+          }
+        },
+        "required": ["familyId", "lessons", "media", "nextCursor"],
         "additionalProperties": false
       },
       "GuardianJobActivity": {

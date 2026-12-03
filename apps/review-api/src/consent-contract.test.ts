@@ -95,6 +95,49 @@ test('the published guardian API contract describes the running HTTP service', a
       assert.ok(validate(value), ajv.errorsText(validate.errors));
       return value;
     }
+    await t.test('the catalog publishes separate complete and paged response schemas', async () => {
+      const path = '/families/{familyId}/approved-lessons';
+      const url = '/families/' + encodeURIComponent(own.familyId) + '/approved-lessons';
+      const complete = { familyId: own.familyId, lessons: [], media: 'not_served' };
+      const emptyPage = { ...complete, nextCursor: null };
+      assert.deepEqual(await check(path, url, 200), complete);
+      assert.deepEqual(await check(path, url + '?limit=1', 200), emptyPage);
+      assert.deepEqual(await check(path, url + '?limit=0', 400), {
+        error: 'invalid_approved_lesson_query',
+      });
+      assert.deepEqual(await check(path, url + '?cursor=', 400), {
+        error: 'invalid_approved_lesson_cursor',
+      });
+      await check(path, url + '?limit=0', 401, {});
+      await check(path, url + '?limit=0', 403, { ...owner, 'x-family-id': 'another-family' });
+
+      const validateComplete = ajv.compile({
+        components: doc.components,
+        $ref: '#/components/schemas/ApprovedLessons',
+      });
+      const validatePage = ajv.compile({
+        components: doc.components,
+        $ref: '#/components/schemas/ApprovedLessonsPage',
+      });
+      const row = { jobId: 'lesson', sourceRef: 'library:demo/lesson', approvedAt: own.grantedAt };
+      const page = { ...emptyPage, lessons: [row], nextCursor: 'opaque-position' };
+      assert.ok(validateComplete({ ...complete, lessons: [row] }));
+      assert.ok(validatePage(page));
+      assert.equal(validateComplete(page), false);
+      assert.equal(validatePage(complete), false);
+      for (const invalid of [
+        { ...page, nextCursor: ' ' },
+        { ...page, nextCursor: 5 },
+        { ...page, extra: true },
+        { ...page, lessons: [{ ...row, playbackUrl: 'example' }] },
+        {
+          ...page,
+          lessons: Array.from({ length: 101 }, (_, id) => ({ ...row, jobId: String(id) })),
+        },
+      ]) {
+        assert.equal(validatePage(invalid), false);
+      }
+    });
     await t.test(
       'the conversion contract accepts an explicit target and returns the original queue receipt',
       async () => {

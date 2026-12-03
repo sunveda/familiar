@@ -1,6 +1,6 @@
 import { useContext, useEffect, useRef, useState } from 'react';
-import type { ReviewApiClient } from '../api/client';
-import type { ApprovedLesson } from '../api/types';
+import { ApiError, type ReviewApiClient } from '../api/client';
+import type { ApprovedLessonPage } from '../api/types';
 import { errorMessage } from '../errors';
 import { useI18n } from '../i18n';
 import { ReviewNavigation } from '../review-navigation';
@@ -19,7 +19,11 @@ export function ApprovedLessonsPage() {
         {t('nav.approved')}
       </h2>
       {hasAuth ? (
-        <Catalog key={JSON.stringify(settings)} client={client} />
+        <Catalog
+          key={JSON.stringify(settings)}
+          client={client}
+          focusHeading={() => heading.current?.focus()}
+        />
       ) : (
         <p className="warn">{t('home.needSettings')}</p>
       )}
@@ -27,39 +31,55 @@ export function ApprovedLessonsPage() {
   );
 }
 
-function Catalog({ client }: { client: ReviewApiClient }) {
+function Catalog({ client, focusHeading }: { client: ReviewApiClient; focusHeading: () => void }) {
   const { t } = useI18n();
   const navigation = useContext(ReviewNavigation);
-  const [revision, setRevision] = useState(0);
-  const [result, setResult] = useState<{ lessons: ApprovedLesson[] } | { error: unknown }>();
+  const [anchors, setAnchors] = useState<string[]>([]);
+  const [result, setResult] = useState<ApprovedLessonPage | { error: unknown }>();
   useEffect(() => {
     let current = true;
-    client.listApprovedLessons().then(
-      (lessons) => {
-        if (current) setResult({ lessons });
-      },
-      (error) => {
+    async function read() {
+      try {
+        const page = await client.listApprovedLessonsPage(anchors.at(-1));
+        if (!current) return;
+        if (page.nextCursor !== null && anchors.includes(page.nextCursor))
+          throw new ApiError(502, 'invalid_approved_lessons', null);
+        setResult(page);
+      } catch (error) {
         if (current) setResult({ error });
-      },
-    );
+      }
+    }
+    void read();
     return () => {
       current = false;
     };
-  }, [client, revision]);
+  }, [client, anchors]);
+
+  function showPage(nextAnchors: string[]) {
+    setResult(undefined);
+    setAnchors(nextAnchors);
+    focusHeading();
+  }
+  const olderCursor = result && 'lessons' in result ? result.nextCursor : null;
 
   return (
     <>
       <p>{t('approved.description')}</p>
-      <button
-        type="button"
-        disabled={!result}
-        onClick={() => {
-          setResult(undefined);
-          setRevision((n) => n + 1);
-        }}
-      >
-        {t('consent.refresh')}
-      </button>
+      <div className="row">
+        <button type="button" disabled={!result} onClick={() => showPage([])}>
+          {t('consent.refresh')}
+        </button>
+        {anchors.length > 0 && (
+          <button type="button" disabled={!result} onClick={() => showPage(anchors.slice(0, -1))}>
+            {t('approved.newer')}
+          </button>
+        )}
+        {olderCursor && (
+          <button type="button" onClick={() => showPage([...anchors, olderCursor])}>
+            {t('approved.older')}
+          </button>
+        )}
+      </div>
       {!result ? (
         <p role="status">{t('approved.loading')}</p>
       ) : 'error' in result ? (
@@ -67,7 +87,7 @@ function Catalog({ client }: { client: ReviewApiClient }) {
           {errorMessage(result.error, t)}
         </p>
       ) : !result.lessons.length ? (
-        <p role="status">{t('approved.empty')}</p>
+        <p role="status">{t(anchors.length ? 'approved.emptyPage' : 'approved.empty')}</p>
       ) : (
         <table className="approved-lessons" aria-labelledby="approved-title">
           <thead>

@@ -265,3 +265,134 @@ test('catalog reads authenticate before validating scoped family paths', async (
   await check('%zz', headers, 400, 'invalid_resource_id');
   await check('other', headers, 403, 'wrong_family');
 });
+
+test('paged catalog uses historical approvals as exclusive exact-time boundaries and rechecks each lesson', async (t) => {
+  const store = fixture();
+  const times = [
+    ['newest', '2017-01-01T00:00:00Z'],
+    ['anchor /同%2F', '2016-12-31T23:59:60.120000000000000001Z'],
+    ['equal-a', '2017-01-01T05:29:60.12+05:30'],
+    ['equal-b', '2016-12-31T23:59:60.120000Z'],
+    ['before-leap', '2016-12-31T23:59:59.99999999999999Z'],
+  ] as const;
+  function approve(id: string, at: string) {
+    const target = { ...enrollment, id: 'parent-' + id };
+    store.putEnrollment(target);
+    store.putJob(review(id, { targetEnrollmentId: target.id }));
+    assert.ok(approveJob(store, id, at, owner, family).ok);
+  }
+  for (const [id, at] of [...times].reverse()) approve(id, at);
+  const url =
+    (await serve(t, store)) + '/v1/families/' + encodeURIComponent(family) + '/approved-lessons';
+  const headers = { 'x-family-id': family, 'x-guardian-id': owner };
+  async function read(query: string) {
+    const response = await fetch(url + query, { headers });
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get('cache-control'), 'private, no-store');
+    return response.json();
+  }
+  type JobIdentity = { jobId: string };
+  const legacy = await read('');
+  assert.deepEqual(Object.keys(legacy).sort(), ['familyId', 'lessons', 'media']);
+  assert.deepEqual(
+    legacy.lessons.map((row: JobIdentity) => row.jobId),
+    times.map(([id]) => id),
+  );
+  const first = await read('?limit=2');
+  assert.deepEqual(first.lessons, legacy.lessons.slice(0, 2));
+  assert.equal(typeof first.nextCursor, 'string');
+  // The first page's last approval becomes ineligible, as does a later row.
+  for (const id of ['anchor /同%2F', 'equal-b']) {
+    const target = store.getEnrollment('parent-' + id)!;
+    store.putEnrollment({ ...target, status: 'revoked', revokedAt: latest });
+  }
+  approve('inserted-before-anchor', '2017-01-01T00:30:00Z');
+  approve('equal-c', '2016-12-31T22:29:60.12-01:30');
+  const second = await read('?' + new URLSearchParams({ cursor: first.nextCursor, limit: '2' }));
+  assert.deepEqual(
+    second.lessons.map((row: JobIdentity) => row.jobId),
+    ['equal-a', 'equal-c'],
+  );
+  assert.equal(typeof second.nextCursor, 'string');
+  const last = await read('?' + new URLSearchParams({ cursor: second.nextCursor }));
+  assert.deepEqual(
+    last.lessons.map((row: JobIdentity) => row.jobId),
+    ['before-leap'],
+  );
+  assert.equal(last.nextCursor, null);
+  // Making the original job eligible again with a newer decision cannot move its old cursor.
+  approve('anchor /同%2F', '2017-01-01T01:30:00Z');
+  assert.deepEqual(
+    await read('?' + new URLSearchParams({ cursor: first.nextCursor, limit: '2' })),
+    second,
+  );
+  store.putConsent({ ...consent, revokedAt: latest });
+  assert.deepEqual(await read('?' + new URLSearchParams({ cursor: first.nextCursor })), {
+    familyId: family,
+    media: 'not_served',
+    lessons: [],
+    nextCursor: null,
+  });
+});
+
+test('catalog pages validate scoped cursors and limits after authorization, with cursor-only default 25', async (t) => {
+  const store = fixture();
+  for (let i = 0; i < 28; i++) {
+    const id = 'job-' + String(i).padStart(2, '0');
+    store.putJob(review(id));
+    assert.ok(approveJob(store, id, latest, owner, family).ok);
+  }
+  const base = await serve(t, store);
+  const path = (familyId: string) =>
+    base + '/v1/families/' + encodeURIComponent(familyId) + '/approved-lessons';
+  const headers = { 'x-family-id': family, 'x-guardian-id': owner };
+  const first = await (await fetch(path(family) + '?limit=1', { headers })).json();
+  const cursor = new URLSearchParams({ cursor: first.nextCursor });
+  const second = await (await fetch(path(family) + '?' + cursor, { headers })).json();
+  assert.equal(second.lessons.length, 25);
+  assert.equal(second.lessons[0].jobId, 'job-01');
+  assert.equal(second.lessons[24].jobId, 'job-25');
+  const complete = await (await fetch(path(family) + '?limit=100', { headers })).json();
+  assert.equal(complete.lessons.length, 28);
+  assert.equal(complete.nextCursor, null);
+  async function failure(
+    query: string,
+    status: number,
+    error: string,
+    familyId = family,
+    auth: Record<string, string> = headers,
+  ) {
+    const response = await fetch(path(familyId) + '?' + query, { headers: auth });
+    assert.equal(response.status, status);
+    assert.equal(response.headers.get('cache-control'), 'private, no-store');
+    assert.deepEqual(await response.json(), { error });
+  }
+  for (const query of [
+    'limit=',
+    'limit=-1',
+    'limit=00',
+    'limit=01',
+    'limit=1.1',
+    'limit=101',
+    'limit=1&limit=2',
+    'cursor=a&cursor=b',
+    'unknown=value',
+    'limit=2&other=1',
+  ])
+    await failure(query, 400, 'invalid_approved_lesson_query');
+  for (const query of ['cursor=', 'cursor=%zz', 'cursor=abc', 'cursor=' + first.nextCursor + '='])
+    await failure(query, 400, 'invalid_approved_lesson_cursor');
+  for (const [at, id] of [
+    [latest, 'missing-job'],
+    [before, 'job-00'],
+  ]) {
+    const edited = Buffer.from(JSON.stringify([family, at, id])).toString('base64url');
+    await failure('cursor=' + edited, 400, 'invalid_approved_lesson_cursor');
+  }
+  await failure(cursor.toString(), 400, 'invalid_approved_lesson_cursor', 'another-family', {
+    ...headers,
+    'x-family-id': 'another-family',
+  });
+  await failure('limit=bad', 403, 'wrong_family', 'another-family');
+  await failure('cursor=', 401, 'missing_guardian', family, {});
+});
