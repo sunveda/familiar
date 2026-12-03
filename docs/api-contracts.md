@@ -92,7 +92,7 @@ Caveats, stated plainly:
 
 ### Consent history
 
-`GET /consents` returns `{ consents, nextCursor }` under the current stub family and guardian headers. Each row has the same fields as the individual receipt. Results are newest first by grant instant, then ascending receipt ID. Omit `status` to include all receipts, or use `active` or `withdrawn`. The default page size is 25 and `limit` accepts 1–100. Pass the URL-encoded last receipt ID from `nextCursor` to continue. A null cursor ends the list.
+`GET /consents` returns `{ consents, nextCursor }` under the current stub family and guardian headers. Each row has the same fields as the individual receipt. Results are newest first by grant instant, including fractional seconds and leap seconds. Receipts granted at the same instant sort by ascending ID. Responses preserve the original timestamp and UTC offset. Omit `status` to include all receipts, or use `active` or `withdrawn`. The default page size is 25 and `limit` accepts 1–100. Pass the URL-encoded last receipt ID from `nextCursor` to continue. A null cursor ends the list.
 
 Withdrawing a receipt between page requests preserves its position as a cursor. Refresh from the first page to see new grants. Authentication precedes query validation. Unknown and out-of-scope cursors share the same `400 invalid_consent_cursor` response. Invalid filters, limits, unknown parameters and repeated parameters return `400 invalid_consent_query`.
 

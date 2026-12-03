@@ -1,4 +1,9 @@
-import { isAuditTime } from './audit-time';
+import {
+  compareNewestFirst,
+  isAuditTime,
+  recordedPosition,
+  type RecordedPosition,
+} from './audit-time';
 import { isExternalSourceRef, type AuditEvent } from '../../../packages/shared/src/index';
 import { currentLessonConsent } from './prepare-demo-review';
 import type { ReviewStore } from './store';
@@ -7,32 +12,6 @@ interface ApprovedLesson {
   jobId: string;
   sourceRef: string;
   approvedAt: string;
-}
-
-function approvalInstant(timestamp: string) {
-  // The schema already validated the date and clock fields. Convert just the
-  // local minute to UTC so that second 60 stays between :59 and the next :00.
-  const midnight = Date.parse(timestamp.slice(0, 10) + 'T00:00:00Z') / 60_000;
-  const localMinute =
-    midnight + Number(timestamp.slice(11, 13)) * 60 + Number(timestamp.slice(14, 16));
-  const zone = /([+-])(\d{2})(?::?(\d{2}))?$/.exec(timestamp);
-  const offset = zone
-    ? (zone[1] === '-' ? -1 : 1) * (Number(zone[2]) * 60 + Number(zone[3] ?? 0))
-    : 0;
-  // Omitted fractional places and trailing zeroes have equal value. Compare the
-  // significant digits as text so precision does not depend on a float or Date.
-  const fraction = /\.(\d*[1-9])/.exec(timestamp)?.[1] ?? '';
-  return { utcMinute: localMinute - offset, second: Number(timestamp.slice(17, 19)), fraction };
-}
-
-type ApprovalPosition = { jobId: string; instant: ReturnType<typeof approvalInstant> };
-
-function compareApprovals(a: ApprovalPosition, b: ApprovalPosition): number {
-  const time = b.instant.utcMinute - a.instant.utcMinute || b.instant.second - a.instant.second;
-  if (time !== 0) return time;
-  if (a.instant.fraction !== b.instant.fraction)
-    return a.instant.fraction > b.instant.fraction ? -1 : 1;
-  return a.jobId < b.jobId ? -1 : a.jobId > b.jobId ? 1 : 0;
 }
 
 function isGuardianApproval(event: AuditEvent): event is AuditEvent & { subjectRef: string } {
@@ -47,7 +26,7 @@ function isGuardianApproval(event: AuditEvent): event is AuditEvent & { subjectR
 }
 
 /** Family-facing metadata requires both a guardian's recorded decision and current consent. */
-export function approvedLessons(store: ReviewStore, familyId: string, after?: ApprovalPosition) {
+export function approvedLessons(store: ReviewStore, familyId: string, after?: RecordedPosition) {
   const lessons = new Map<string, ApprovedLesson>();
   for (const event of store.listAuditsByFamily(familyId)) {
     if (!isGuardianApproval(event)) continue;
@@ -68,11 +47,10 @@ export function approvedLessons(store: ReviewStore, familyId: string, after?: Ap
   const ordered = [...lessons.values()]
     .map((lesson) => ({
       lesson,
-      jobId: lesson.jobId,
-      instant: approvalInstant(lesson.approvedAt),
+      ...recordedPosition(lesson.jobId, lesson.approvedAt),
     }))
-    .filter((row) => !after || compareApprovals(row, after) > 0)
-    .sort(compareApprovals);
+    .filter((row) => !after || compareNewestFirst(row, after) > 0)
+    .sort(compareNewestFirst);
   return { familyId, lessons: ordered.map((row) => row.lesson), media: 'not_served' };
 }
 
@@ -84,7 +62,7 @@ function readCursor(
   store: ReviewStore,
   familyId: string,
   token: string,
-): ApprovalPosition | undefined {
+): RecordedPosition | undefined {
   let value: unknown;
   try {
     value = JSON.parse(Buffer.from(token, 'base64url').toString('utf8'));
@@ -110,7 +88,7 @@ function readCursor(
         event.at === approvedAt &&
         isGuardianApproval(event),
     );
-  return known ? { jobId, instant: approvalInstant(approvedAt) } : undefined;
+  return known ? recordedPosition(jobId, approvedAt) : undefined;
 }
 
 export function readApprovedLessons(store: ReviewStore, familyId: string, params: URLSearchParams) {

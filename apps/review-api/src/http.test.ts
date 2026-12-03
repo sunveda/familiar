@@ -829,6 +829,27 @@ describe('review-api HTTP stubs', () => {
     });
     assert.equal(res.status, 403);
   });
+  test('pages grant instants through fractional seconds, equal offsets and a leap second', async () => {
+    const familyId = 'receipt-chronology';
+    const headers = { ...stubAuth, 'x-family-id': familyId };
+    const own = (id: string, grantedAt: string) => consent({ id, grantedAt, familyId });
+    const earlier = own('a-earlier', '2016-12-31T23:59:59.9991Z');
+    const later = own('z-later', '2016-12-31T23:59:59.9999Z');
+    const leapA = own('a-leap', '2017-01-01T05:29:60+05:30');
+    const leapB = own('b-leap', '2016-12-31T23:59:60Z');
+    const midnight = own('midnight', '2017-01-01T00:00:00Z');
+    for (const row of [earlier, leapB, later, midnight, leapA]) store.putConsent(row);
+    const page = async (after = '') => {
+      const query = new URLSearchParams({ limit: '2', status: 'active' });
+      if (after) query.set('cursor', after);
+      const response = await fetch(base + '/consents?' + query, { headers });
+      assert.equal(response.status, 200);
+      return response.json();
+    };
+    assert.deepEqual(await page(), { consents: [midnight, leapA], nextCursor: leapA.id });
+    assert.deepEqual(await page(leapA.id), { consents: [leapB, later], nextCursor: later.id });
+    assert.deepEqual(await page(later.id), { consents: [earlier], nextCursor: null });
+  });
   test('pages the guardian’s receipts across withdrawals and hides other owners', async () => {
     const familyId = 'receipt-history';
     const headers = { ...stubAuth, 'x-family-id': familyId };

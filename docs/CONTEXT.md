@@ -31,6 +31,8 @@ Repo: https://github.com/sunveda/familiar
 
 ## Current status (2026-12-03)
 
+- Consent history preserves chronological order across sub-millisecond grants and leap seconds when paging. [Draft PR #87](https://github.com/sunveda/familiar/pull/87)
+
 - Leaving an unsubmitted grant returns to the same consent history page. After attempting a grant, guardians can check the newest receipts across statuses. [Draft PR #86](https://github.com/sunveda/familiar/pull/86)
 
 - [Draft PR #85](https://github.com/sunveda/familiar/pull/85) checks consent history page boundaries before displaying a guardian’s receipts. Refresh retries the current page.

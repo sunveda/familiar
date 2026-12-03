@@ -1,4 +1,5 @@
 import { consentIsActive, type AuthContext } from '../../../packages/shared/src/index';
+import { compareNewestFirst, recordedPosition } from './audit-time';
 import type { ReviewStore } from './store';
 
 /** The cursor names a receipt owned by this guardian, even if its status has since changed. */
@@ -15,11 +16,11 @@ export function consentHistory(store: ReviewStore, ctx: AuthContext, params: URL
   )
     return { status: 400, body: { error: 'invalid_consent_query' } };
 
-  const receipts = store.listGuardianConsents(ctx.familyId, ctx.guardianId).sort((a, b) => {
-    const time = Date.parse(b.grantedAt) - Date.parse(a.grantedAt);
-    if (time !== 0) return time;
-    return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
-  });
+  const receipts = store
+    .listGuardianConsents(ctx.familyId, ctx.guardianId)
+    .map((receipt) => ({ receipt, ...recordedPosition(receipt.id, receipt.grantedAt) }))
+    .sort(compareNewestFirst)
+    .map(({ receipt }) => receipt);
   const anchor = cursor === null ? -1 : receipts.findIndex((record) => record.id === cursor);
   if (cursor !== null && anchor === -1)
     return { status: 400, body: { error: 'invalid_consent_cursor' } };
