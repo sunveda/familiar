@@ -1,5 +1,5 @@
 import { useContext, useEffect, useRef, useState } from 'react';
-import type { ReviewApiClient } from '../api/client';
+import { ApiError, type ReviewApiClient } from '../api/client';
 import type { GuardianJobView } from '../api/types';
 import { errorMessage } from '../errors';
 import { useI18n } from '../i18n';
@@ -38,28 +38,36 @@ function Queue({
   const [view, setView] = useState<'pending' | 'queued' | 'decided'>(
     initialJob?.from === 'approved' ? 'decided' : initialJob ? 'queued' : 'pending',
   );
-  const [jobs, setJobs] = useState<GuardianJobView[]>();
+  const [anchors, setAnchors] = useState<string[]>([]);
+  const [page, setPage] = useState<{ jobs: GuardianJobView[]; nextCursor: string | null }>();
   const [selected, setSelected] = useState(initialJob?.id ?? null);
   const navigation = useContext(ReviewNavigation);
   const [error, setError] = useState<{ cause: unknown }>();
-  const [refresh, setRefresh] = useState(0);
+  const filter = useRef<HTMLSelectElement>(null);
   useEffect(() => {
     if (selected !== null) return;
     let current = true;
     setError(undefined);
-    setJobs(undefined);
-    client.listJobs().then(
-      (items) => {
-        if (current) setJobs(items);
-      },
-      (cause) => {
+    setPage(undefined);
+    async function read() {
+      try {
+        const result =
+          view === 'pending'
+            ? await client.listPendingJobsPage(anchors.at(-1))
+            : { jobs: await client.listJobs(), nextCursor: null };
+        if (!current) return;
+        if (result.nextCursor && anchors.includes(result.nextCursor))
+          throw new ApiError(502, 'invalid_job_list', null);
+        setPage(result);
+      } catch (cause) {
         if (current) setError({ cause });
-      },
-    );
+      }
+    }
+    void read();
     return () => {
       current = false;
     };
-  }, [client, refresh, selected]);
+  }, [client, selected, view, anchors]);
 
   if (selected !== null) {
     const backToCatalog = initialJob?.from === 'approved' ? navigation?.backToApproved : undefined;
@@ -80,7 +88,14 @@ function Queue({
       />
     );
   }
-  const visible = jobs?.filter((job) => {
+  function showPage(next: string[]) {
+    setPage(undefined);
+    setError(undefined);
+    setAnchors(next);
+    filter.current?.focus();
+  }
+  const nextCursor = page?.nextCursor;
+  const visible = page?.jobs.filter((job) => {
     if (view === 'queued') return canPrepare(job);
     if (view === 'pending') return job.status === 'needs_review';
     return job.status === 'approved' || job.status === 'rejected';
@@ -89,7 +104,14 @@ function Queue({
     <>
       <label>
         {t('review.show')}
-        <select value={view} onChange={(event) => setView(event.target.value as typeof view)}>
+        <select
+          ref={filter}
+          value={view}
+          onChange={(event) => {
+            setAnchors([]);
+            setView(event.target.value as typeof view);
+          }}
+        >
           <option value="pending">{t('status.needs_review')}</option>
           <option value="queued">{t('review.queued')}</option>
           <option value="decided">{t('review.decided')}</option>
@@ -108,7 +130,9 @@ function Queue({
               ? 'review.noHistory'
               : view === 'queued'
                 ? 'review.noQueued'
-                : 'review.empty',
+                : anchors.length
+                  ? 'review.emptyPage'
+                  : 'review.empty',
           )}
         </p>
       ) : (
@@ -126,7 +150,17 @@ function Queue({
           ))}
         </ul>
       )}
-      <button type="button" onClick={() => setRefresh((n) => n + 1)}>
+      {anchors.length > 0 && (
+        <button type="button" onClick={() => showPage(anchors.slice(0, -1))}>
+          {t('review.previous')}
+        </button>
+      )}
+      {nextCursor && (
+        <button type="button" onClick={() => showPage([...anchors, nextCursor])}>
+          {t('review.next')}
+        </button>
+      )}
+      <button type="button" onClick={() => showPage([])}>
         {t('review.refresh')}
       </button>
     </>

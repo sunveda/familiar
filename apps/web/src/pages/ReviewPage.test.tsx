@@ -8,6 +8,7 @@ import { saveSettings } from '../api/settings';
 import type { FetchLike } from '../api/client';
 
 const queuePath = '/api/v1/families/family/jobs';
+const pendingPath = queuePath + '?status=needs_review&limit=25';
 const job = {
   kind: 'convert',
   requestedByGuardianId: 'guardian',
@@ -36,16 +37,82 @@ function mount(fetchImpl: FetchLike) {
 }
 
 describe('guardian review', () => {
-  it('opens a pending job, cancels and records only the confirmed choice', async () => {
-    const posts: RequestInit[] = [];
-    mount(async (url, init) => {
+  it('keeps the pending page on return, and can go back or refresh after the queue changes', async () => {
+    const first = Array.from({ length: 25 }, (_, i) => ({ ...job, id: 'review/' + i }));
+    const cursor = first[24]!.id;
+    const second = pendingPath + '&cursor=review%2F24';
+    const reads: string[] = [];
+    let decided = false;
+    mount(async (url) => {
+      reads.push(url);
+      if (url === pendingPath) return json({ familyId: 'family', jobs: first, nextCursor: cursor });
+      if (url === second)
+        return json({ familyId: 'family', jobs: decided ? [] : [job], nextCursor: null });
+      if (url === queuePath + '/job%2Fa') {
+        decided = true;
+        return json({ ...job, status: 'approved', previewReady: false });
+      }
+      throw Error(url);
+    });
+    await userEvent.click(await screen.findByRole('button', { name: 'Next reviews' }));
+    await userEvent.click(await screen.findByRole('button', { name: job.id }));
+    await screen.findByText('Approved');
+    await userEvent.click(screen.getByRole('button', { name: 'Back to queue' }));
+    await screen.findByText('No jobs on this page are waiting for review.');
+    await userEvent.click(screen.getByRole('button', { name: 'Previous reviews' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Next reviews' }));
+    await screen.findByText('No jobs on this page are waiting for review.');
+    await userEvent.click(screen.getByRole('button', { name: 'Refresh status' }));
+    await screen.findByRole('button', { name: 'review/0' });
+    expect(reads).toEqual([
+      pendingPath,
+      second,
+      queuePath + '/job%2Fa',
+      second,
+      pendingPath,
+      second,
+      pendingPath,
+    ]);
+  });
+
+  it('ignores a pending response that arrives after switching to history', async () => {
+    let finish!: (response: Response) => void;
+    mount(async (url) => {
+      if (url === pendingPath)
+        return new Promise((resolve) => {
+          finish = resolve;
+        });
       if (url === queuePath)
         return json({
           familyId: 'family',
-          jobs: posts.length
-            ? []
-            : [job, { ...job, id: 'old', status: 'approved', previewReady: false }],
+          jobs: [{ ...job, status: 'approved', previewReady: false }],
         });
+      throw Error(url);
+    });
+    await userEvent.selectOptions(screen.getByLabelText('Show jobs'), 'decided');
+    await screen.findByRole('button', { name: job.id });
+    await act(async () => finish(json({ familyId: 'family', jobs: [], nextCursor: null })));
+    expect(screen.getByRole('button', { name: job.id })).toBeInTheDocument();
+  });
+
+  it.each([
+    { jobs: [{ ...job, status: 'queued', previewReady: false }], nextCursor: null },
+    { jobs: [job], nextCursor: 'unknown' },
+    { jobs: [job], nextCursor: undefined },
+    { jobs: [job, job], nextCursor: null },
+    { jobs: Array.from({ length: 26 }, (_, i) => ({ ...job, id: 'row-' + i })), nextCursor: null },
+  ])('withholds rows for an invalid pending page', async (page) => {
+    mount(async () => json({ familyId: 'family', ...page }));
+    await screen.findByRole('alert');
+    expect(screen.queryByRole('listitem')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Next reviews' })).not.toBeInTheDocument();
+  });
+
+  it('opens a pending job, cancels and records only the confirmed choice', async () => {
+    const posts: RequestInit[] = [];
+    mount(async (url, init) => {
+      if (url === pendingPath)
+        return json({ familyId: 'family', jobs: posts.length ? [] : [job], nextCursor: null });
       if (url.endsWith('/job%2Fa')) return json(job);
       if (url.endsWith('/preview'))
         return json({ error: 'not_implemented', media: 'not_served', jobId: job.id }, 501);
@@ -76,32 +143,20 @@ describe('guardian review', () => {
   it('withholds every row of an unverified family response and recovers on refresh', async () => {
     let reads = 0;
     mount(async (url, init) => {
-      expect(url).toBe(queuePath);
+      expect(url).toBe(pendingPath);
       expect(init?.method).toBe('GET');
       reads++;
       return json({
         familyId: 'family',
-        jobs:
-          reads === 1
-            ? [
-                job,
-                {
-                  ...job,
-                  id: 'foreign-decision',
-                  familyId: 'other',
-                  status: 'approved',
-                  previewReady: false,
-                },
-              ]
-            : [{ ...job, id: 'family-decision', status: 'approved', previewReady: false }],
+        nextCursor: null,
+        jobs: reads === 1 ? [job, { ...job, id: 'foreign-job', familyId: 'other' }] : [job],
       });
     });
     await screen.findByRole('alert');
     expect(screen.queryByRole('button', { name: job.id })).not.toBeInTheDocument();
-    await userEvent.selectOptions(screen.getByLabelText('Show jobs'), 'decided');
-    expect(screen.queryByText('foreign-decision')).not.toBeInTheDocument();
+    expect(screen.queryByText('foreign-job')).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Refresh status' }));
-    await screen.findByRole('button', { name: 'family-decision' });
+    await screen.findByRole('button', { name: job.id });
     expect(reads).toBe(2);
   });
 
@@ -113,6 +168,7 @@ describe('guardian review', () => {
     ];
     mount(async (url, init) => {
       actions.push((init?.method ?? 'GET') + ' ' + url);
+      if (url === pendingPath) return json({ familyId: 'family', jobs: [job], nextCursor: null });
       if (url === queuePath)
         return json({
           familyId: 'family',
@@ -142,7 +198,7 @@ describe('guardian review', () => {
   it('requires refreshing after a lost response and shows a remotely approved job', async () => {
     let posted = 0;
     mount(async (url, init) => {
-      if (url === queuePath) return json({ familyId: 'family', jobs: [job] });
+      if (url === pendingPath) return json({ familyId: 'family', jobs: [job], nextCursor: null });
       if (url.endsWith('/preview'))
         return json({ error: 'not_implemented', media: 'not_served', jobId: job.id }, 501);
       if (init?.method === 'POST') {
@@ -166,7 +222,7 @@ describe('guardian review', () => {
     const requests: string[] = [];
     mount(async (url, init) => {
       requests.push(init?.method + ' ' + url);
-      if (url === queuePath) return json({ familyId: 'family', jobs: [job] });
+      if (url === pendingPath) return json({ familyId: 'family', jobs: [job], nextCursor: null });
       if (url === detailPath && requests.length === 2)
         return json({ ...job, familyId: 'other-family', sourceRef: 'library:private' });
       if (url === detailPath) return json({ ...job, status: 'cancelled', previewReady: false });
@@ -178,13 +234,13 @@ describe('guardian review', () => {
     expect(screen.queryByRole('button', { name: 'Approve demo job' })).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Refresh status' }));
     await screen.findByText('Cancelled');
-    expect(requests).toEqual(['GET ' + queuePath, 'GET ' + detailPath, 'GET ' + detailPath]);
+    expect(requests).toEqual(['GET ' + pendingPath, 'GET ' + detailPath, 'GET ' + detailPath]);
   });
 
   it('requires the stub preview descriptor for the selected job', async () => {
     mount(async (url) =>
-      url === queuePath
-        ? json({ familyId: 'family', jobs: [job] })
+      url === pendingPath
+        ? json({ familyId: 'family', jobs: [job], nextCursor: null })
         : url.endsWith('/preview')
           ? json({ error: 'not_implemented', media: 'not_served', jobId: 'other' }, 501)
           : json(job),
@@ -196,8 +252,8 @@ describe('guardian review', () => {
 
   it('does not offer a decision when the preview request is refused', async () => {
     mount(async (url) =>
-      url === queuePath
-        ? json({ familyId: 'family', jobs: [job] })
+      url === pendingPath
+        ? json({ familyId: 'family', jobs: [job], nextCursor: null })
         : url.endsWith('/preview')
           ? json({ error: 'wrong_family' }, 403)
           : json(job),
@@ -231,6 +287,7 @@ describe('prepare a queued demo for guardian review', () => {
     const posts: string[] = [];
     let previews = 0;
     mount(async (url, init) => {
+      if (url === pendingPath) return json({ familyId: 'family', jobs: [], nextCursor: null });
       if (url === queuePath)
         return json({
           familyId: 'family',
@@ -275,6 +332,7 @@ describe('prepare a queued demo for guardian review', () => {
       let writes = 0;
       let previews = 0;
       mount(async (url, init) => {
+        if (url === pendingPath) return json({ familyId: 'family', jobs: [], nextCursor: null });
         if (url === queuePath) return json({ familyId: 'family', jobs: [queued] });
         if (init?.method === 'POST') {
           writes++;
@@ -318,6 +376,7 @@ describe('recorded job activity', () => {
     let attempts = 0;
     mount(async (url, init) => {
       actions.push(init?.method + ' ' + url);
+      if (url === pendingPath) return json({ familyId: 'family', jobs: [], nextCursor: null });
       if (url === queuePath)
         return json({
           familyId: 'family',
@@ -363,7 +422,7 @@ describe('recorded job activity', () => {
     let finish!: (data: Response) => void;
     let attempts = 0;
     mount(async (url) => {
-      if (url === queuePath) return json({ familyId: 'family', jobs: [job] });
+      if (url === pendingPath) return json({ familyId: 'family', jobs: [job], nextCursor: null });
       if (url.endsWith('/job%2Fa')) return json(job);
       if (url.endsWith('/preview'))
         return json({ error: 'not_implemented', media: 'not_served', jobId: job.id }, 501);

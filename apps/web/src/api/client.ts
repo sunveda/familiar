@@ -71,6 +71,9 @@ export interface ReviewApiClient {
   listApprovedLessons(): Promise<ApprovedLesson[]>;
   listApprovedLessonsPage(cursor?: string): Promise<ApprovedLessonPage>;
   listJobs(): Promise<GuardianJobView[]>;
+  listPendingJobsPage(
+    cursor?: string,
+  ): Promise<{ jobs: GuardianJobView[]; nextCursor: string | null }>;
   getJob(id: string): Promise<GuardianJobView>;
   getJobActivity(id: string): Promise<JobActivityEvent[]>;
   prepareDemoReview(job: GuardianJobView): Promise<void>;
@@ -201,6 +204,41 @@ export function createReviewApiClient(opts: ClientOptions): ReviewApiClient {
         null,
       );
     return row as GuardianJobView;
+  }
+
+  const jobPageSize = 25;
+  async function readJobs(params?: URLSearchParams) {
+    const { status, body } = await request('GET', params ? jobsPath() + '?' + params : jobsPath());
+    const list = body as { familyId?: unknown; jobs?: unknown; nextCursor?: unknown } | null;
+    if (
+      status !== 200 ||
+      list?.familyId !== scopedFamilyId ||
+      !Array.isArray(list.jobs) ||
+      Object.keys(list).length !== (params ? 3 : 2) ||
+      (params && list.jobs.length > jobPageSize)
+    )
+      throw new ApiError(502, 'invalid_job_list', null);
+
+    const ids = new Set<string>();
+    const jobs = list.jobs.map((value: unknown) => {
+      const row = readJob(value);
+      if (
+        ids.has(row.id) ||
+        (params && (row.status !== 'needs_review' || row.id === params.get('cursor')))
+      )
+        throw new ApiError(502, 'invalid_job_list', null);
+      ids.add(row.id);
+      return row;
+    });
+    const nextCursor = params ? list.nextCursor : null;
+    if (
+      nextCursor !== null &&
+      (typeof nextCursor !== 'string' ||
+        jobs.length !== jobPageSize ||
+        nextCursor !== jobs.at(-1)?.id)
+    )
+      throw new ApiError(502, 'invalid_job_list', null);
+    return { jobs, nextCursor };
   }
 
   function readReceipt(body: unknown, id: string) {
@@ -466,23 +504,12 @@ export function createReviewApiClient(opts: ClientOptions): ReviewApiClient {
       return readApprovedLessons(params);
     },
     async listJobs() {
-      const { status, body } = await request('GET', jobsPath());
-      const list = body as { familyId?: unknown; jobs?: unknown } | null;
-      if (
-        status !== 200 ||
-        list?.familyId !== scopedFamilyId ||
-        !Array.isArray(list.jobs) ||
-        Object.keys(list).length !== 2
-      )
-        throw new ApiError(502, 'invalid_job_list', null);
-
-      const ids = new Set<string>();
-      return list.jobs.map((value: unknown) => {
-        const row = readJob(value);
-        if (ids.has(row.id)) throw new ApiError(502, 'invalid_job_list', null);
-        ids.add(row.id);
-        return row;
-      });
+      return (await readJobs()).jobs;
+    },
+    async listPendingJobsPage(cursor) {
+      const params = new URLSearchParams({ status: 'needs_review', limit: String(jobPageSize) });
+      if (cursor !== undefined) params.set('cursor', cursor);
+      return readJobs(params);
     },
     async getJob(id) {
       const { status, body } = await request('GET', jobsPath() + '/' + enc(id));
