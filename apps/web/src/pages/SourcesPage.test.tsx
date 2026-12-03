@@ -64,9 +64,10 @@ describe('lesson sources', () => {
     await screen.findByText('Registration confirmed for ingest_1.');
     expect(keys[0]).toBeTruthy();
     expect(keys).toEqual([keys[0], keys[0]]);
+    const stage = await screen.findByRole('button', { name: 'Stage source ingest_1' });
     expect(screen.getAllByText(row.sourceRef)).toHaveLength(1);
     expect(stages).toEqual([]);
-    await userEvent.click(screen.getByRole('button', { name: 'Stage source ingest_1' }));
+    await userEvent.click(stage);
     expect(await screen.findByText('Source staged for ingest_1.')).toHaveFocus();
     expect(screen.queryByRole('button', { name: 'Stage source ingest_1' })).not.toBeInTheDocument();
     expect(stages).toHaveLength(1);
