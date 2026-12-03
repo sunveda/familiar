@@ -1,5 +1,6 @@
 export const en = {
   'app.title': 'Familiar',
+  'app.skipToContent': 'Skip to content',
   'app.stubBanner':
     'STUB AUTH, DEV ONLY. Identity is just two headers you type in. This is not login and not secure. No capture, no media.',
   'nav.label': 'Main',
@@ -246,6 +247,7 @@ export type MessageKey = keyof typeof en;
 
 export const ja: Record<MessageKey, string> = {
   'app.title': 'Familiar',
+  'app.skipToContent': '本文へ移動',
   'app.stubBanner':
     'スタブ認証・開発専用です。本人確認は入力した2つのヘッダーだけで、ログインでも安全でもありません。撮影やメディアの扱いはありません。',
   'nav.label': 'メインメニュー',

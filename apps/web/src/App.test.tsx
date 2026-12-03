@@ -23,6 +23,35 @@ describe('app shell', () => {
     expect(screen.getByRole('main')).toBeInTheDocument();
   });
 
+  it('moves keyboard focus to the selected page and keeps it on the language selector when translating', async () => {
+    setup();
+    expect(screen.getByRole('main', { name: 'Home' })).not.toHaveFocus();
+    const settings = screen.getByRole('button', { name: 'Dev settings' });
+    settings.focus();
+    await userEvent.keyboard('{Enter}');
+    expect(screen.getByRole('main', { name: 'Dev settings' })).toHaveFocus();
+    await userEvent.tab();
+    expect(screen.getByDisplayValue('/api')).toHaveFocus();
+    const language = screen.getByLabelText(/Language/);
+    await userEvent.selectOptions(language, 'ja');
+    expect(language).toHaveFocus();
+    expect(screen.getByRole('link', { name: '本文へ移動' })).toHaveAttribute('href', '#main');
+  });
+
+  it('uses the saved language for screen readers on initial load', () => {
+    localStorage.setItem('familiar.dev.locale', 'ja');
+    document.documentElement.lang = 'en';
+    render(
+      <I18nProvider>
+        <SettingsProvider>
+          <App />
+        </SettingsProvider>
+      </I18nProvider>,
+    );
+    expect(screen.getByRole('link', { name: '本文へ移動' })).toBeInTheDocument();
+    expect(document.documentElement.lang).toBe('ja');
+  });
+
   it('switches to Japanese', async () => {
     setup();
     await userEvent.selectOptions(screen.getByLabelText(/Language/), 'ja');
