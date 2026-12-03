@@ -1,5 +1,6 @@
 import { fullFormats } from 'ajv-formats/dist/formats.js';
-import { consentScopes, jobActivityKinds } from './types';
+import { hasValidLocalClock } from '../../../../packages/shared/src/local-clock';
+import { consentScopes, jobActivityKinds, jobKinds, jobStatuses } from './types';
 import type {
   ApprovedLesson,
   ApprovedLessonPage,
@@ -17,7 +18,7 @@ import type {
 // Use the API contract's date-time validator without bundling the schema compiler.
 const receiptDateTime = fullFormats['date-time'] as { validate: (value: string) => boolean };
 function isReceiptTime(value: unknown): value is string {
-  return typeof value === 'string' && receiptDateTime.validate(value);
+  return typeof value === 'string' && receiptDateTime.validate(value) && hasValidLocalClock(value);
 }
 
 /** Thrown for any non-2xx response or refused request. `code` mirrors the server `error` field. */
@@ -424,10 +425,48 @@ export function createReviewApiClient(opts: ClientOptions): ReviewApiClient {
       return readApprovedLessons(params);
     },
     async listJobs() {
-      const r = await request('GET', `/families/${enc(familyId)}/jobs`);
-      const jobs = (r.body as { jobs?: GuardianJobView[] } | null)?.jobs;
-      if (!Array.isArray(jobs)) throw new ApiError(502, 'invalid_job_list', null);
-      return jobs;
+      const scope = familyId.trim();
+      const { status, body } = await request('GET', '/v1/families/' + enc(scope) + '/jobs');
+      const list = body as { familyId?: unknown; jobs?: unknown } | null;
+      if (
+        status !== 200 ||
+        list?.familyId !== scope ||
+        !Array.isArray(list.jobs) ||
+        Object.keys(list).length !== 2
+      )
+        throw new ApiError(502, 'invalid_job_list', null);
+
+      const ids = new Set<string>();
+      return list.jobs.map((value: unknown) => {
+        const row = value as Partial<GuardianJobView> | null;
+        if (
+          row?.familyId !== scope ||
+          typeof row.id !== 'string' ||
+          !row.id.trim() ||
+          ids.has(row.id) ||
+          typeof row.requestedByGuardianId !== 'string' ||
+          !row.requestedByGuardianId.trim() ||
+          !row.kind ||
+          !jobKinds.includes(row.kind) ||
+          !row.status ||
+          !jobStatuses.includes(row.status) ||
+          ![row.targetEnrollmentId, row.sourceRef, row.errorCode].every(
+            (field) => field === null || typeof field === 'string',
+          ) ||
+          !isReceiptTime(row.createdAt) ||
+          !isReceiptTime(row.updatedAt) ||
+          row.previewReady !== (row.status === 'needs_review') ||
+          row.media !== 'not_served' ||
+          ('canPrepareDemoReview' in row &&
+            (row.canPrepareDemoReview !== true ||
+              row.kind !== 'convert' ||
+              row.status !== 'queued')) ||
+          Object.keys(row).length !== (row.canPrepareDemoReview ? 13 : 12)
+        )
+          throw new ApiError(502, 'invalid_job_list', null);
+        ids.add(row.id);
+        return row as GuardianJobView;
+      });
     },
     async getJob(id) {
       const r = await request('GET', `/jobs/${enc(id)}`);

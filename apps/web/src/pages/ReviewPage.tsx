@@ -38,7 +38,6 @@ function Queue({
   const [view, setView] = useState<'pending' | 'queued' | 'decided'>(
     initialJob?.from === 'approved' ? 'decided' : initialJob ? 'queued' : 'pending',
   );
-  const { settings } = useSettings();
   const [jobs, setJobs] = useState<GuardianJobView[]>();
   const [selected, setSelected] = useState(initialJob?.id ?? null);
   const navigation = useContext(ReviewNavigation);
@@ -82,7 +81,7 @@ function Queue({
     );
   }
   const visible = jobs?.filter((job) => {
-    if (view === 'queued') return job.familyId === settings.familyId.trim() && canPrepare(job);
+    if (view === 'queued') return canPrepare(job);
     if (view === 'pending') return job.status === 'needs_review';
     return job.status === 'approved' || job.status === 'rejected';
   });

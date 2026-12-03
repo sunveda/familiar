@@ -31,6 +31,8 @@ Repo: https://github.com/sunveda/familiar
 
 ## Current status (2026-12-03)
 
+- [Draft PR #77](https://github.com/sunveda/familiar/pull/77) moves guardian Review to the versioned family jobs list. API clients can read the entire queue or page through its current statuses. [Guardian queue API](api-contracts.md#paging-the-guardian-queue)
+
 - [Draft PR #76](https://github.com/sunveda/familiar/pull/76) lets guardians browse approved lessons a page at a time. Each page checks current consent and enrollment. The original unpaged catalog call remains available.
 
 - [Draft PR #75](https://github.com/sunveda/familiar/pull/75) orders catalog approvals across a leap second while preserving each recorded timestamp. Equivalent offsets share the same position in time, with job ID breaking ties. [Approved lesson catalog contract](api-contracts.md#read-the-approved-lesson-catalog).

@@ -495,6 +495,71 @@ describe('review-api HTTP stubs', () => {
     assert.equal(tail.nextCursor, null);
   });
 
+  test('versioned review queue serves the same metadata, filters and anchors as the family queue', async () => {
+    const familyId = 'queue /%2F';
+    const anchor = 'q /音?%2F';
+    const headers = { ...stubAuth, 'x-family-id': familyId };
+    const root = '/families/' + encodeURIComponent(familyId) + '/jobs';
+    store.putJob(job({ id: anchor, familyId }));
+    store.putJob(job({ id: 'unrelated-queue-state', familyId, status: 'queued' }));
+    store.putJob(job({ id: 'second-review', familyId }));
+    for (const suffix of [
+      '',
+      '?status=needs_review&limit=1',
+      '?status=queued',
+      '?cursor=' + encodeURIComponent(anchor),
+    ]) {
+      const legacy = await fetch(base + root + suffix, { headers });
+      const versioned = await fetch(base + '/v1' + root + suffix, { headers });
+      assert.equal(versioned.status, 200);
+      assert.equal(versioned.headers.get('cache-control'), 'private, no-store');
+      assert.deepEqual(await versioned.json(), await legacy.json());
+    }
+    const approve = await fetch(base + '/jobs/' + encodeURIComponent(anchor) + '/approve', {
+      method: 'POST',
+      headers,
+    });
+    assert.equal(approve.status, 200);
+    const second = await fetch(
+      base + '/v1' + root + '?' + new URLSearchParams({ status: 'needs_review', cursor: anchor }),
+      { headers },
+    );
+    const page = await second.json();
+    assert.deepEqual(
+      page.jobs.map((entry: Job) => entry.id),
+      ['second-review'],
+    );
+    assert.equal(page.jobs[0].previewReady, true);
+    assert.equal(page.jobs[0].media, 'not_served');
+    assert.equal(page.nextCursor, null);
+  });
+
+  test('versioned review queue authorizes a family before reading query or cursor information', async () => {
+    async function check(
+      segment: string,
+      query: string,
+      headers: Record<string, string>,
+      status: number,
+      body: object,
+    ) {
+      const res = await fetch(base + '/v1/families/' + segment + '/jobs' + query, { headers });
+      assert.equal(res.status, status);
+      assert.equal(res.headers.get('cache-control'), 'private, no-store');
+      assert.deepEqual(await res.json(), body);
+    }
+    await check('%zz', '?limit=0', {}, 401, { error: 'missing_guardian' });
+    await check('fam_1', '?limit=0', { 'x-guardian-id': 'g' }, 401, { error: 'missing_family' });
+    await check('%zz', '', stubAuth, 400, { error: 'invalid_resource_id' });
+    await check('fam_2', '?cursor=unknown', stubAuth, 403, {
+      error: 'wrong_family',
+      familyId: 'fam_2',
+    });
+    for (const query of ['?status=unknown', '?limit=101', '?limit=1&limit=2'])
+      await check('fam_1', query, stubAuth, 400, { error: 'invalid_job_query' });
+    for (const cursor of ['job_fam2', 'missing-job', ''])
+      await check('fam_1', '?cursor=' + cursor, stubAuth, 400, { error: 'invalid_job_cursor' });
+  });
+
   test('family-scoped routes refuse missing stub headers', async () => {
     const res = await fetch(`${base}/families/fam_1/jobs`);
     assert.equal(res.status, 401);

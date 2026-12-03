@@ -487,6 +487,8 @@ describe('open a conversion receipt in Review', () => {
         media: 'not_served',
         canPrepareDemoReview: status === 'queued' ? true : undefined,
         previewReady: false,
+        createdAt: '2026-11-28T01:00:00Z',
+        updatedAt: '2026-11-28T02:00:00Z',
         errorCode: status === 'cancelled' ? 'consent_revoked' : null,
       };
       const detail = '/api/jobs/' + encodeURIComponent(id);
@@ -500,7 +502,8 @@ describe('open a conversion receipt in Review', () => {
           expect(headers.get('x-guardian-id')).toBe('guardian');
           return Response.json(job);
         }
-        if (url === '/api/families/family%201/jobs') return Response.json({ jobs: [job] });
+        if (url === '/api/v1/families/family%201/jobs')
+          return Response.json({ familyId: family, jobs: [job] });
         return queue(url, init);
       };
       mount(fetchImpl, 'guardian', <App />);
@@ -527,7 +530,7 @@ describe('open a conversion receipt in Review', () => {
         ).not.toBeInTheDocument();
       await userEvent.click(screen.getByRole('button', { name: back }));
       expect(await screen.findByLabelText(show)).toHaveValue('queued');
-      expect(calls).toContain('GET /api/families/family%201/jobs');
+      expect(calls).toContain('GET /api/v1/families/family%201/jobs');
       await userEvent.click(
         screen.getByRole('button', { name: language === 'en' ? 'Home' : 'ホーム' }),
       );

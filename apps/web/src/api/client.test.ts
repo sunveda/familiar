@@ -7,14 +7,95 @@ function mockFetch(status: number, body: unknown) {
 const auth = { familyId: 'fam_1', guardianId: 'grd_1' };
 
 describe('review-api client', () => {
-  it('sends stub auth headers and lists jobs', async () => {
-    const f = mockFetch(200, { familyId: 'fam_1', jobs: [{ id: 'j1' }] });
-    const c = createReviewApiClient({ baseUrl: '/api/', auth, fetch: f });
-    const jobs = await c.listJobs();
-    expect(jobs).toHaveLength(1);
+  const queueJob = {
+    id: 'j1',
+    familyId: auth.familyId,
+    requestedByGuardianId: 'another-guardian',
+    kind: 'review',
+    status: 'running',
+    targetEnrollmentId: null,
+    sourceRef: null,
+    createdAt: '2026-11-28T01:02:03Z',
+    updatedAt: '2026-11-28T01:02:04Z',
+    errorCode: null,
+    previewReady: false,
+    media: 'not_served',
+  };
+
+  it('sends the active family and guardian to the versioned review queue', async () => {
+    const familyId = 'family /日本%';
+    const jobs = [
+      { ...queueJob, familyId, updatedAt: '2017-01-01T05:29:60.125+05:30' },
+      {
+        ...queueJob,
+        id: 'j2',
+        familyId,
+        kind: 'convert',
+        status: 'queued',
+        targetEnrollmentId: 'parent',
+        sourceRef: 'library:demo',
+        canPrepareDemoReview: true,
+      },
+    ];
+    const f = mockFetch(200, { familyId, jobs });
+    const c = createReviewApiClient({ baseUrl: '/api/', auth: { ...auth, familyId }, fetch: f });
+    expect(await c.listJobs()).toEqual(jobs);
     const [url, init] = f.mock.calls[0] as unknown as [string, RequestInit];
-    expect(url).toBe('/api/families/fam_1/jobs');
-    expect(init.headers).toEqual({ 'x-family-id': 'fam_1', 'x-guardian-id': 'grd_1' });
+    expect(url).toBe('/api/v1/families/family%20%2F%E6%97%A5%E6%9C%AC%25/jobs');
+    expect(init.method).toBe('GET');
+    expect(init.cache).toBe('no-store');
+    expect(init.headers).toEqual({ 'x-family-id': familyId, 'x-guardian-id': auth.guardianId });
+  });
+
+  it.each([
+    ['wrong family envelope', { familyId: 'other', jobs: [] }],
+    ['missing family envelope', { jobs: [] }],
+    [
+      'mixed families',
+      { familyId: auth.familyId, jobs: [queueJob, { ...queueJob, id: 'j2', familyId: 'other' }] },
+    ],
+    ['repeated ID', { familyId: auth.familyId, jobs: [queueJob, queueJob] }],
+    ['unknown status', { familyId: auth.familyId, jobs: [{ ...queueJob, status: 'complete' }] }],
+    ['invalid date', { familyId: auth.familyId, jobs: [{ ...queueJob, updatedAt: 'yesterday' }] }],
+    [
+      'out-of-range local hour',
+      { familyId: auth.familyId, jobs: [{ ...queueJob, createdAt: '2016-12-31T24:59:60+01:00' }] },
+    ],
+    [
+      'out-of-range local minute',
+      { familyId: auth.familyId, jobs: [{ ...queueJob, updatedAt: '2016-12-31T23:60:60+00:01' }] },
+    ],
+    [
+      'missing nullable field',
+      { familyId: auth.familyId, jobs: [{ ...queueJob, sourceRef: undefined }] },
+    ],
+    ['unknown kind', { familyId: auth.familyId, jobs: [{ ...queueJob, kind: 'process' }] }],
+    [
+      'unexpected row field',
+      { familyId: auth.familyId, jobs: [{ ...queueJob, artifactRef: 'sample' }] },
+    ],
+    [
+      'unknown media marker',
+      { familyId: auth.familyId, jobs: [{ ...queueJob, media: 'available' }] },
+    ],
+    [
+      'preview flag for wrong status',
+      { familyId: auth.familyId, jobs: [{ ...queueJob, previewReady: true }] },
+    ],
+    [
+      'preparation flag on non-queued job',
+      { familyId: auth.familyId, jobs: [{ ...queueJob, canPrepareDemoReview: true }] },
+    ],
+    [
+      'invalid preparation marker',
+      { familyId: auth.familyId, jobs: [{ ...queueJob, canPrepareDemoReview: false }] },
+    ],
+  ])('refuses queue entries with %s', async (_name, body) => {
+    const client = createReviewApiClient({ baseUrl: '/api', auth, fetch: mockFetch(200, body) });
+    await expect(client.listJobs()).rejects.toMatchObject({
+      status: 502,
+      code: 'invalid_job_list',
+    });
   });
 
   it('refuses to call without ids (fail closed)', async () => {

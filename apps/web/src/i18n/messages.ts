@@ -166,6 +166,8 @@ export const en = {
   'review.prepare': 'Prepare demo for review',
   'review.prepareNote':
     'The demo checks current consent before moving this lesson’s details into your review queue.',
+  'error.invalid_job_list':
+    'The service returned an unexpected review queue. Refresh to try again.',
   'error.invalid_job_details': 'The review service returned details for an unexpected job.',
   'error.invalid_preparation_receipt':
     'The preparation receipt does not match this lesson. Refresh to check the current status.',
@@ -400,6 +402,7 @@ export const ja: Record<MessageKey, string> = {
   'review.noQueued': 'レビュー用に準備できる予約済みの教材はありません。',
   'review.prepare': 'デモ教材をレビュー用に準備する',
   'review.prepareNote': '現在の同意内容を確認して、教材の情報をレビューできる状態にします。',
+  'error.invalid_job_list': 'レビュー一覧を確認できませんでした。状態を再取得してください。',
   'error.invalid_job_details': 'レビューサービスから想定と異なるジョブの情報が返されました。',
   'error.invalid_preparation_receipt':
     '受付結果がこの教材と一致しません。状態を再取得してください。',
