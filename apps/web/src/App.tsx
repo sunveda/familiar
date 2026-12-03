@@ -61,8 +61,8 @@ export function App() {
         <ReviewNavigation.Provider
           value={{
             initialJob: job?.settings === settings ? job : null,
-            openJob: (id, from) => navigate({ pageId: 'review', job: { id, from, settings } }),
-            backToApproved: () => navigate({ pageId: 'approved' }),
+            openJob: (selection) => navigate({ pageId: 'review', job: { ...selection, settings } }),
+            backToApproved: () => navigate({ pageId: 'approved', job }),
           }}
         >
           {page?.render()}

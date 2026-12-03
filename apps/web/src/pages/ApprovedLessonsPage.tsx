@@ -34,7 +34,10 @@ export function ApprovedLessonsPage() {
 function Catalog({ client, focusHeading }: { client: ReviewApiClient; focusHeading: () => void }) {
   const { t } = useI18n();
   const navigation = useContext(ReviewNavigation);
-  const [anchors, setAnchors] = useState<string[]>([]);
+  const origin = navigation?.initialJob;
+  const [anchors, setAnchors] = useState<string[]>(() =>
+    origin?.from === 'approved' ? origin.catalogAnchors : [],
+  );
   const [result, setResult] = useState<ApprovedLessonPage | { error: unknown }>();
   useEffect(() => {
     let current = true;
@@ -106,7 +109,13 @@ function Catalog({ client, focusHeading }: { client: ReviewApiClient; focusHeadi
                     <button
                       type="button"
                       aria-label={t('approved.openDecision', { id: lesson.jobId })}
-                      onClick={() => navigation.openJob(lesson.jobId, 'approved')}
+                      onClick={() =>
+                        navigation.openJob({
+                          id: lesson.jobId,
+                          from: 'approved',
+                          catalogAnchors: anchors,
+                        })
+                      }
                     >
                       {lesson.jobId}
                     </button>

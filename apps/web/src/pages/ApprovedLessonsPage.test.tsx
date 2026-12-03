@@ -109,6 +109,9 @@ it('keeps a late result for a previous family out of the current catalog', async
 it.each([
   {
     language: 'en',
+    cursor: undefined,
+    older: 'Older lessons',
+    newer: 'Newer lessons',
     current: 'approved',
     catalog: 'Approved lessons',
     open: 'View review decision for lesson /日本+%',
@@ -119,17 +122,32 @@ it.each([
   },
   {
     language: 'ja',
+    cursor: 'earlier /日本+%',
+    older: '以前の教材',
+    newer: '新しい教材',
     current: 'needs_review',
     catalog: '承認済みの教材',
     open: 'ジョブ lesson /日本+% のレビュー結果を表示',
     section: 'レビュー',
     state: 'レビュー待ち',
     back: '承認済みの教材に戻る',
-    empty: '承認済みの教材はありません。',
+    empty: 'このページに承認済みの教材はありません。',
   },
 ])(
   'opens the selected job as read-only history in $language and checks eligibility on return',
-  async ({ language, current, catalog, open, section, state, back, empty }) => {
+  async ({
+    language,
+    current,
+    catalog,
+    open,
+    section,
+    state,
+    back,
+    empty,
+    cursor,
+    older,
+    newer,
+  }) => {
     const selected = { ...earlier, jobId: 'lesson /日本+%' };
     const detail =
       '/api/v1/families/' +
@@ -143,7 +161,13 @@ it.each([
       const headers = new Headers(init?.headers);
       expect(headers.get('x-family-id')).toBe(familyId);
       expect(headers.get('x-guardian-id')).toBe(guardianId);
-      if (url === endpoint(familyId))
+      if (cursor && url === endpoint(familyId))
+        return response(
+          familyId,
+          Array.from({ length: 25 }, (_, i) => ({ ...newest, jobId: 'first-' + i })),
+          cursor,
+        );
+      if (url === endpoint(familyId, cursor))
         return response(familyId, ++reads === 1 ? [newest, selected] : []);
       if (url === detail)
         return Response.json({
@@ -166,6 +190,7 @@ it.each([
 
     if (language === 'ja') await userEvent.selectOptions(screen.getByLabelText('Language'), 'ja');
     await userEvent.click(screen.getByRole('button', { name: catalog }));
+    if (cursor) await userEvent.click(await screen.findByRole('button', { name: older }));
     await userEvent.click(await screen.findByRole('button', { name: open }));
     expect(screen.getByRole('button', { name: section, current: 'page' })).toBeInTheDocument();
     expect(await screen.findByRole('heading', { name: selected.jobId })).toHaveFocus();
@@ -186,10 +211,16 @@ it.each([
     expect(screen.getByRole('heading', { name: catalog })).toHaveFocus();
     expect(screen.queryByText(selected.sourceRef)).not.toBeInTheDocument();
     expect(calls).toEqual([
-      'GET ' + endpoint(familyId),
+      ...(cursor ? ['GET ' + endpoint(familyId)] : []),
+      'GET ' + endpoint(familyId, cursor),
       'GET ' + detail,
-      'GET ' + endpoint(familyId),
+      'GET ' + endpoint(familyId, cursor),
     ]);
+    if (cursor) {
+      await userEvent.click(screen.getByRole('button', { name: newer }));
+      await screen.findByText('first-0');
+      expect(calls.at(-1)).toBe('GET ' + endpoint(familyId));
+    }
   },
 );
 

@@ -1,13 +1,11 @@
 import { createContext } from 'react';
 
-export interface ReviewSelection {
-  id: string;
-  from: 'sources' | 'approved';
-}
+export type ReviewSelection =
+  { id: string; from: 'sources' } | { id: string; from: 'approved'; catalogAnchors: string[] };
 
 /** Selection stays in the current guardian session. Its origin determines the review controls. */
 export const ReviewNavigation = createContext<{
   initialJob: ReviewSelection | null;
-  openJob: (id: string, from: ReviewSelection['from']) => void;
+  openJob: (selection: ReviewSelection) => void;
   backToApproved: () => void;
 } | null>(null);
