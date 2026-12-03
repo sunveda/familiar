@@ -31,6 +31,8 @@ Repo: https://github.com/sunveda/familiar
 
 ## Current status (2026-12-03)
 
+- Guardians can filter consent history by active or withdrawn status across pages. [Draft PR #84](https://github.com/sunveda/familiar/pull/84)
+
 - Returning from an approved lesson’s decision reloads the same catalog page and checks eligibility again. [Draft PR #83](https://github.com/sunveda/familiar/pull/83)
 
 - Keyboard navigation now focuses the selected guardian page. The skip link and main landmark use the active language, including after reload. [Draft PR #82](https://github.com/sunveda/familiar/pull/82)

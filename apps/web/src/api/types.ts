@@ -112,6 +112,8 @@ export interface ConsentRecordView {
   scopes: ConsentScope[];
 }
 
+export type ReceiptStatus = 'active' | 'withdrawn';
+
 export interface ConsentPage {
   consents: ConsentRecordView[];
   nextCursor: string | null;
