@@ -143,17 +143,26 @@ td {
 .review-detail {
   overflow-wrap: anywhere;
 }
-.review-detail dl {
+.review-detail dl,
+.receipt-dates {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
   gap: 0.5rem 1rem;
+}
+.receipt-dates {
+  margin: 0;
+  min-width: 0;
+}
+.review-detail dl {
   padding: 1rem;
   background: #fff;
 }
-.review-detail dt {
+.review-detail dt,
+.receipt-dates dt {
   font-weight: 600;
 }
-.review-detail dd {
+.review-detail dd,
+.receipt-dates dd {
   margin: 0;
 }
 

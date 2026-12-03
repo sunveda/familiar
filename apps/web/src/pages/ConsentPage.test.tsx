@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { ConsentPage } from './ConsentPage';
 import { saveSettings } from '../api/settings';
@@ -18,10 +18,10 @@ const receipt = {
   guardianId: 'guardian',
 };
 const json = (value: unknown, status = 200) => new Response(JSON.stringify(value), { status });
-function mount(fetchImpl: FetchLike) {
+function mount(fetchImpl: FetchLike, locale: 'en' | 'ja' = 'en') {
   saveSettings({ familyId: 'family', guardianId: 'guardian', baseUrl: '/api' });
   render(
-    <I18nProvider initial="en">
+    <I18nProvider initial={locale}>
       <SettingsProvider fetchImpl={fetchImpl}>
         <ConsentPage />
       </SettingsProvider>
@@ -30,6 +30,29 @@ function mount(fetchImpl: FetchLike) {
 }
 
 describe('guardian consent receipt history', () => {
+  it.each([
+    ['en', 'Granted', 'Withdrawn on'],
+    ['ja', '同意日時', '撤回日時'],
+  ] as const)('labels each receipt’s recorded dates in %s', async (locale, granted, withdrawn) => {
+    const revokedAt = '2026-02-03T12:34:56.000009+09:00';
+    mount(
+      async () =>
+        json({
+          consents: [receipt, { ...receipt, id: 'withdrawn-receipt', revokedAt }],
+          nextCursor: null,
+        }),
+      locale,
+    );
+    const [activeReceipt, withdrawnReceipt] = await screen.findAllByRole('listitem');
+    const active = within(activeReceipt!);
+    const historical = within(withdrawnReceipt!);
+    expect(active.getByText(granted)).toBeVisible();
+    expect(active.queryByText(withdrawn)).toBeNull();
+    expect(active.getByText(receipt.grantedAt)).toHaveAttribute('datetime', receipt.grantedAt);
+    expect(historical.getByText(withdrawn)).toBeVisible();
+    expect(historical.getByText(revokedAt)).toHaveAttribute('datetime', revokedAt);
+  });
+
   it('pages in both directions, opens an encoded ID and refreshes its linked enrollment', async () => {
     let withdrawn = false;
     mount(async (url, init) => {

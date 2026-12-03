@@ -158,6 +158,26 @@ type Result =
   | { withdrawalUnknown: true }
   | { error: unknown };
 
+function ReceiptDates({ receipt }: { receipt: ConsentRecordView }) {
+  const { t } = useI18n();
+  return (
+    <>
+      <dt>{t('consent.granted')}</dt>
+      <dd>
+        <time dateTime={receipt.grantedAt}>{receipt.grantedAt}</time>
+      </dd>
+      {receipt.revokedAt && (
+        <>
+          <dt>{t('consent.withdrawnAt')}</dt>
+          <dd>
+            <time dateTime={receipt.revokedAt}>{receipt.revokedAt}</time>
+          </dd>
+        </>
+      )}
+    </>
+  );
+}
+
 function ReceiptResults({
   client,
   setSubmitting,
@@ -247,7 +267,9 @@ function ReceiptResults({
                 <span>
                   {t(receipt.revokedAt === null ? 'consent.active' : 'consent.withdrawn')}
                 </span>
-                <time dateTime={receipt.grantedAt}>{receipt.grantedAt}</time>
+                <dl className="receipt-dates">
+                  <ReceiptDates receipt={receipt} />
+                </dl>
               </li>
             ))}
           </ul>
@@ -321,18 +343,7 @@ function ReceiptResults({
       <dl>
         <dt>{t('review.status')}</dt>
         <dd>{t(consent.revokedAt === null ? 'consent.active' : 'consent.withdrawn')}</dd>
-        <dt>{t('consent.granted')}</dt>
-        <dd>
-          <time dateTime={consent.grantedAt}>{consent.grantedAt}</time>
-        </dd>
-        {consent.revokedAt && (
-          <>
-            <dt>{t('consent.withdrawnAt')}</dt>
-            <dd>
-              <time dateTime={consent.revokedAt}>{consent.revokedAt}</time>
-            </dd>
-          </>
-        )}
+        <ReceiptDates receipt={consent} />
         <dt>{t('consent.policy')}</dt>
         <dd>{consent.policyVersion}</dd>
         <dt>{t('consent.scopes')}</dt>
