@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Familiar local guardian API",
-    "version": "1.9.0",
+    "version": "1.10.0",
     "description": "Synthetic local review service. The two demo headers are claimed identifiers. Production guardian authentication is pending."
   },
   "servers": [
@@ -1696,6 +1696,122 @@
         }
       }
     },
+    "/families/{familyId}/jobs": {
+      "get": {
+        "operationId": "listGuardianJobs",
+        "summary": "List review-service jobs in the authenticated family.",
+        "description": "Returns all job kinds in store insertion order. Each read uses current job statuses and preparation eligibility. Unrecognized query names are ignored. All responses carry Cache-Control: private, no-store.",
+        "parameters": [
+          {
+            "name": "familyId",
+            "in": "path",
+            "required": true,
+            "description": "Family ID encoded as a single path segment.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "pattern": "\\S"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "description": "Return one page of jobs with this current status.",
+            "schema": {
+              "$ref": "#/components/schemas/GuardianJobStatus"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "Maximum jobs per page, written as an unpadded decimal integer. Defaults to 25 on paged requests.",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "description": "URL-encoded job ID returned as nextCursor. The next page starts after this job even if its status has since changed.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "pattern": "\\S"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Complete family list with no query, or a page with nextCursor when status, limit or cursor is supplied.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/GuardianJobList"
+                    },
+                    {
+                      "$ref": "#/components/schemas/GuardianJobPage"
+                    }
+                  ]
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "description": "Family job metadata is private.",
+                "schema": {
+                  "const": "private, no-store"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed path identifier, invalid job query or invalid family-scoped cursor.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "enum": ["invalid_resource_id", "invalid_job_query", "invalid_job_cursor"]
+                    }
+                  },
+                  "required": ["error"],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/IdentityRequired"
+          },
+          "403": {
+            "description": "The requested family differs from the claimed identity. The response includes the requested family ID.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "const": "wrong_family"
+                    },
+                    "familyId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["error", "familyId"],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/families/{familyId}/jobs/{jobId}/activity": {
       "get": {
         "operationId": "getGuardianJobActivity",
@@ -2275,6 +2391,164 @@
           }
         },
         "required": ["familyId", "jobId", "events"],
+        "additionalProperties": false
+      },
+      "GuardianJobStatus": {
+        "type": "string",
+        "enum": [
+          "queued",
+          "staged",
+          "running",
+          "needs_review",
+          "approved",
+          "rejected",
+          "failed",
+          "cancelled"
+        ]
+      },
+      "GuardianJobListEntry": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "\\S"
+          },
+          "familyId": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "\\S"
+          },
+          "requestedByGuardianId": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "\\S"
+          },
+          "kind": {
+            "type": "string",
+            "enum": ["ingest", "convert", "review"]
+          },
+          "status": {
+            "$ref": "#/components/schemas/GuardianJobStatus"
+          },
+          "targetEnrollmentId": {
+            "type": ["string", "null"]
+          },
+          "sourceRef": {
+            "type": ["string", "null"]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "errorCode": {
+            "type": ["string", "null"]
+          },
+          "previewReady": {
+            "type": "boolean",
+            "description": "True exactly while the job is awaiting review."
+          },
+          "media": {
+            "const": "not_served"
+          },
+          "canPrepareDemoReview": {
+            "const": true,
+            "description": "Present on a queued source-backed conversion eligible for synthetic preparation under current consent."
+          }
+        },
+        "required": [
+          "id",
+          "familyId",
+          "requestedByGuardianId",
+          "kind",
+          "status",
+          "targetEnrollmentId",
+          "sourceRef",
+          "createdAt",
+          "updatedAt",
+          "errorCode",
+          "previewReady",
+          "media"
+        ],
+        "additionalProperties": false,
+        "if": {
+          "properties": {
+            "status": {
+              "const": "needs_review"
+            }
+          }
+        },
+        "then": {
+          "properties": {
+            "previewReady": {
+              "const": true
+            }
+          }
+        },
+        "else": {
+          "properties": {
+            "previewReady": {
+              "const": false
+            }
+          }
+        },
+        "dependentSchemas": {
+          "canPrepareDemoReview": {
+            "properties": {
+              "kind": {
+                "const": "convert"
+              },
+              "status": {
+                "const": "queued"
+              }
+            }
+          }
+        }
+      },
+      "GuardianJobList": {
+        "type": "object",
+        "properties": {
+          "familyId": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "\\S"
+          },
+          "jobs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GuardianJobListEntry"
+            }
+          }
+        },
+        "required": ["familyId", "jobs"],
+        "additionalProperties": false
+      },
+      "GuardianJobPage": {
+        "type": "object",
+        "properties": {
+          "familyId": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "\\S"
+          },
+          "jobs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GuardianJobListEntry"
+            },
+            "maxItems": 100
+          },
+          "nextCursor": {
+            "type": ["string", "null"],
+            "minLength": 1,
+            "description": "ID of the last job on this page, or null when there are no further matches."
+          }
+        },
+        "required": ["familyId", "jobs", "nextCursor"],
         "additionalProperties": false
       }
     }

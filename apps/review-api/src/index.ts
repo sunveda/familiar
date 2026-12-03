@@ -126,7 +126,8 @@ export function createRouter(
     const familyRead =
       method === 'GET' &&
       /^\/v1\/families\/([^/]+)\/(?:approved-lessons|jobs\/([^/]+)\/activity)\/?$/.exec(url);
-    if (familyRead) res.setHeader('Cache-Control', 'private, no-store');
+    const queueRead = method === 'GET' ? /^\/v1\/(families)\/([^/]+)\/(jobs)\/?$/.exec(url) : null;
+    if (familyRead || queueRead) res.setHeader('Cache-Control', 'private, no-store');
     const ctx = requireStubAuth(req, res);
     if (!ctx) {
       return;
@@ -216,6 +217,7 @@ export function createRouter(
 
     // Match the raw route first so an escaped slash stays inside its identifier.
     const resource =
+      queueRead ??
       /^\/(families|jobs|enrollments|consents)\/([^/]+)(?:\/([^/]+))?\/?$/.exec(url) ??
       /^\/v1\/(ingest-jobs)\/([^/]+)\/(conversions)\/?$/.exec(url) ??
       /^\/v1\/(consents)\/([^/]+)(?:\/(revoke|enrollments))?\/?$/.exec(url) ??

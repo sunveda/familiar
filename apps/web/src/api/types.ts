@@ -3,16 +3,19 @@
  * Kept local so the web bundle never pulls in Node-only code from packages/shared.
  * The server stays authoritative: the consent gate is never evaluated here.
  */
-export type JobKind = 'ingest' | 'convert';
-export type JobStatus =
-  | 'queued'
-  | 'staged'
-  | 'running'
-  | 'needs_review'
-  | 'approved'
-  | 'rejected'
-  | 'failed'
-  | 'cancelled';
+export const jobKinds = ['ingest', 'convert', 'review'] as const;
+export type JobKind = (typeof jobKinds)[number];
+export const jobStatuses = [
+  'queued',
+  'staged',
+  'running',
+  'needs_review',
+  'approved',
+  'rejected',
+  'failed',
+  'cancelled',
+] as const;
+export type JobStatus = (typeof jobStatuses)[number];
 
 export interface GuardianJobView {
   id: string;

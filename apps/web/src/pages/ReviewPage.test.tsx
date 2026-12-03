@@ -7,7 +7,13 @@ import { SettingsProvider } from '../settings-context';
 import { saveSettings } from '../api/settings';
 import type { FetchLike } from '../api/client';
 
+const queuePath = '/api/v1/families/family/jobs';
 const job = {
+  kind: 'convert',
+  requestedByGuardianId: 'guardian',
+  errorCode: null,
+  createdAt: '2026-11-28T01:00:00Z',
+  updatedAt: '2026-11-28T02:00:00Z',
   id: 'job/a',
   familyId: 'family',
   status: 'needs_review',
@@ -33,14 +39,22 @@ describe('guardian review', () => {
   it('opens a pending job, cancels and records only the confirmed choice', async () => {
     const posts: RequestInit[] = [];
     mount(async (url, init) => {
-      if (url.endsWith('/jobs'))
-        return json({ jobs: posts.length ? [] : [job, { ...job, id: 'old', status: 'approved' }] });
+      if (url === queuePath)
+        return json({
+          familyId: 'family',
+          jobs: posts.length
+            ? []
+            : [job, { ...job, id: 'old', status: 'approved', previewReady: false }],
+        });
       if (url.endsWith('/job%2Fa')) return json(job);
       if (url.endsWith('/preview'))
         return json({ error: 'not_implemented', media: 'not_served', jobId: job.id }, 501);
       if (url.endsWith('/reject') && init?.method === 'POST') {
         posts.push(init);
-        return json({ job: { ...job, status: 'rejected' }, intendedAudit: { id: 'audit-42' } });
+        return json({
+          job: { ...job, status: 'rejected', previewReady: false },
+          intendedAudit: { id: 'audit-42' },
+        });
       }
       throw Error(url);
     });
@@ -59,16 +73,51 @@ describe('guardian review', () => {
     expect(await screen.findByText('No jobs are waiting for review.')).toBeInTheDocument();
   });
 
+  it('withholds every row of an unverified family response and recovers on refresh', async () => {
+    let reads = 0;
+    mount(async (url, init) => {
+      expect(url).toBe(queuePath);
+      expect(init?.method).toBe('GET');
+      reads++;
+      return json({
+        familyId: 'family',
+        jobs:
+          reads === 1
+            ? [
+                job,
+                {
+                  ...job,
+                  id: 'foreign-decision',
+                  familyId: 'other',
+                  status: 'approved',
+                  previewReady: false,
+                },
+              ]
+            : [{ ...job, id: 'family-decision', status: 'approved', previewReady: false }],
+      });
+    });
+    await screen.findByRole('alert');
+    expect(screen.queryByRole('button', { name: job.id })).not.toBeInTheDocument();
+    await userEvent.selectOptions(screen.getByLabelText('Show jobs'), 'decided');
+    expect(screen.queryByText('foreign-decision')).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Refresh status' }));
+    await screen.findByRole('button', { name: 'family-decision' });
+    expect(reads).toBe(2);
+  });
+
   it('reopens approved and rejected decisions without requesting a preview or writing a decision', async () => {
     const actions: string[] = [];
     const history = [
-      { ...job, id: 'approved-job', status: 'approved' },
-      { ...job, id: 'rejected-job', status: 'rejected' },
+      { ...job, id: 'approved-job', status: 'approved', previewReady: false },
+      { ...job, id: 'rejected-job', status: 'rejected', previewReady: false },
     ];
     mount(async (url, init) => {
       actions.push((init?.method ?? 'GET') + ' ' + url);
-      if (url.endsWith('/jobs'))
-        return json({ jobs: [job, ...history, { ...job, id: 'future', status: 'queued' }] });
+      if (url === queuePath)
+        return json({
+          familyId: 'family',
+          jobs: [job, ...history, { ...job, id: 'future', status: 'queued', previewReady: false }],
+        });
       if (url.endsWith('/approved-job'))
         return json({ ...history[0], decisionAuditId: 'audit-previous' });
       if (url.endsWith('/rejected-job')) return json(history[1]);
@@ -93,7 +142,7 @@ describe('guardian review', () => {
   it('requires refreshing after a lost response and shows a remotely approved job', async () => {
     let posted = 0;
     mount(async (url, init) => {
-      if (url.endsWith('/jobs')) return json({ jobs: [job] });
+      if (url === queuePath) return json({ familyId: 'family', jobs: [job] });
       if (url.endsWith('/preview'))
         return json({ error: 'not_implemented', media: 'not_served', jobId: job.id }, 501);
       if (init?.method === 'POST') {
@@ -114,8 +163,8 @@ describe('guardian review', () => {
 
   it('requires the stub preview descriptor for the selected job', async () => {
     mount(async (url) =>
-      url.endsWith('/jobs')
-        ? json({ jobs: [job] })
+      url === queuePath
+        ? json({ familyId: 'family', jobs: [job] })
         : url.endsWith('/preview')
           ? json({ error: 'not_implemented', media: 'not_served', jobId: 'other' }, 501)
           : json(job),
@@ -127,8 +176,8 @@ describe('guardian review', () => {
 
   it('does not offer a decision when the preview request is refused', async () => {
     mount(async (url) =>
-      url.endsWith('/jobs')
-        ? json({ jobs: [job] })
+      url === queuePath
+        ? json({ familyId: 'family', jobs: [job] })
         : url.endsWith('/preview')
           ? json({ error: 'wrong_family' }, 403)
           : json(job),
@@ -162,14 +211,14 @@ describe('prepare a queued demo for guardian review', () => {
     const posts: string[] = [];
     let previews = 0;
     mount(async (url, init) => {
-      if (url.endsWith('/jobs'))
+      if (url === queuePath)
         return json({
+          familyId: 'family',
           jobs: [
             queued,
             { ...queued, id: 'legacy', canPrepareDemoReview: undefined },
-            { ...queued, id: 'ingest', kind: 'ingest' },
-            { ...queued, id: 'foreign', familyId: 'other' },
-            { ...queued, id: 'cancelled', status: 'cancelled' },
+            { ...queued, id: 'ingest', kind: 'ingest', canPrepareDemoReview: undefined },
+            { ...queued, id: 'cancelled', status: 'cancelled', canPrepareDemoReview: undefined },
           ],
         });
       if (init?.method === 'POST') {
@@ -186,7 +235,7 @@ describe('prepare a queued demo for guardian review', () => {
     });
     await userEvent.selectOptions(screen.getByLabelText('Show jobs'), 'queued');
     await screen.findByRole('button', { name: queued.id });
-    for (const id of ['legacy', 'ingest', 'foreign', 'cancelled'])
+    for (const id of ['legacy', 'ingest', 'cancelled'])
       expect(screen.queryByRole('button', { name: id })).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: queued.id }));
     await screen.findByRole('button', { name: 'Prepare demo for review' });
@@ -206,7 +255,7 @@ describe('prepare a queued demo for guardian review', () => {
       let writes = 0;
       let previews = 0;
       mount(async (url, init) => {
-        if (url.endsWith('/jobs')) return json({ jobs: [queued] });
+        if (url === queuePath) return json({ familyId: 'family', jobs: [queued] });
         if (init?.method === 'POST') {
           writes++;
           if (result === 'lost') throw Error('lost response');
@@ -249,8 +298,13 @@ describe('recorded job activity', () => {
     let attempts = 0;
     mount(async (url, init) => {
       actions.push(init?.method + ' ' + url);
-      if (url.endsWith('/jobs')) return json({ jobs: [{ ...job, status: 'approved' }] });
-      if (url.endsWith('/job%2Fa')) return json({ ...job, status: 'approved' });
+      if (url === queuePath)
+        return json({
+          familyId: 'family',
+          jobs: [{ ...job, status: 'approved', previewReady: false }],
+        });
+      if (url.endsWith('/job%2Fa'))
+        return json({ ...job, status: 'approved', previewReady: false });
       if (url === activityPath) {
         attempts++;
         if (attempts === 1) return json({ error: 'not_found' }, 404);
@@ -289,12 +343,15 @@ describe('recorded job activity', () => {
     let finish!: (data: Response) => void;
     let attempts = 0;
     mount(async (url) => {
-      if (url.endsWith('/jobs')) return json({ jobs: [job] });
+      if (url === queuePath) return json({ familyId: 'family', jobs: [job] });
       if (url.endsWith('/job%2Fa')) return json(job);
       if (url.endsWith('/preview'))
         return json({ error: 'not_implemented', media: 'not_served', jobId: job.id }, 501);
       if (url.endsWith('/reject'))
-        return json({ job: { ...job, status: 'rejected' }, intendedAudit: { id: 'decided' } });
+        return json({
+          job: { ...job, status: 'rejected', previewReady: false },
+          intendedAudit: { id: 'decided' },
+        });
       if (url === activityPath) {
         if (++attempts === 1)
           return new Promise((resolve) => {

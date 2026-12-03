@@ -66,7 +66,7 @@ HTTP 200 returns `{"job": …}` with the original ID, `status: "needs_review"`, 
 | POST | `/consents/:id/revoke` | family-scoped stub | `200` with consent ID, original withdrawal time, newly revoked enrollment IDs, cancelled local job IDs and a metadata-only audit event | 401, 403, 404 |
 | GET | `/health` | none | `200 {"ok":true,"service":"review-api","ml":false,"media":"not_served"}` | none |
 | GET | `/jobs/:id/media`, `/jobs/:id/preview` | stub (401 missing ids → 404 unknown job → 403 other family) | n/a | **`501` only after those checks pass** `{"error":"not_implemented","detail":"…","media":"not_served","jobId":"…"}` |
-| GET | `/families/:familyId/jobs` | stub | `200 {"familyId","jobs":[GuardianJobView]}` (all job kinds in that family); a paged request adds `nextCursor` | 400 invalid query/cursor, 401, 403 |
+| GET | `/v1/families/:familyId/jobs`, `/families/:familyId/jobs` | stub | `200 {"familyId","jobs":[GuardianJobView]}` for all job kinds in that family. A paged request adds `nextCursor`. | 400 invalid path/query/cursor, 401, 403 |
 | GET | `/jobs/:id` | stub | `200 GuardianJobView` | 401, 403, 404 |
 | POST | `/families/:familyId/jobs/:jobId/prepare-demo-review` | family-scoped stub | `200 {"job": …}` with a synthetic lesson awaiting review | 400, 401, 403, 404, 409 |
 | POST | `/jobs/:id/approve` | stub | `200 {"job","intendedAudit","note"}` | 400 `invalid_idempotency_key`, 401, 403, 404, 409 `illegal_job_status` or `idempotency_conflict` |
@@ -97,9 +97,11 @@ Withdrawing a receipt between page requests preserves its position as a cursor. 
 
 ### Paging the guardian queue
 
-`GET /families/:familyId/jobs?status=needs_review&limit=25` returns jobs in store insertion order. Pass `nextCursor` as the URL-encoded `cursor` parameter with the same filter to continue. A null cursor marks the end. The page size defaults to 25 and accepts 1 through 100. The status filter accepts any declared job status.
+Send `GET /v1/families/{familyId}/jobs` with the family and guardian headers to read the complete family queue in store insertion order. It returns `familyId` and `jobs`, including ingest, convert and review jobs. The local service also serves the original `GET /families/{familyId}/jobs` route. The versioned route sends `Cache-Control: private, no-store` on all responses. [OpenAPI contract](../api/openapi.json)
 
-Each request reads current job states. A guardian can approve the anchor job and continue past it because the cursor identifies the job independently of its status. Refresh from the first page to see earlier jobs newly awaiting review. Both stub auth headers and family authorization apply before query or cursor validation. An unknown or foreign anchor yields `400 invalid_job_cursor`. Malformed limits, duplicate parameters and unknown statuses yield `400 invalid_job_query`. Requests without pagination or filtering continue to return the original complete list and response shape.
+For one page of pending reviews, append `?status=needs_review&limit=25`. Supplying `status`, `limit` or `cursor` adds a `nextCursor` field to the response. Pass its URL-encoded job ID as `cursor` with the same filter to continue. A null cursor marks the final page. The page size defaults to 25 and accepts unpadded decimal integers from 1 through 100. The status filter accepts any declared job status.
+
+Each request reads current job states. A guardian can approve the last job on a page and continue past it because its queue position stays the same. Start from the first page to see earlier jobs newly awaiting review. Both identity headers and family authorization are checked before query validation. Missing identity returns HTTP 401, a family mismatch returns 403 with `wrong_family` and the requested `familyId`, and a blank, unknown or other-family cursor returns 400 with `invalid_job_cursor`. Repeated recognized parameters, invalid limits and unknown statuses return 400 with `invalid_job_query`. The service ignores unrecognized query names.
 
 Encode each family, job, consent or enrollment identifier as one URL path segment (for example with `encodeURIComponent`). The API decodes the identifier once, including literal percent signs, Unicode and embedded slashes. An authenticated request with a malformed escape returns HTTP 400 and `invalid_resource_id`.
 
