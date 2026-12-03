@@ -2,6 +2,7 @@ import { fullFormats } from 'ajv-formats/dist/formats.js';
 import { consentScopes, jobActivityKinds } from './types';
 import type {
   ApprovedLesson,
+  ApprovedLessonPage,
   AuthSettings,
   AuditEventLike,
   ConsentPage,
@@ -67,6 +68,7 @@ export interface ReviewApiClient {
   activeEnrollmentIds(): Promise<string[]>;
   queueConversion(sourceId: string, targetEnrollmentId: string, key: string): Promise<string>;
   listApprovedLessons(): Promise<ApprovedLesson[]>;
+  listApprovedLessonsPage(cursor?: string): Promise<ApprovedLessonPage>;
   listJobs(): Promise<GuardianJobView[]>;
   getJob(id: string): Promise<GuardianJobView>;
   getJobActivity(id: string): Promise<JobActivityEvent[]>;
@@ -181,6 +183,52 @@ export function createReviewApiClient(opts: ClientOptions): ReviewApiClient {
     )
       throw new ApiError(502, 'invalid_receipt_details', null);
     return enrollments;
+  }
+
+  const approvedLessonPageSize = 25;
+  async function readApprovedLessons(params?: URLSearchParams): Promise<ApprovedLessonPage> {
+    const path = '/v1/families/' + enc(familyId.trim()) + '/approved-lessons';
+    const { status, body } = await request('GET', params ? path + '?' + params : path);
+    const catalog = body as {
+      familyId?: unknown;
+      media?: unknown;
+      lessons?: unknown;
+      nextCursor?: unknown;
+    } | null;
+    if (
+      status !== 200 ||
+      catalog?.familyId !== familyId.trim() ||
+      catalog.media !== 'not_served' ||
+      !Array.isArray(catalog.lessons) ||
+      Object.keys(catalog).length !== (params ? 4 : 3)
+    )
+      throw new ApiError(502, 'invalid_approved_lessons', null);
+    const nextCursor = params ? catalog.nextCursor : null;
+    if (
+      (params && catalog.lessons.length > approvedLessonPageSize) ||
+      (nextCursor !== null &&
+        (typeof nextCursor !== 'string' ||
+          !nextCursor.trim() ||
+          nextCursor === params?.get('cursor')))
+    )
+      throw new ApiError(502, 'invalid_approved_lessons', null);
+    const ids = new Set<string>();
+    const lessons = catalog.lessons.map((value: unknown) => {
+      const row = value as Partial<ApprovedLesson> | null;
+      if (
+        typeof row?.jobId !== 'string' ||
+        !row.jobId.trim() ||
+        ids.has(row.jobId) ||
+        typeof row.sourceRef !== 'string' ||
+        !row.sourceRef.trim() ||
+        !isReceiptTime(row.approvedAt) ||
+        Object.keys(row).length !== 3
+      )
+        throw new ApiError(502, 'invalid_approved_lessons', null);
+      ids.add(row.jobId);
+      return { jobId: row.jobId, sourceRef: row.sourceRef, approvedAt: row.approvedAt };
+    });
+    return { lessons, nextCursor };
   }
 
   return {
@@ -368,36 +416,12 @@ export function createReviewApiClient(opts: ClientOptions): ReviewApiClient {
       return receipt.jobId;
     },
     async listApprovedLessons() {
-      const { status, body } = await request(
-        'GET',
-        '/v1/families/' + enc(familyId.trim()) + '/approved-lessons',
-      );
-      const catalog = body as { familyId?: unknown; media?: unknown; lessons?: unknown } | null;
-      if (
-        status !== 200 ||
-        catalog?.familyId !== familyId.trim() ||
-        catalog.media !== 'not_served' ||
-        !Array.isArray(catalog.lessons) ||
-        Object.keys(catalog).length !== 3
-      )
-        throw new ApiError(502, 'invalid_approved_lessons', null);
-
-      const ids = new Set<string>();
-      return catalog.lessons.map((value: unknown) => {
-        const row = value as Partial<ApprovedLesson> | null;
-        if (
-          typeof row?.jobId !== 'string' ||
-          !row.jobId.trim() ||
-          ids.has(row.jobId) ||
-          typeof row.sourceRef !== 'string' ||
-          !row.sourceRef.trim() ||
-          !isReceiptTime(row.approvedAt) ||
-          Object.keys(row).length !== 3
-        )
-          throw new ApiError(502, 'invalid_approved_lessons', null);
-        ids.add(row.jobId);
-        return { jobId: row.jobId, sourceRef: row.sourceRef, approvedAt: row.approvedAt };
-      });
+      return (await readApprovedLessons()).lessons;
+    },
+    async listApprovedLessonsPage(cursor) {
+      const params = new URLSearchParams({ limit: String(approvedLessonPageSize) });
+      if (cursor !== undefined) params.set('cursor', cursor);
+      return readApprovedLessons(params);
     },
     async listJobs() {
       const r = await request('GET', `/families/${enc(familyId)}/jobs`);

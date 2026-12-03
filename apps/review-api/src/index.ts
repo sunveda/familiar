@@ -31,7 +31,7 @@ import {
 import { queueStagedSource, type IngestLookup } from './queue-staged-source';
 import { prepareDemoReview } from './prepare-demo-review';
 import { jobActivity } from './job-activity';
-import { approvedLessons } from './approved-lessons';
+import { readApprovedLessons } from './approved-lessons';
 import { consentHistory } from './consent-history';
 import { demoConsentPolicy, grantFromRequest } from './grant';
 import { activateSyntheticEnrollment } from './synthetic-activation';
@@ -146,11 +146,15 @@ export function createRouter(
         json(res, 403, { error: 'wrong_family' });
         return;
       }
-      if (jobId === undefined) json(res, 200, approvedLessons(store, ctx.familyId));
-      else {
-        const result = jobActivity(store, ctx.familyId, jobId);
-        json(res, result.status, result.body);
-      }
+      const result =
+        jobId === undefined
+          ? readApprovedLessons(
+              store,
+              ctx.familyId,
+              new URLSearchParams(req.url?.slice(url.length)),
+            )
+          : jobActivity(store, ctx.familyId, jobId);
+      json(res, result.status, result.body);
       return;
     }
 

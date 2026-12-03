@@ -19,10 +19,13 @@ const earlier = {
   sourceRef: 'https://example.invalid/lesson',
   approvedAt: '2026-11-29T08:00:00Z',
 };
-const endpoint = (family: string) =>
-  '/api/v1/families/' + encodeURIComponent(family) + '/approved-lessons';
-const response = (family: string, lessons: (typeof newest)[]) =>
-  Response.json({ familyId: family, lessons, media: 'not_served' });
+function endpoint(family: string, cursor?: string) {
+  const query = new URLSearchParams({ limit: '25' });
+  if (cursor !== undefined) query.set('cursor', cursor);
+  return '/api/v1/families/' + encodeURIComponent(family) + '/approved-lessons?' + query;
+}
+const response = (family: string, lessons: (typeof newest)[], nextCursor: string | null = null) =>
+  Response.json({ familyId: family, lessons, media: 'not_served', nextCursor });
 
 function mount(fetchImpl: FetchLike) {
   saveSettings({ baseUrl: '/api', familyId, guardianId });
@@ -181,3 +184,53 @@ it.each([
     ]);
   },
 );
+
+it('replaces pages and resumes at the newest approval on refresh after eligibility changes', async () => {
+  const firstAnchor = 'anchor /+%日本';
+  const secondAnchor = 'later/anchor';
+  const first = Array.from({ length: 25 }, (_, i) => ({ ...newest, jobId: 'first-' + i }));
+  const middle = Array.from({ length: 25 }, (_, i) => ({ ...earlier, jobId: 'middle-' + i }));
+  const requests: string[] = [];
+  let fetchMiddle!: (r: Response) => void;
+  let middleReads = 0;
+  mount(async (url, init) => {
+    requests.push((init?.method ?? 'GET') + ' ' + url);
+    if (url === endpoint(familyId))
+      return response(
+        familyId,
+        requests.length === 1 ? first : [newest],
+        requests.length === 1 ? firstAnchor : null,
+      );
+    if (url === endpoint(familyId, firstAnchor)) {
+      if (++middleReads === 1)
+        return new Promise((resolve) => {
+          fetchMiddle = resolve;
+        });
+      return response(familyId, [earlier]);
+    }
+    if (url === endpoint(familyId, secondAnchor)) return response(familyId, []);
+    throw Error(url);
+  });
+  await userEvent.click(screen.getByRole('button', { name: 'Approved lessons' }));
+  await userEvent.click(await screen.findByRole('button', { name: 'Older lessons' }));
+  expect(screen.queryByRole('table')).not.toBeInTheDocument();
+  expect(screen.queryByText('first-0')).not.toBeInTheDocument();
+  await act(async () => fetchMiddle(response(familyId, middle, secondAnchor)));
+  await screen.findByText('middle-0');
+  expect(screen.queryByText('first-0')).not.toBeInTheDocument();
+  await userEvent.selectOptions(screen.getByLabelText('Language'), 'ja');
+  await userEvent.click(screen.getByRole('button', { name: '以前の教材' }));
+  await screen.findByText('このページに承認済みの教材はありません。');
+  expect(screen.queryByRole('table')).not.toBeInTheDocument();
+  await userEvent.click(screen.getByRole('button', { name: '新しい教材' }));
+  await screen.findByText(earlier.jobId);
+  expect(screen.queryByText('middle-0')).not.toBeInTheDocument();
+  await userEvent.click(screen.getByRole('button', { name: '再読み込み' }));
+  await screen.findByText(newest.jobId);
+  expect(screen.queryByRole('button', { name: '新しい教材' })).not.toBeInTheDocument();
+  expect(requests).toEqual(
+    [undefined, firstAnchor, secondAnchor, firstAnchor, undefined].map(
+      (anchor) => 'GET ' + endpoint(familyId, anchor),
+    ),
+  );
+});

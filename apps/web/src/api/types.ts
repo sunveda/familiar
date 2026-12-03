@@ -37,6 +37,11 @@ export interface ApprovedLesson {
   approvedAt: string;
 }
 
+export interface ApprovedLessonPage {
+  lessons: ApprovedLesson[];
+  nextCursor: string | null;
+}
+
 export const jobActivityKinds = [
   'convert_queued',
   'convert_refused',

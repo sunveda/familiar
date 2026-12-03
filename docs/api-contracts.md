@@ -209,9 +209,15 @@ Remaining work:
 
 ### Read the approved lesson catalog
 
-`GET /v1/families/{familyId}/approved-lessons` returns the currently eligible lesson metadata for the authenticated family. Each item contains `jobId`, `sourceRef` and `approvedAt`, ordered by most recent approval. The response includes `familyId`, `lessons` and `media: "not_served"`. The service checks the recorded approval, current linked enrollment and consent on every call. It returns an empty list when no lesson qualifies. Guardian review history retains the original decision when a lesson later loses eligibility.
+`GET /v1/families/{familyId}/approved-lessons` returns the currently eligible lesson metadata for the authenticated family. Each item contains `jobId`, `sourceRef` and `approvedAt`, ordered by most recent approval. With no query, the complete response contains only `familyId`, `lessons` and `media: "not_served"`. The service checks the recorded approval, current linked enrollment and consent on every call. It returns an empty list when no lesson qualifies. Guardian review history retains the original decision when a lesson later loses eligibility.
 
 The catalog preserves the recorded `approvedAt` string, including its UTC offset and fractional seconds. It orders approvals by the instant they represent, newest first. For the 2016 leap second, the order is `2017-01-01T00:00:00Z`, then `2016-12-31T23:59:60Z`, then `2016-12-31T23:59:59.9999Z`. The timestamps `2017-01-01T05:29:60+05:30` and `2016-12-31T23:59:60Z` represent the same leap second. When approval instants are equal, job IDs sort in ascending order.
+
+To request a page, append `?limit=25`. The server accepts unpadded decimal limits from 1 through 100. Each page adds `nextCursor`. If it is a string, pass it unchanged as the URL-encoded `cursor` query value. A request with only `cursor` uses a limit of 25. A null cursor marks the final page, including an empty page.
+
+The cursor records a position in the approval order for this family. The next read starts strictly after the original approval instant and job ID, even if the lesson at that position has since lost eligibility. Each page rechecks its lessons against current consent and enrollment. Withdrawn lessons disappear from subsequent reads. To see new approvals that sort before the cursor, start again from the first page.
+
+Both identity headers and the path's family scope are checked before the query. Missing identity returns HTTP 401, a malformed family identifier returns 400 with `invalid_resource_id`, and a different family in the path returns 403 with `wrong_family`. Unknown or repeated query parameters and invalid limits return 400 with `invalid_approved_lesson_query`. Empty, malformed, unknown and other-family cursors all return 400 with `invalid_approved_lesson_cursor`. [OpenAPI contract](../api/openapi.json)
 
 ### Read recorded activity for one job
 
