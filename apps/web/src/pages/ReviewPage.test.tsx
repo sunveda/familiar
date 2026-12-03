@@ -23,6 +23,17 @@ const job = {
   targetEnrollmentId: 'enrollment-1',
   sourceRef: 'library:sample',
 };
+function rejectionAudit(id: string) {
+  return {
+    id,
+    familyId: job.familyId,
+    actorGuardianId: 'guardian',
+    subjectRef: job.id,
+    kind: 'review_rejected',
+    at: job.updatedAt,
+    metadata: { previousStatus: 'needs_review', newStatus: 'rejected' },
+  };
+}
 const json = (value: unknown, status = 200) => new Response(JSON.stringify(value), { status });
 
 function mount(fetchImpl: FetchLike) {
@@ -120,7 +131,7 @@ describe('guardian review', () => {
         posts.push(init);
         return json({
           job: { ...job, status: 'rejected', previewReady: false },
-          intendedAudit: { id: 'audit-42' },
+          intendedAudit: rejectionAudit('audit-42'),
         });
       }
       throw Error(url);
@@ -138,6 +149,39 @@ describe('guardian review', () => {
     expect(new Headers(posts[0]?.headers).get('Idempotency-Key')).toBeTruthy();
     await userEvent.click(screen.getByRole('button', { name: 'Back to queue' }));
     expect(await screen.findByText('No jobs are waiting for review.')).toBeInTheDocument();
+  });
+
+  it('withholds an unverified decision receipt and recovers by reading the current job', async () => {
+    let writes = 0;
+    mount(async (url, init) => {
+      if (url === pendingPath) return json({ familyId: 'family', jobs: [job], nextCursor: null });
+      if (url.endsWith('/preview'))
+        return json({ error: 'not_implemented', media: 'not_served', jobId: job.id }, 501);
+      const decided = { ...job, status: 'rejected', previewReady: false };
+      if (url.endsWith('/reject') && init?.method === 'POST') {
+        writes++;
+        return json({
+          job: { ...decided, familyId: 'other', sourceRef: 'foreign-reference' },
+          intendedAudit: rejectionAudit('unverified-audit'),
+        });
+      }
+      if (url.endsWith('/job%2Fa'))
+        return json(writes ? { ...decided, decisionAuditId: 'recorded-audit' } : job);
+      throw Error(url);
+    });
+    await userEvent.click(await screen.findByRole('button', { name: job.id }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Reject demo job' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Confirm decision' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'decision receipt could not be verified',
+    );
+    expect(screen.queryByText('foreign-reference')).not.toBeInTheDocument();
+    expect(screen.queryByText(/unverified-audit/)).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Confirm decision' })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Refresh status' }));
+    expect(await screen.findByText(/recorded-audit/)).toBeInTheDocument();
+    expect(screen.getByText('Rejected')).toBeInTheDocument();
+    expect(writes).toBe(1);
   });
 
   it('withholds every row of an unverified family response and recovers on refresh', async () => {
@@ -429,7 +473,7 @@ describe('recorded job activity', () => {
       if (url.endsWith('/reject'))
         return json({
           job: { ...job, status: 'rejected', previewReady: false },
-          intendedAudit: { id: 'decided' },
+          intendedAudit: rejectionAudit('decided'),
         });
       if (url === activityPath) {
         if (++attempts === 1)

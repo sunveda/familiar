@@ -194,13 +194,49 @@ describe('review-api client', () => {
     );
   });
 
-  it('url-encodes ids and POSTs approve', async () => {
-    const f = mockFetch(200, { job: {}, intendedAudit: {} });
+  const decisionJob = { ...queueJob, id: 'a/b', status: 'approved', previewReady: false };
+  const decisionAudit = {
+    id: 'receipt',
+    familyId: auth.familyId,
+    actorGuardianId: auth.guardianId,
+    kind: 'review_approved',
+    subjectRef: decisionJob.id,
+    at: decisionJob.updatedAt,
+    metadata: { previousStatus: 'needs_review', newStatus: 'approved' },
+  };
+  it('url-encodes the decision job, forwards the retry key and accepts a matching receipt', async () => {
+    const receipt = { job: decisionJob, intendedAudit: decisionAudit, note: 'demo' };
+    const f = mockFetch(200, receipt);
     const c = createReviewApiClient({ baseUrl: '/api', auth, fetch: f });
-    await c.approveJob('a/b');
+    expect(await c.approveJob('a/b', 'retry-key')).toEqual(receipt);
     const [url, init] = f.mock.calls[0] as unknown as [string, RequestInit];
     expect(url).toBe('/api/jobs/a%2Fb/approve');
     expect(init.method).toBe('POST');
+    expect(new Headers(init.headers).get('Idempotency-Key')).toBe('retry-key');
+  });
+
+  it.each([
+    { job: { ...decisionJob, familyId: 'other' } },
+    { job: { ...decisionJob, id: 'other' } },
+    { job: { ...decisionJob, status: 'rejected' } },
+    { job: { ...decisionJob, decisionAuditId: 'different' } },
+    ...[
+      { id: '' },
+      { familyId: 'other' },
+      { actorGuardianId: 'other' },
+      { subjectRef: 'other' },
+      { kind: 'review_rejected' },
+      { at: '2000-01-01T00:00:00Z' },
+      { metadata: {} },
+      { metadata: { previousStatus: 'needs_review', newStatus: 'rejected' } },
+    ].map((fields) => ({ intendedAudit: { ...decisionAudit, ...fields } })),
+  ])('rejects a decision receipt that does not match the confirmed action', async (changed) => {
+    const f = mockFetch(200, { job: decisionJob, intendedAudit: decisionAudit, ...changed });
+    const c = createReviewApiClient({ baseUrl: '/api', auth, fetch: f });
+    await expect(c.approveJob(decisionJob.id)).rejects.toMatchObject({
+      status: 502,
+      code: 'invalid_decision_receipt',
+    });
   });
 
   it('reports network failure as ApiError(0)', async () => {

@@ -168,7 +168,11 @@ export function createReviewApiClient(opts: ClientOptions): ReviewApiClient {
   const scopedFamilyId = familyId.trim();
   const jobsPath = () => '/v1/families/' + enc(scopedFamilyId) + '/jobs';
 
-  function readJob(value: unknown, selectedId?: string): GuardianJobView {
+  function readJob(
+    value: unknown,
+    selectedId?: string,
+    errorCode = selectedId === undefined ? 'invalid_job_list' : 'invalid_job_details',
+  ): GuardianJobView {
     const row = value as Partial<GuardianJobView> | null;
     const hasDecision = row != null && typeof row === 'object' && 'decisionAuditId' in row;
     if (
@@ -198,12 +202,39 @@ export function createReviewApiClient(opts: ClientOptions): ReviewApiClient {
           !row.decisionAuditId.trim())) ||
       Object.keys(row).length !== 12 + Number(!!row.canPrepareDemoReview) + Number(hasDecision)
     )
-      throw new ApiError(
-        502,
-        selectedId === undefined ? 'invalid_job_list' : 'invalid_job_details',
-        null,
-      );
+      throw new ApiError(502, errorCode, null);
     return row as GuardianJobView;
+  }
+
+  async function decideJob(
+    id: string,
+    decision: 'approve' | 'reject',
+    key?: string,
+  ): Promise<TransitionResult> {
+    const { status, body } = await request('POST', '/jobs/' + enc(id) + '/' + decision, { key });
+    const receipt = body as Partial<TransitionResult> | null;
+    const code = 'invalid_decision_receipt';
+    const job = readJob(receipt?.job, id, code);
+    const expected = decision === 'approve' ? 'approved' : 'rejected';
+    const audit = receipt?.intendedAudit;
+    if (
+      status !== 200 ||
+      job.status !== expected ||
+      !audit ||
+      typeof audit.id !== 'string' ||
+      !audit.id.trim() ||
+      (job.decisionAuditId !== undefined && job.decisionAuditId !== audit.id) ||
+      audit.familyId !== scopedFamilyId ||
+      audit.actorGuardianId !== guardianId.trim() ||
+      audit.kind !== 'review_' + expected ||
+      audit.subjectRef !== id ||
+      audit.at !== job.updatedAt ||
+      audit.metadata?.previousStatus !== 'needs_review' ||
+      audit.metadata.newStatus !== expected ||
+      (receipt.note !== undefined && typeof receipt.note !== 'string')
+    )
+      throw new ApiError(502, code, null);
+    return { job, intendedAudit: audit, ...(receipt.note !== undefined && { note: receipt.note }) };
   }
 
   const jobPageSize = 25;
@@ -562,13 +593,11 @@ export function createReviewApiClient(opts: ClientOptions): ReviewApiClient {
       )
         throw new ApiError(502, 'invalid_preparation_receipt', null);
     },
-    async approveJob(id, key) {
-      const r = await request('POST', `/jobs/${enc(id)}/approve`, { key });
-      return r.body as TransitionResult;
+    approveJob(id, key) {
+      return decideJob(id, 'approve', key);
     },
-    async rejectJob(id, key) {
-      const r = await request('POST', `/jobs/${enc(id)}/reject`, { key });
-      return r.body as TransitionResult;
+    rejectJob(id, key) {
+      return decideJob(id, 'reject', key);
     },
     async getPreview(id) {
       const r = await request('GET', jobsPath() + '/' + enc(id) + '/preview', { preview: true });

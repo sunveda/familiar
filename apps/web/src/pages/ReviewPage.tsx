@@ -263,12 +263,6 @@ function JobReview({
       keys.set(choice, key);
       const result =
         choice === 'approve' ? await client.approveJob(id, key) : await client.rejectJob(id, key);
-      if (
-        result.job.id !== id ||
-        result.job.status !== (choice === 'approve' ? 'approved' : 'rejected')
-      ) {
-        throw new Error('Unexpected decision response');
-      }
       setJob(result.job);
       setAudit(result.intendedAudit.id);
     } catch (cause) {
