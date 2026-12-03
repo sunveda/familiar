@@ -1,4 +1,12 @@
-import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from 'react';
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useLayoutEffect,
+  useMemo,
+  useState,
+  type ReactNode,
+} from 'react';
 import { catalogs, type Locale, type MessageKey } from './messages';
 
 type Vars = Record<string, string | number>;
@@ -24,9 +32,11 @@ export function format(template: string, vars?: Vars): string {
 
 export function I18nProvider({ children, initial }: { children: ReactNode; initial?: Locale }) {
   const [locale, setLocaleState] = useState<Locale>(initial ?? initialLocale());
+  useLayoutEffect(() => {
+    document.documentElement.lang = locale;
+  }, [locale]);
   const setLocale = useCallback((l: Locale) => {
     localStorage.setItem(LKEY, l);
-    document.documentElement.lang = l;
     setLocaleState(l);
   }, []);
   const value = useMemo<I18n>(

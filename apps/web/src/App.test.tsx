@@ -38,6 +38,20 @@ describe('app shell', () => {
     expect(screen.getByRole('link', { name: '本文へ移動' })).toHaveAttribute('href', '#main');
   });
 
+  it('uses the saved language for screen readers on initial load', () => {
+    localStorage.setItem('familiar.dev.locale', 'ja');
+    document.documentElement.lang = 'en';
+    render(
+      <I18nProvider>
+        <SettingsProvider>
+          <App />
+        </SettingsProvider>
+      </I18nProvider>,
+    );
+    expect(screen.getByRole('link', { name: '本文へ移動' })).toBeInTheDocument();
+    expect(document.documentElement.lang).toBe('ja');
+  });
+
   it('switches to Japanese', async () => {
     setup();
     await userEvent.selectOptions(screen.getByLabelText(/Language/), 'ja');
