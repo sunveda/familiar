@@ -169,6 +169,8 @@ export const en = {
   'error.invalid_job_list':
     'The service returned an unexpected review queue. Refresh to try again.',
   'error.invalid_job_details': 'The review service returned details for an unexpected job.',
+  'error.invalid_decision_receipt':
+    'The decision receipt could not be verified. Refresh the job status before trying again.',
   'error.invalid_preparation_receipt':
     'The preparation receipt does not match this lesson. Refresh to check the current status.',
   'activity.show': 'Show job activity',
@@ -407,6 +409,8 @@ export const ja: Record<MessageKey, string> = {
   'review.prepareNote': '現在の同意内容を確認して、教材の情報をレビューできる状態にします。',
   'error.invalid_job_list': 'レビュー一覧を確認できませんでした。状態を再取得してください。',
   'error.invalid_job_details': 'レビューサービスから想定と異なるジョブの情報が返されました。',
+  'error.invalid_decision_receipt':
+    '判断結果を確認できませんでした。もう一度操作する前に、状態を再取得してください。',
   'error.invalid_preparation_receipt':
     '受付結果がこの教材と一致しません。状態を再取得してください。',
   'activity.show': 'ジョブの履歴を表示',

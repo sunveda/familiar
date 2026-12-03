@@ -31,6 +31,8 @@ Repo: https://github.com/sunveda/familiar
 
 ## Current status (2026-12-03)
 
+- The guardian review page checks the decision job and its audit event before showing confirmation. An unverified response offers a fresh job read. [Draft PR #81](https://github.com/sunveda/familiar/pull/81)
+
 - The guardian web queue pages through pending reviews, retains the current page when returning from a job, and starts from the first page on refresh. [Draft PR #80](https://github.com/sunveda/familiar/pull/80)
 
 - [Draft PR #79](https://github.com/sunveda/familiar/pull/79) checks the selected job’s preview through the [family-scoped preview endpoint](api-contracts.md#check-a-guardian-job-preview). The local service returns its synthetic receipt after checking ownership.
