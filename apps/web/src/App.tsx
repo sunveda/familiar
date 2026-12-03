@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { useI18n } from './i18n';
 import type { Locale } from './i18n/messages';
 import { pages } from './pages/registry';
@@ -15,10 +15,19 @@ export function App() {
   }>({ pageId: pages[0]?.id ?? 'home' });
   const page = pages.find((p) => p.id === pageId) ?? pages[0];
 
+  const main = useRef<HTMLElement>(null);
+  const previousPage = useRef(pageId);
+  useLayoutEffect(() => {
+    if (previousPage.current !== pageId) {
+      previousPage.current = pageId;
+      main.current?.focus();
+    }
+  }, [pageId]);
+
   return (
     <>
       <a className="skip" href="#main">
-        Skip to content
+        {t('app.skipToContent')}
       </a>
       <div className="banner" role="note">
         {t('app.stubBanner')}
@@ -48,7 +57,7 @@ export function App() {
           </select>
         </label>
       </header>
-      <main id="main" tabIndex={-1}>
+      <main id="main" ref={main} tabIndex={-1} aria-label={page && t(page.labelKey)}>
         <ReviewNavigation.Provider
           value={{
             initialJob: job?.settings === settings ? job : null,

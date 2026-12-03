@@ -31,6 +31,8 @@ Repo: https://github.com/sunveda/familiar
 
 ## Current status (2026-12-03)
 
+- Keyboard navigation now focuses the selected guardian page. The skip link and main landmark use the active language.
+
 - The guardian review page checks the decision job and its audit event before showing confirmation. An unverified response offers a fresh job read. [Draft PR #81](https://github.com/sunveda/familiar/pull/81)
 
 - The guardian web queue pages through pending reviews, retains the current page when returning from a job, and starts from the first page on refresh. [Draft PR #80](https://github.com/sunveda/familiar/pull/80)
