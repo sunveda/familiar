@@ -68,6 +68,9 @@ export type EnrollmentStatus = 'pending' | 'active' | 'revoked' | 'deleted';
 /**
  * Metadata for an enrolled parent identity. Artifact bytes are never stored
  * in git or in this object — only an opaque pointer to encrypted storage.
+ *
+ * Status machine: pending → active → revoked | deleted
+ * (see `enrollment.ts`). KidProfile is never an Enrollment.
  */
 export interface Enrollment {
   id: EnrollmentId;
@@ -79,6 +82,8 @@ export interface Enrollment {
   artifactRef: EnrollmentArtifactRef | null;
   createdAt: IsoTimestamp;
   revokedAt: IsoTimestamp | null;
+  /** Set when status becomes `deleted`. Distinct from `revokedAt`. */
+  deletedAt: IsoTimestamp | null;
 }
 
 export interface EnrollmentArtifactRef {
@@ -90,8 +95,19 @@ export interface EnrollmentArtifactRef {
 
 export type JobKind = 'ingest' | 'convert' | 'review';
 
+/**
+ * Ingest stubs use `queued` → `staged` | `failed` (no download).
+ * Convert still starts `queued` after an explicit profile pick.
+ */
 export type JobStatus =
-  'queued' | 'running' | 'needs_review' | 'approved' | 'rejected' | 'failed' | 'cancelled';
+  | 'queued'
+  | 'staged'
+  | 'running'
+  | 'needs_review'
+  | 'approved'
+  | 'rejected'
+  | 'failed'
+  | 'cancelled';
 
 /**
  * Convert jobs MUST set targetEnrollmentId to the enrolled profile the user
@@ -111,6 +127,7 @@ export interface Job {
   status: JobStatus;
   /** Explicit per-job profile choice — never inferred from family membership. */
   targetEnrollmentId: EnrollmentId | null;
+  /** Opaque external pointer (URL/storage placeholder). Never a repo media path. */
   sourceRef: string | null;
   createdAt: IsoTimestamp;
   updatedAt: IsoTimestamp;
@@ -137,17 +154,20 @@ export interface KidProfile {
 export type KidProfileStatus = 'active' | 'archived';
 
 /**
- * Metadata-only audit stub. No audit store is implemented in this repo.
- * Do not put samples, embeddings, or secrets in metadata.
+ * Metadata-only audit event. In-memory process-lifetime log: `createAuditLog`
+ * in `audit.ts`. Not durable; a production store is TBD.
+ * Do not put samples, embeddings, media bytes, or secrets in metadata.
  *
- * Intended emit points (see docs/consent-gate.md): consent grant/revoke,
- * enrollment revoke/delete, convert refuse/queue, review approve/reject.
+ * Emit points (see docs/audit.md): consent grant/revoke, enrollment
+ * revoke/delete, convert refuse/queue, review approve/reject.
  */
 export type AuditEventKind =
   | 'consent_granted'
   | 'consent_revoked'
   | 'enrollment_revoked'
   | 'enrollment_deleted'
+  | 'artifact_stored'
+  | 'artifact_access_denied'
   | 'convert_refused'
   | 'convert_queued'
   | 'review_approved'

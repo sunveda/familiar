@@ -45,15 +45,17 @@ A family may enroll any number of consented voice+face profiles. Convert output 
 - Missing `targetEnrollmentId` or a revoked/deleted/inactive enrollment is refused.
 - Do **not** add `requestedByGuardianId === enrollment.guardianId`; that would contradict this lock.
 
-Kids are not enrollment targets in v1 (`KidProfile` is never `targetEnrollmentId`).
+Kids are not enrollment targets in v1 (`KidProfile` is never `targetEnrollmentId`). Auth/tenancy (`AuthContext`) is a **separate** stub — production auth is blocked — and must not weaken this gate. Family isolation stays `assertSameFamily` fail-closed ([auth-tenancy.md](./auth-tenancy.md)).
+
+Ingest staging does **not** queue convert. After an ingest job is `staged`, convert still requires an explicit `targetEnrollmentId` and this gate (`queueConvertFromIngest` in TypeScript; Python ingest calls `queue_convert_job`). The convert app’s own queue (`queueConvertJob` / `queue_convert_job_in_store`) uses the same rule. Status stubs after queue (`queued` → `running` → `needs_review`) do not run inference.
 
 ## Abuse / rate-limit hooks
 
 Convert may take a **disabled / no-op** abuse hook after the consent gate. Real detection is not implemented. A hook must not allow a job the consent gate refused. Fail-closed consent always wins.
 
-## Intended `AuditEvent` emit points (stub only)
+## `AuditEvent` emit points (in-memory stub)
 
-There is no audit store yet. [`AuditEvent`](../packages/shared/src/types.ts) is metadata-only. When a store exists, emit at least:
+Process-lifetime log: [`createAuditLog`](../packages/shared/src/audit.ts). Not durable. See [audit.md](./audit.md). [`AuditEvent`](../packages/shared/src/types.ts) is metadata-only — never log biometrics. Emit at least:
 
 | Event kind | When |
 | --- | --- |
@@ -62,4 +64,4 @@ There is no audit store yet. [`AuditEvent`](../packages/shared/src/types.ts) is 
 | `convert_refused` / `convert_queued` | Convert gate refuse or queue |
 | `review_approved` / `review_rejected` | Guardian review decision |
 
-Never put samples, embeddings, or secrets in audit metadata.
+Enrollment status machine: [`packages/shared/src/enrollment.ts`](../packages/shared/src/enrollment.ts) (`pending` → `active` → `revoked` or `deleted`). Guardian sequence: [guardian-flow.md](./guardian-flow.md).

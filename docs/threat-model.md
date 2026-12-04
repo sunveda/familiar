@@ -1,5 +1,7 @@
 # Threat model (stub)
 
+> Superseded for detail by [security-and-threat-model.md](./security-and-threat-model.md). Kept for inbound links.
+
 Draft for the scaffold stage. Revisit before any real enrollment capture or inference.
 
 ## Assets
@@ -17,7 +19,7 @@ Draft for the scaffold stage. Revisit before any real enrollment capture or infe
 - **Git / CI:** source code only. No media, models, embeddings, or secrets ([`.gitignore`](../.gitignore), [SECURITY.md](../SECURITY.md)).
 - **Enrollment store:** encrypted, access-controlled, opaque refs in app DBs.
 - **Convert workers:** may load enrollment artifacts at runtime for **that family only**; must not log raw biometrics.
-- **Review API:** guardian-authenticated; kids do not approve export.
+- **Review API / ingest / convert HTTP:** **stub tenancy only** (claimed `guardianId` + `familyId`). Production auth is blocked / not ready — not IdP/OIDC/JWT. Kids do not approve export. Family isolation: `assertSameFamily` fail-closed ([auth-tenancy.md](./auth-tenancy.md)).
 
 ## Threats and expected controls
 

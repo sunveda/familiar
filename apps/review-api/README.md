@@ -2,21 +2,31 @@
 
 Guardian preview, approve/reject, and enrollment revoke. Kids do not use this API to skip review.
 
-**No media streaming or biometric I/O in this stub.** Handlers return JSON descriptors only.
+**No media streaming or biometric I/O in this stub.** Handlers return JSON descriptors only. Auth is the shared **stub** (`mode: 'stub'`). **Production auth is blocked / not ready** — not an IdP, OIDC, or JWT verifier. No secrets. Family isolation: `assertSameFamily` fail-closed. See [docs/auth-tenancy.md](../../docs/auth-tenancy.md).
+
+Guardian sequence: [docs/guardian-flow.md](../../docs/guardian-flow.md). Convert gate: canonical `convertJobMayRun`.
 
 ## Intended routes
 
 | Method | Path | Behavior |
 | --- | --- | --- |
 | `GET` | `/health` | Liveness |
-| `GET` | `/jobs/:id` | Job status (needs_review until approved) |
-| `POST` | `/jobs/:id/approve` | Guardian approval (placeholder) |
-| `POST` | `/enrollments/:id/revoke` | Revoke enrollment + fail closed for convert |
+| `GET` | `/families/:familyId/jobs` | List jobs for that family (`previewReady` if `needs_review`) |
+| `GET` | `/jobs/:id` | Job status + `previewReady`; stub tenancy (`x-family-id` must match) |
+| `GET` | `/jobs/:id/preview` | Auth first: 401 → 404 → 403 → **501** (never streams preview bytes) |
+| `GET` | `/jobs/:id/media` | Same ordering as preview; **501** only after auth + family check |
+| `POST` | `/jobs/:id/approve` | `needs_review` → `approved`; appends `review_approved` |
+| `POST` | `/jobs/:id/reject` | `needs_review` → `rejected`; appends `review_rejected` |
+| `POST` | `/enrollments/:id/revoke` | Shared state machine + fail closed for convert |
+| `POST` | `/enrollments/:id/delete` | Status `deleted`; `artifactRef` nulled; convert fail closed |
 
-Auth, persistence, and preview bytes are not implemented.
+Stub headers (**not production auth** — production auth is blocked): **both** `x-family-id` and `x-guardian-id` on family-scoped routes. Parsed by `@familiar/shared` `resolveAuthContextFromHeaders`. Cross-family → 403 (`assertSameFamily`); missing ids → 401. Health is public. Preview/media authenticate and authorize **before** answering 501 (401 missing ids → 404 unknown job → 403 other family → 501); they never stream bytes. Do not add JWT/OIDC verification here.
+
+In-memory store only. `AuditEvent`s append to the shared in-memory `AuditLog` (process lifetime, family-isolated `listByFamily`). Not durable; never log biometrics. See [docs/audit.md](../../docs/audit.md).
 
 ## Run (after `npm install` at repo root)
 
 ```bash
 npm run start -w @familiar/review-api
+npm test -w @familiar/review-api
 ```
