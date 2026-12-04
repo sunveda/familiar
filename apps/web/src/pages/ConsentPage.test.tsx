@@ -182,6 +182,24 @@ describe('guardian consent receipt history', () => {
     expect(screen.queryByRole('button', { name: 'Older receipts' })).toBeNull();
   });
 
+  it('recovers from a stale receipt cursor without losing the selected status', async () => {
+    mount(async (url) => {
+      const query = new URL(url, 'http://localhost').searchParams;
+      return query.has('cursor')
+        ? json({ error: 'invalid_consent_cursor' }, 400)
+        : json({ consents: [receipt], nextCursor: receipt.id });
+    });
+    const filter = screen.getByRole('combobox', { name: 'Receipt status' });
+    await userEvent.selectOptions(filter, 'active');
+    await userEvent.click(await screen.findByRole('button', { name: 'Older receipts' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'This receipt page is unavailable. Return to a newer page.',
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'Newer receipts' }));
+    expect(await screen.findByRole('button', { name: receipt.id })).toBeVisible();
+    expect(filter).toHaveValue('active');
+  });
+
   it('rejects an older page containing the receipt it was asked to continue after', async () => {
     let repaired = false;
     mount(async (url) => {
@@ -191,6 +209,9 @@ describe('guardian consent receipt history', () => {
     });
     await userEvent.click(await screen.findByRole('button', { name: 'Older receipts' }));
     expect(await screen.findByRole('alert')).toBeVisible();
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'The receipt history could not be verified. Refresh to try this page again.',
+    );
     expect(screen.queryByRole('button', { name: 'older-receipt' })).toBeNull();
     repaired = true;
     await userEvent.click(screen.getByRole('button', { name: 'Refresh' }));

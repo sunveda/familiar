@@ -125,6 +125,9 @@ export const en = {
   'consent.retryGrant': 'Retry this selection',
   'consent.receiptReturned': 'Consent receipt {id}',
   'consent.openReceipt': 'Open receipt details',
+  'error.invalid_consent_cursor': 'This receipt page is unavailable. Return to a newer page.',
+  'error.invalid_receipt_list':
+    'The receipt history could not be verified. Refresh to try this page again.',
   'consent.noOlderReceipts': 'No older receipts on this page.',
   'consent.none': 'No consent receipts.',
   'consent.back': 'Back to receipts',
@@ -376,6 +379,10 @@ export const ja: Record<MessageKey, string> = {
   'consent.retryGrant': '同じ選択内容で再試行',
   'consent.receiptReturned': '同意記録 {id}',
   'consent.openReceipt': '同意記録の詳細を開く',
+  'error.invalid_consent_cursor':
+    'このページは表示できません。新しい同意記録のページに戻ってください。',
+  'error.invalid_receipt_list':
+    '同意記録の一覧を確認できませんでした。「再読み込み」でもう一度お試しください。',
   'consent.noOlderReceipts': 'このページには以前の同意記録はありません。',
   'consent.none': '同意記録はありません。',
   'consent.back': '同意記録一覧に戻る',
