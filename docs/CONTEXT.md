@@ -31,7 +31,7 @@ Repo: https://github.com/sunveda/familiar
 
 ## Current status (2026-12-04)
 
-- Guardians can retry the same older approved-lessons page after a connection or service error. Refresh still returns to the newest approvals. [Draft PR #91](https://github.com/sunveda/familiar/pull/91)
+- Guardians can retry the same older approved-lessons page after a connection or service error. The catalog also rejects a short page that advertises another page, or a lesson with a local source path. Refresh returns to the newest approvals. [Draft PR #91](https://github.com/sunveda/familiar/pull/91)
 
 - Consent history preserves chronological order across sub-millisecond grants and leap seconds when paging. From page three onward, guardians can return to the newest matching receipts in one step. Moving to older, newer or newest receipts returns keyboard focus to the selected status filter. If the remaining active receipts are withdrawn while browsing, the empty page now points to the absence of older receipts. An invalid receipt cursor directs the guardian back to a newer page. An unreadable receipt list offers a retry on the same page. The history labels the grant time and shows the withdrawal time for withdrawn receipts in both languages. [Draft PR #87](https://github.com/sunveda/familiar/pull/87)
 

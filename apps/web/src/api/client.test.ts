@@ -266,6 +266,7 @@ describe('approved lesson catalog responses', () => {
     ['missing lesson list', { ...catalog, lessons: null }],
     ['blank job ID', { ...catalog, lessons: [{ ...lesson, jobId: ' ' }] }],
     ['missing source', { ...catalog, lessons: [{ ...lesson, sourceRef: null }] }],
+    ['local source path', { ...catalog, lessons: [{ ...lesson, sourceRef: './clip.mp4' }] }],
     [
       'unexpected lesson field',
       { ...catalog, lessons: [{ ...lesson, targetEnrollmentId: 'parent' }] },
@@ -327,6 +328,8 @@ describe('approved lesson catalog responses', () => {
 
   it.each([
     ['missing continuation field', catalog],
+    ['partial page with a continuation', { ...catalog, nextCursor: 'more' }],
+    ['empty page with a continuation', { ...catalog, lessons: [], nextCursor: 'more' }],
     ['extra property but missing cursor', { ...catalog, other: null }],
     ['unexpected type', { ...catalog, nextCursor: 123 }],
     ['whitespace cursor', { ...catalog, nextCursor: ' ' }],
