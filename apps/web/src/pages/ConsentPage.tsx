@@ -74,12 +74,18 @@ export function ConsentPage() {
 function History({ client }: { client: ReviewApiClient }) {
   const [status, setStatus] = useState<ReceiptStatus>();
   const [granting, setGranting] = useState(false);
+  const filter = useRef<HTMLSelectElement>(null);
   const [cursors, setCursors] = useState<(string | null)[]>([null]);
   const [id, select] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [revision, refresh] = useState(0);
   const cursor = cursors[cursors.length - 1] ?? null;
   const { t } = useI18n();
+  function showPage(nextCursors: (string | null)[]) {
+    setCursors(nextCursors);
+    filter.current?.focus();
+  }
+
   if (granting)
     return (
       <ConsentGrant
@@ -115,6 +121,7 @@ function History({ client }: { client: ReviewApiClient }) {
         <label>
           {t('consent.filterStatus')}
           <select
+            ref={filter}
             value={status ?? ''}
             onChange={(event) => {
               const selected = event.currentTarget.value;
@@ -136,11 +143,16 @@ function History({ client }: { client: ReviewApiClient }) {
         status={status}
         cursor={cursor}
         select={select}
-        next={(value) => setCursors([...cursors, value])}
+        next={(value) => showPage([...cursors, value])}
       />
       <div className="row">
+        {id === null && cursors.length > 2 && (
+          <button type="button" onClick={() => showPage([null])}>
+            {t('consent.newest')}
+          </button>
+        )}
         {id === null && cursors.length > 1 && (
-          <button type="button" onClick={() => setCursors(cursors.slice(0, -1))}>
+          <button type="button" onClick={() => showPage(cursors.slice(0, -1))}>
             {t('consent.prev')}
           </button>
         )}
@@ -157,6 +169,26 @@ type Result =
   | { consent: ConsentRecordView; enrollments?: EnrollmentView[] | null }
   | { withdrawalUnknown: true }
   | { error: unknown };
+
+function ReceiptDates({ receipt }: { receipt: ConsentRecordView }) {
+  const { t } = useI18n();
+  return (
+    <>
+      <dt>{t('consent.granted')}</dt>
+      <dd>
+        <time dateTime={receipt.grantedAt}>{receipt.grantedAt}</time>
+      </dd>
+      {receipt.revokedAt && (
+        <>
+          <dt>{t('consent.withdrawnAt')}</dt>
+          <dd>
+            <time dateTime={receipt.revokedAt}>{receipt.revokedAt}</time>
+          </dd>
+        </>
+      )}
+    </>
+  );
+}
 
 function ReceiptResults({
   client,
@@ -247,10 +279,14 @@ function ReceiptResults({
                 <span>
                   {t(receipt.revokedAt === null ? 'consent.active' : 'consent.withdrawn')}
                 </span>
-                <time dateTime={receipt.grantedAt}>{receipt.grantedAt}</time>
+                <dl className="receipt-dates">
+                  <ReceiptDates receipt={receipt} />
+                </dl>
               </li>
             ))}
           </ul>
+        ) : cursor !== null ? (
+          <p>{t('consent.noOlderReceipts')}</p>
         ) : (
           <p>{t(status ? 'consent.noMatchingReceipts' : 'consent.none')}</p>
         )}
@@ -321,18 +357,7 @@ function ReceiptResults({
       <dl>
         <dt>{t('review.status')}</dt>
         <dd>{t(consent.revokedAt === null ? 'consent.active' : 'consent.withdrawn')}</dd>
-        <dt>{t('consent.granted')}</dt>
-        <dd>
-          <time dateTime={consent.grantedAt}>{consent.grantedAt}</time>
-        </dd>
-        {consent.revokedAt && (
-          <>
-            <dt>{t('consent.withdrawnAt')}</dt>
-            <dd>
-              <time dateTime={consent.revokedAt}>{consent.revokedAt}</time>
-            </dd>
-          </>
-        )}
+        <ReceiptDates receipt={consent} />
         <dt>{t('consent.policy')}</dt>
         <dd>{consent.policyVersion}</dd>
         <dt>{t('consent.scopes')}</dt>

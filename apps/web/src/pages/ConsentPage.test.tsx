@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { ConsentPage } from './ConsentPage';
 import { saveSettings } from '../api/settings';
@@ -18,10 +18,10 @@ const receipt = {
   guardianId: 'guardian',
 };
 const json = (value: unknown, status = 200) => new Response(JSON.stringify(value), { status });
-function mount(fetchImpl: FetchLike) {
+function mount(fetchImpl: FetchLike, locale: 'en' | 'ja' = 'en') {
   saveSettings({ familyId: 'family', guardianId: 'guardian', baseUrl: '/api' });
   render(
-    <I18nProvider initial="en">
+    <I18nProvider initial={locale}>
       <SettingsProvider fetchImpl={fetchImpl}>
         <ConsentPage />
       </SettingsProvider>
@@ -30,6 +30,79 @@ function mount(fetchImpl: FetchLike) {
 }
 
 describe('guardian consent receipt history', () => {
+  it.each([
+    ['en', 'Granted', 'Withdrawn on'],
+    ['ja', '同意日時', '撤回日時'],
+  ] as const)('labels each receipt’s recorded dates in %s', async (locale, granted, withdrawn) => {
+    const revokedAt = '2026-02-03T12:34:56.000009+09:00';
+    mount(
+      async () =>
+        json({
+          consents: [receipt, { ...receipt, id: 'withdrawn-receipt', revokedAt }],
+          nextCursor: null,
+        }),
+      locale,
+    );
+    const [activeReceipt, withdrawnReceipt] = await screen.findAllByRole('listitem');
+    const active = within(activeReceipt!);
+    const historical = within(withdrawnReceipt!);
+    expect(active.getByText(granted)).toBeVisible();
+    expect(active.queryByText(withdrawn)).toBeNull();
+    expect(active.getByText(receipt.grantedAt)).toHaveAttribute('datetime', receipt.grantedAt);
+    expect(historical.getByText(withdrawn)).toBeVisible();
+    expect(historical.getByText(revokedAt)).toHaveAttribute('datetime', revokedAt);
+  });
+
+  it('returns directly to newly granted receipts without losing the active filter', async () => {
+    let newGrant = false;
+    const requests: (string | null)[] = [];
+    mount(async (url) => {
+      const query = new URL(url, 'http://localhost').searchParams;
+      if (query.get('status') !== 'active') return json({ consents: [], nextCursor: null });
+      const cursor = query.get('cursor');
+      requests.push(cursor);
+      const pages = new Map([
+        [null, newGrant ? 'just-granted' : 'first'],
+        ['first', 'second'],
+        ['second', 'third'],
+      ]);
+      const id = pages.get(cursor)!;
+      return json({ consents: [{ ...receipt, id }], nextCursor: id === 'third' ? null : id });
+    });
+    const filter = screen.getByRole('combobox', { name: 'Receipt status' });
+    await userEvent.selectOptions(filter, 'active');
+    await userEvent.click(await screen.findByRole('button', { name: 'Older receipts' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Older receipts' }));
+    await screen.findByRole('button', { name: 'third' });
+    newGrant = true;
+    await userEvent.click(screen.getByRole('button', { name: 'Back to newest receipts' }));
+    expect(await screen.findByRole('button', { name: 'just-granted' })).toBeVisible();
+    expect(filter).toHaveFocus();
+    expect(filter).toHaveValue('active');
+    expect(requests).toEqual([null, 'first', 'second', null]);
+    expect(screen.queryByRole('button', { name: 'Newer receipts' })).toBeNull();
+  });
+
+  it('explains an empty older page after all remaining active receipts are withdrawn', async () => {
+    mount(async (url) => {
+      const query = new URL(url, 'http://localhost').searchParams;
+      return json(
+        query.has('cursor')
+          ? { consents: [], nextCursor: null }
+          : { consents: [receipt], nextCursor: receipt.id },
+      );
+    });
+    const filter = screen.getByRole('combobox', { name: 'Receipt status' });
+    await userEvent.selectOptions(filter, 'active');
+    await userEvent.click(await screen.findByRole('button', { name: 'Older receipts' }));
+    expect(await screen.findByText('No older receipts on this page.')).toBeVisible();
+    expect(filter).toHaveFocus();
+    await userEvent.click(screen.getByRole('button', { name: 'Newer receipts' }));
+    expect(await screen.findByRole('button', { name: receipt.id })).toBeVisible();
+    expect(filter).toHaveValue('active');
+    expect(filter).toHaveFocus();
+  });
+
   it('pages in both directions, opens an encoded ID and refreshes its linked enrollment', async () => {
     let withdrawn = false;
     mount(async (url, init) => {
@@ -112,6 +185,24 @@ describe('guardian consent receipt history', () => {
     expect(screen.queryByRole('button', { name: 'Older receipts' })).toBeNull();
   });
 
+  it('recovers from a stale receipt cursor without losing the selected status', async () => {
+    mount(async (url) => {
+      const query = new URL(url, 'http://localhost').searchParams;
+      return query.has('cursor')
+        ? json({ error: 'invalid_consent_cursor' }, 400)
+        : json({ consents: [receipt], nextCursor: receipt.id });
+    });
+    const filter = screen.getByRole('combobox', { name: 'Receipt status' });
+    await userEvent.selectOptions(filter, 'active');
+    await userEvent.click(await screen.findByRole('button', { name: 'Older receipts' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'This receipt page is unavailable. Return to a newer page.',
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'Newer receipts' }));
+    expect(await screen.findByRole('button', { name: receipt.id })).toBeVisible();
+    expect(filter).toHaveValue('active');
+  });
+
   it('rejects an older page containing the receipt it was asked to continue after', async () => {
     let repaired = false;
     mount(async (url) => {
@@ -121,6 +212,9 @@ describe('guardian consent receipt history', () => {
     });
     await userEvent.click(await screen.findByRole('button', { name: 'Older receipts' }));
     expect(await screen.findByRole('alert')).toBeVisible();
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'The receipt history could not be verified. Refresh to try this page again.',
+    );
     expect(screen.queryByRole('button', { name: 'older-receipt' })).toBeNull();
     repaired = true;
     await userEvent.click(screen.getByRole('button', { name: 'Refresh' }));
