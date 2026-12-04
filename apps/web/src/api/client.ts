@@ -1,4 +1,5 @@
 import { fullFormats } from 'ajv-formats/dist/formats.js';
+import { isExternalSourceRef } from '../../../../packages/shared/src/source-ref';
 import { hasValidLocalClock } from '../../../../packages/shared/src/local-clock';
 import { consentScopes, jobActivityKinds, jobKinds, jobStatuses } from './types';
 import type {
@@ -322,7 +323,8 @@ export function createReviewApiClient(opts: ClientOptions): ReviewApiClient {
       (nextCursor !== null &&
         (typeof nextCursor !== 'string' ||
           !nextCursor.trim() ||
-          nextCursor === params?.get('cursor')))
+          nextCursor === params?.get('cursor') ||
+          catalog.lessons.length !== approvedLessonPageSize))
     )
       throw new ApiError(502, 'invalid_approved_lessons', null);
     const ids = new Set<string>();
@@ -333,7 +335,7 @@ export function createReviewApiClient(opts: ClientOptions): ReviewApiClient {
         !row.jobId.trim() ||
         ids.has(row.jobId) ||
         typeof row.sourceRef !== 'string' ||
-        !row.sourceRef.trim() ||
+        !isExternalSourceRef(row.sourceRef) ||
         !isReceiptTime(row.approvedAt) ||
         Object.keys(row).length !== 3
       )

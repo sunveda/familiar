@@ -13,6 +13,7 @@ export const en = {
   'approved.empty': 'No approved lessons.',
   'approved.older': 'Older lessons',
   'approved.newer': 'Newer lessons',
+  'approved.retryPage': 'Retry this page',
   'approved.emptyPage': 'No approved lessons on this page.',
   'error.invalid_approved_lesson_cursor':
     'This page is unavailable. Choose Refresh to see the newest approvals.',
@@ -270,6 +271,7 @@ export const ja: Record<MessageKey, string> = {
   'approved.empty': '承認済みの教材はありません。',
   'approved.older': '以前の教材',
   'approved.newer': '新しい教材',
+  'approved.retryPage': 'このページを再試行',
   'approved.emptyPage': 'このページに承認済みの教材はありません。',
   'error.invalid_approved_lesson_cursor':
     'このページは表示できません。「再読み込み」で最新の承認済み教材を確認してください。',

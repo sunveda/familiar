@@ -43,6 +43,8 @@ Repo: https://github.com/sunveda/familiar
 
 - Returning from an approved lesson’s decision reloads the same catalog page and checks eligibility again. [Draft PR #83](https://github.com/sunveda/familiar/pull/83)
 
+- Guardians can retry the same older approved-lessons page after a connection or service error. The catalog also rejects a short page that advertises another page, or a lesson with a local source path. Refresh returns to the newest approvals. [Draft PR #91](https://github.com/sunveda/familiar/pull/91)
+
 - Keyboard navigation now focuses the selected guardian page. The skip link and main landmark use the active language, including after reload. [Draft PR #82](https://github.com/sunveda/familiar/pull/82)
 
 - The guardian review page checks the decision job and its audit event before showing confirmation. An unverified response offers a fresh job read. [Draft PR #81](https://github.com/sunveda/familiar/pull/81)

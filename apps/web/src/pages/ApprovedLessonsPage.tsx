@@ -63,6 +63,12 @@ function Catalog({ client, focusHeading }: { client: ReviewApiClient; focusHeadi
     setAnchors(nextAnchors);
     focusHeading();
   }
+  const canRetryPage =
+    anchors.length > 0 &&
+    result &&
+    'error' in result &&
+    result.error instanceof ApiError &&
+    (result.error.code === 'network_error' || result.error.status >= 500);
   const olderCursor = result && 'lessons' in result ? result.nextCursor : null;
 
   return (
@@ -72,6 +78,11 @@ function Catalog({ client, focusHeading }: { client: ReviewApiClient; focusHeadi
         <button type="button" disabled={!result} onClick={() => showPage([])}>
           {t('consent.refresh')}
         </button>
+        {canRetryPage && (
+          <button type="button" onClick={() => showPage([...anchors])}>
+            {t('approved.retryPage')}
+          </button>
+        )}
         {anchors.length > 0 && (
           <button type="button" disabled={!result} onClick={() => showPage(anchors.slice(0, -1))}>
             {t('approved.newer')}

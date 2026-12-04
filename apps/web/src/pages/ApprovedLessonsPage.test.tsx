@@ -273,3 +273,42 @@ it('replaces pages and resumes at the newest approval on refresh after eligibili
     ),
   );
 });
+
+it.each(['connection failure', 'incomplete page'])(
+  'retries an older page after %s and recovers from a retired cursor',
+  async (failure) => {
+    const cursor = 'older / 日本';
+    const calls: string[] = [];
+    const page = Array.from({ length: 25 }, (_, i) => ({ ...newest, jobId: 'new-' + i }));
+    mount(async (url) => {
+      calls.push(url);
+      if (url === endpoint(familyId)) return response(familyId, page, cursor);
+      expect(url).toBe(endpoint(familyId, cursor));
+      if (calls.length === 2) {
+        if (failure === 'connection failure') throw new TypeError('network unavailable');
+        return response(familyId, [earlier], 'unexpected continuation');
+      }
+      if (calls.length === 3) return response(familyId, [earlier]);
+      return Response.json({ error: 'invalid_approved_lesson_cursor' }, { status: 400 });
+    });
+    await userEvent.click(screen.getByRole('button', { name: 'Approved lessons' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Older lessons' }));
+    await screen.findByRole('alert');
+    expect(screen.queryByRole('table')).not.toBeInTheDocument();
+    await userEvent.selectOptions(screen.getByLabelText('Language'), 'ja');
+    await userEvent.click(screen.getByRole('button', { name: 'このページを再試行' }));
+    await screen.findByText(earlier.jobId);
+    expect(screen.getByRole('heading', { name: '承認済みの教材' })).toHaveFocus();
+    await userEvent.click(screen.getByRole('button', { name: '新しい教材' }));
+    await userEvent.click(await screen.findByRole('button', { name: '以前の教材' }));
+    await screen.findByRole('alert');
+    expect(screen.queryByRole('button', { name: 'このページを再試行' })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: '再読み込み' }));
+    await screen.findByText('new-0');
+    expect(calls).toEqual(
+      [undefined, cursor, cursor, undefined, cursor, undefined].map((anchor) =>
+        endpoint(familyId, anchor),
+      ),
+    );
+  },
+);
