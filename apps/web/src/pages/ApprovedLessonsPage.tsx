@@ -44,7 +44,7 @@ function Catalog({
   const returnToLesson = useRef(origin?.from === 'approved' ? origin.id : undefined);
   const decisionButton = useRef<HTMLButtonElement>(null);
   useEffect(() => {
-    if (!result || returnToLesson.current === undefined) return;
+    if (!result || 'error' in result || returnToLesson.current === undefined) return;
     returnToLesson.current = undefined;
     if (document.activeElement === heading.current) decisionButton.current?.focus();
   }, [result, heading]);
@@ -69,6 +69,7 @@ function Catalog({
   }, [client, anchors]);
 
   function showPage(nextAnchors: string[]) {
+    if (nextAnchors.at(-1) !== anchors.at(-1)) returnToLesson.current = undefined;
     setResult(undefined);
     setAnchors(nextAnchors);
     heading.current?.focus();

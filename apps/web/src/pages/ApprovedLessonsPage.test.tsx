@@ -79,6 +79,38 @@ it('shows approved metadata in order and clears unavailable approvals during a r
   expect(requests).toEqual(Array(3).fill('GET ' + endpoint(familyId)));
 });
 
+it.each(['Retry this page', 'Newer lessons'])(
+  'handles the interrupted return when the guardian chooses %s',
+  async (action) => {
+    const cursor = 'older';
+    const first = Array.from({ length: 25 }, (_, i) => ({ ...newest, jobId: 'first-' + i }));
+    let olderReads = 0;
+    let firstReads = 0;
+    mount(async (url) => {
+      if (url === endpoint(familyId))
+        return ++firstReads === 1
+          ? response(familyId, first, cursor)
+          : response(familyId, [earlier]);
+      if (url === endpoint(familyId, cursor)) {
+        if (++olderReads === 2) throw new TypeError('connection interrupted');
+        return response(familyId, [earlier]);
+      }
+      return Response.json({ error: 'job_not_found' }, { status: 404 });
+    });
+    await userEvent.click(screen.getByRole('button', { name: 'Approved lessons' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Older lessons' }));
+    const decision = 'View review decision for ' + earlier.jobId;
+    await userEvent.click(await screen.findByRole('button', { name: decision }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Back to approved lessons' }));
+    await screen.findByRole('alert');
+    expect(screen.queryByRole('button', { name: decision })).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: action }));
+    const revalidated = await screen.findByRole('button', { name: decision });
+    if (action === 'Retry this page') expect(revalidated).toHaveFocus();
+    else expect(screen.getByRole('heading', { name: 'Approved lessons' })).toHaveFocus();
+  },
+);
+
 it('preserves the guardian’s new focus while the return page is loading', async () => {
   let finishReturn!: (value: Response) => void;
   let catalogReads = 0;
