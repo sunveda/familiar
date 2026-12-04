@@ -122,6 +122,10 @@ The web client checks the order within each catalog response. When opening an ol
 
 The catalog is a guardian view of synthetic lesson metadata. Playback, child accounts and delivery to a child remain unavailable.
 
+### Inspect a failed or cancelled conversion
+
+In **Review**, choose **Stopped conversions** to see failed and cancelled conversion jobs for the current family. Open a job to read its latest status, source, target enrollment and status update time. The detail shows a recorded cancellation reason when the service identifies a consent withdrawal, enrollment revocation or enrollment deletion request. Choose **Show job activity** to inspect any recorded conversion or review events. **Back to stopped conversions** reloads the list. This view is read-only.
+
 ### Inspect recorded job activity
 
 Open a job in **Review**, including one in **Past decisions** or **Approved lessons**. Choose **Show job activity** to read the conversion and review events recorded for that job in this family. Each entry shows its event ID, kind and time, in the order the local service recorded it. To try this with the seeded demo, approve or reject `demo-job`, reopen it from **Past decisions**, and inspect the recorded decision.

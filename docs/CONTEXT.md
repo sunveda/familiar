@@ -31,6 +31,8 @@ Repo: https://github.com/sunveda/familiar
 
 ## Current status (2026-12-04)
 
+- Guardians can reopen failed and cancelled conversions, read their recorded status time and inspect related job activity. The stopped conversion view shows the recorded reason for a consent withdrawal, enrollment revocation or enrollment deletion request. [Draft PR #98](https://github.com/sunveda/familiar/pull/98)
+
 - The pending review queue withholds a page that repeats a job from an earlier page. Guardians can retry that page or go back to reload the current queue. [Draft PR #97](https://github.com/sunveda/familiar/pull/97)
 
 - Returning from a job detail focuses the queue filter while Familiar reloads that page. Focus returns to the job if it is still listed and the guardian has kept focus on the filter. [Draft PR #96](https://github.com/sunveda/familiar/pull/96)
