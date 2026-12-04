@@ -31,6 +31,8 @@ Repo: https://github.com/sunveda/familiar
 
 ## Current status (2026-12-04)
 
+- Returning from a job detail focuses the queue filter while Familiar reloads that page. Focus returns to the job if it is still listed and the guardian has kept focus on the filter. [Draft PR #96](https://github.com/sunveda/familiar/pull/96)
+
 - Guardians can retry an interrupted page of the pending review queue in English or Japanese. If the cursor has expired, the page points to the previous reviews or the start of the queue. [Draft PR #95](https://github.com/sunveda/familiar/pull/95)
 
 - The approved-lessons catalog checks older pages against the last approval on the preceding page, including when a guardian retries or returns from a review decision. [Draft PR #94](https://github.com/sunveda/familiar/pull/94)

@@ -70,6 +70,7 @@ describe('guardian review', () => {
     await screen.findByText('Approved');
     await userEvent.click(screen.getByRole('button', { name: 'Back to queue' }));
     await screen.findByText('No jobs on this page are waiting for review.');
+    expect(screen.getByLabelText('Show jobs')).toHaveFocus();
     await userEvent.click(screen.getByRole('button', { name: 'Previous reviews' }));
     await userEvent.click(await screen.findByRole('button', { name: 'Next reviews' }));
     await screen.findByText('No jobs on this page are waiting for review.');
@@ -85,6 +86,66 @@ describe('guardian review', () => {
       pendingPath,
     ]);
   });
+
+  it.each([true, false])(
+    'returns focus after a fresh job read while respecting keyboard navigation (%s)',
+    async (moveAway) => {
+      let reads = 0;
+      let finish!: (r: Response) => void;
+      const queue = { familyId: 'family', jobs: [job], nextCursor: null };
+      mount(async (url) => {
+        if (url === pendingPath)
+          return ++reads === 1
+            ? json(queue)
+            : new Promise((resolve) => {
+                finish = resolve;
+              });
+        if (url === queuePath + '/job%2Fa') return json(job);
+        if (url.endsWith('/preview'))
+          return json({ error: 'not_implemented', media: 'not_served', jobId: job.id }, 501);
+        throw Error(url);
+      });
+      await userEvent.click(await screen.findByRole('button', { name: job.id }));
+      await userEvent.click(await screen.findByRole('button', { name: 'Back to queue' }));
+      expect(screen.getByLabelText('Show jobs')).toHaveFocus();
+      expect(screen.queryByRole('button', { name: job.id })).toBeNull();
+      if (moveAway) await userEvent.tab();
+      const refresh = screen.getByRole('button', { name: 'Refresh status' });
+      await act(async () => finish(json(queue)));
+      const reopened = await screen.findByRole('button', { name: job.id });
+      expect(moveAway ? refresh : reopened).toHaveFocus();
+    },
+  );
+
+  it.each(['Retry this page', 'Refresh status'])(
+    'keeps the return target only for a same-page retry (%s)',
+    async (action) => {
+      const first = Array.from({ length: 25 }, (_, i) => ({ ...job, id: 'job-' + i }));
+      let secondReads = 0;
+      let rootReads = 0;
+      mount(async (url) => {
+        if (url === pendingPath)
+          return ++rootReads === 1
+            ? json({ familyId: 'family', jobs: first, nextCursor: first[24]!.id })
+            : json({ familyId: 'family', jobs: [job], nextCursor: null });
+        if (url.startsWith(pendingPath + '&cursor='))
+          return ++secondReads === 2
+            ? json({}, 503)
+            : json({ familyId: 'family', jobs: [job], nextCursor: null });
+        if (url === queuePath + '/job%2Fa') return json(job);
+        if (url.endsWith('/preview'))
+          return json({ error: 'not_implemented', media: 'not_served', jobId: job.id }, 501);
+        throw Error(url);
+      });
+      await userEvent.click(await screen.findByRole('button', { name: 'Next reviews' }));
+      await userEvent.click(await screen.findByRole('button', { name: job.id }));
+      await userEvent.click(await screen.findByRole('button', { name: 'Back to queue' }));
+      await screen.findByRole('alert');
+      await userEvent.click(screen.getByRole('button', { name: action }));
+      const row = await screen.findByRole('button', { name: job.id });
+      expect(action === 'Retry this page' ? row : screen.getByLabelText('Show jobs')).toHaveFocus();
+    },
+  );
 
   it.each([
     {
