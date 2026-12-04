@@ -94,6 +94,12 @@ function Queue({
     setAnchors(next);
     filter.current?.focus();
   }
+  const cause = error?.cause;
+  const canRetryPage =
+    view === 'pending' &&
+    anchors.length > 0 &&
+    cause instanceof ApiError &&
+    (cause.status === 0 || [408, 429, 500, 502, 503, 504].includes(cause.status));
   const nextCursor = page?.nextCursor;
   const visible = page?.jobs.filter((job) => {
     if (view === 'queued') return canPrepare(job);
@@ -149,6 +155,11 @@ function Queue({
             </li>
           ))}
         </ul>
+      )}
+      {canRetryPage && (
+        <button type="button" onClick={() => showPage([...anchors])}>
+          {t('review.retryPage')}
+        </button>
       )}
       {anchors.length > 0 && (
         <button type="button" onClick={() => showPage(anchors.slice(0, -1))}>

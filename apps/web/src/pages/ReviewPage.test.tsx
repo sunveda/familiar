@@ -36,10 +36,10 @@ function rejectionAudit(id: string) {
 }
 const json = (value: unknown, status = 200) => new Response(JSON.stringify(value), { status });
 
-function mount(fetchImpl: FetchLike) {
+function mount(fetchImpl: FetchLike, locale: 'en' | 'ja' = 'en') {
   saveSettings({ familyId: 'family', guardianId: 'guardian', baseUrl: '/api' });
   render(
-    <I18nProvider initial="en">
+    <I18nProvider initial={locale}>
       <SettingsProvider fetchImpl={fetchImpl}>
         <ReviewPage />
       </SettingsProvider>
@@ -85,6 +85,80 @@ describe('guardian review', () => {
       pendingPath,
     ]);
   });
+
+  it.each([
+    {
+      locale: 'en' as const,
+      next: 'Next reviews',
+      retry: 'Retry this page',
+      previous: 'Previous reviews',
+      retired: 'This review page is unavailable.',
+      failure: 503,
+    },
+    {
+      locale: 'ja' as const,
+      next: '次のページ',
+      retry: 'このページを再試行',
+      previous: '前のページ',
+      retired: 'このレビューページは利用できません。',
+      failure: 0,
+    },
+  ])(
+    'retries the same pending page in $locale and recovers from a retired cursor',
+    async ({ locale, next, retry, previous, retired, failure }) => {
+      const first = Array.from({ length: 25 }, (_, i) => ({ ...job, id: '審査/' + i }));
+      const cursor = first[24]!.id;
+      const second = pendingPath + '&' + new URLSearchParams({ cursor });
+      const reads: string[] = [];
+      mount(async (url, init) => {
+        expect(init?.method).toBe('GET');
+        reads.push(url);
+        if (url === pendingPath)
+          return json({ familyId: 'family', jobs: first, nextCursor: cursor });
+        expect(url).toBe(second);
+        if (reads.length === 2) {
+          if (failure === 0) throw new TypeError('connection interrupted');
+          return json({ error: 'temporarily_unavailable' }, failure);
+        }
+        if (reads.length === 3) return json({ familyId: 'family', jobs: [job], nextCursor: null });
+        return json({ error: 'invalid_job_cursor' }, 400);
+      }, locale);
+      await userEvent.click(await screen.findByRole('button', { name: next }));
+      await screen.findByRole('alert');
+      expect(screen.queryByRole('listitem')).toBeNull();
+      await userEvent.click(screen.getByRole('button', { name: retry }));
+      await screen.findByRole('button', { name: job.id });
+      expect(screen.getByRole('combobox')).toHaveFocus();
+      expect(screen.queryByRole('button', { name: retry })).toBeNull();
+      await userEvent.click(screen.getByRole('button', { name: previous }));
+      await userEvent.click(await screen.findByRole('button', { name: next }));
+      expect(await screen.findByRole('alert')).toHaveTextContent(retired);
+      expect(screen.queryByRole('button', { name: retry })).toBeNull();
+      await userEvent.click(screen.getByRole('button', { name: previous }));
+      await screen.findByRole('button', { name: first[0]!.id });
+      expect(reads).toEqual([pendingPath, second, second, pendingPath, second, pendingPath]);
+    },
+  );
+
+  it.each([
+    [408, true],
+    [429, true],
+    [403, false],
+    [501, false],
+  ] as const)(
+    'offers a same-page retry for HTTP %i only when recoverable',
+    async (status, retryable) => {
+      const first = Array.from({ length: 25 }, (_, i) => ({ ...job, id: 'job-' + i }));
+      mount(async (url) =>
+        url === pendingPath
+          ? json({ familyId: 'family', jobs: first, nextCursor: first[24]!.id })
+          : json({}, status),
+      );
+      await userEvent.click(await screen.findByRole('button', { name: 'Next reviews' }));
+      await screen.findByRole('alert');
+      expect(Boolean(screen.queryByRole('button', { name: 'Retry this page' }))).toBe(retryable);
+    },
+  );
 
   it('ignores a pending response that arrives after switching to history', async () => {
     let finish!: (response: Response) => void;
