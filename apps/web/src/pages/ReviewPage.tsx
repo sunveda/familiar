@@ -39,8 +39,9 @@ const queueLabels = {
   stopped: { empty: 'review.noStopped', back: 'review.backStopped' },
 } as const;
 
-const stoppedEmpty = {
-  all: 'review.noStopped',
+const emptyOutcome = {
+  approved: 'review.noApproved',
+  rejected: 'review.noRejected',
   failed: 'review.noFailed',
   cancelled: 'review.noCancelled',
 } as const;
@@ -60,7 +61,7 @@ function Queue({
   const [view, setView] = useState<keyof typeof queueLabels>(
     initialJob?.from === 'approved' ? 'decided' : initialJob ? 'queued' : 'pending',
   );
-  const [outcome, setOutcome] = useState<keyof typeof stoppedEmpty>('all');
+  const [outcome, setOutcome] = useState<'all' | keyof typeof emptyOutcome>('all');
   const [anchors, setAnchors] = useState<QueueAnchor[]>([]);
   const [page, setPage] = useState<{ jobs: GuardianJobView[]; nextCursor: string | null }>();
   const [selected, setSelected] = useState(initialJob?.id ?? null);
@@ -144,7 +145,10 @@ function Queue({
     if (view === 'stopped')
       return isStoppedConversion(job) && (outcome === 'all' || job.status === outcome);
     if (view === 'pending') return job.status === 'needs_review';
-    return job.status === 'approved' || job.status === 'rejected';
+    return (
+      (job.status === 'approved' || job.status === 'rejected') &&
+      (outcome === 'all' || job.status === outcome)
+    );
   });
   return (
     <>
@@ -166,16 +170,22 @@ function Queue({
           <option value="stopped">{t('review.stopped')}</option>
         </select>
       </label>
-      {view === 'stopped' && (
+      {readOnly && (
         <label>
-          {t('review.outcome')}
+          {t(view === 'stopped' ? 'review.outcome' : 'review.decisionOutcome')}
           <select
             value={outcome}
             onChange={(event) => setOutcome(event.target.value as typeof outcome)}
           >
             <option value="all">{t('review.allOutcomes')}</option>
-            <option value="failed">{t('status.failed')}</option>
-            <option value="cancelled">{t('status.cancelled')}</option>
+            {(view === 'stopped'
+              ? (['failed', 'cancelled'] as const)
+              : (['approved', 'rejected'] as const)
+            ).map((status) => (
+              <option value={status} key={status}>
+                {t(`status.${status}`)}
+              </option>
+            ))}
           </select>
         </label>
       )}
@@ -190,8 +200,8 @@ function Queue({
           {t(
             view === 'pending' && anchors.length
               ? 'review.emptyPage'
-              : view === 'stopped'
-                ? stoppedEmpty[outcome]
+              : readOnly && outcome !== 'all'
+                ? emptyOutcome[outcome]
                 : queueLabels[view].empty,
           )}
         </p>
