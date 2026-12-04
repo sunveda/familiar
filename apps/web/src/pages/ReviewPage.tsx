@@ -39,6 +39,12 @@ const queueLabels = {
   stopped: { empty: 'review.noStopped', back: 'review.backStopped' },
 } as const;
 
+const stoppedEmpty = {
+  all: 'review.noStopped',
+  failed: 'review.noFailed',
+  cancelled: 'review.noCancelled',
+} as const;
+
 function isStoppedConversion(job: GuardianJobView) {
   return job.kind === 'convert' && (job.status === 'failed' || job.status === 'cancelled');
 }
@@ -54,6 +60,7 @@ function Queue({
   const [view, setView] = useState<keyof typeof queueLabels>(
     initialJob?.from === 'approved' ? 'decided' : initialJob ? 'queued' : 'pending',
   );
+  const [outcome, setOutcome] = useState<keyof typeof stoppedEmpty>('all');
   const [anchors, setAnchors] = useState<QueueAnchor[]>([]);
   const [page, setPage] = useState<{ jobs: GuardianJobView[]; nextCursor: string | null }>();
   const [selected, setSelected] = useState(initialJob?.id ?? null);
@@ -134,7 +141,8 @@ function Queue({
   const nextCursor = page?.nextCursor;
   const visible = page?.jobs.filter((job) => {
     if (view === 'queued') return canPrepare(job);
-    if (view === 'stopped') return isStoppedConversion(job);
+    if (view === 'stopped')
+      return isStoppedConversion(job) && (outcome === 'all' || job.status === outcome);
     if (view === 'pending') return job.status === 'needs_review';
     return job.status === 'approved' || job.status === 'rejected';
   });
@@ -148,6 +156,7 @@ function Queue({
           onChange={(event) => {
             returningJob.current = null;
             setAnchors([]);
+            setOutcome('all');
             setView(event.target.value as typeof view);
           }}
         >
@@ -157,6 +166,19 @@ function Queue({
           <option value="stopped">{t('review.stopped')}</option>
         </select>
       </label>
+      {view === 'stopped' && (
+        <label>
+          {t('review.outcome')}
+          <select
+            value={outcome}
+            onChange={(event) => setOutcome(event.target.value as typeof outcome)}
+          >
+            <option value="all">{t('review.allOutcomes')}</option>
+            <option value="failed">{t('status.failed')}</option>
+            <option value="cancelled">{t('status.cancelled')}</option>
+          </select>
+        </label>
+      )}
       {error ? (
         <p className="err" role="alert">
           {errorMessage(error.cause, t)}
@@ -165,7 +187,13 @@ function Queue({
         <p role="status">{t('review.loading')}</p>
       ) : !visible.length ? (
         <p role="status">
-          {t(view === 'pending' && anchors.length ? 'review.emptyPage' : queueLabels[view].empty)}
+          {t(
+            view === 'pending' && anchors.length
+              ? 'review.emptyPage'
+              : view === 'stopped'
+                ? stoppedEmpty[outcome]
+                : queueLabels[view].empty,
+          )}
         </p>
       ) : (
         <ul className="review-list">
