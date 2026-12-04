@@ -79,6 +79,29 @@ it('shows approved metadata in order and clears unavailable approvals during a r
   expect(requests).toEqual(Array(3).fill('GET ' + endpoint(familyId)));
 });
 
+it('preserves the guardian’s new focus while the return page is loading', async () => {
+  let finishReturn!: (value: Response) => void;
+  let catalogReads = 0;
+  mount(async (url) => {
+    if (url === endpoint(familyId)) {
+      if (++catalogReads === 1) return response(familyId, [earlier]);
+      return new Promise((resolve) => {
+        finishReturn = resolve;
+      });
+    }
+    return Response.json({ error: 'job_not_found' }, { status: 404 });
+  });
+  await userEvent.click(screen.getByRole('button', { name: 'Approved lessons' }));
+  const decision = 'View review decision for ' + earlier.jobId;
+  await userEvent.click(await screen.findByRole('button', { name: decision }));
+  await userEvent.click(await screen.findByRole('button', { name: 'Back to approved lessons' }));
+  const language = screen.getByLabelText('Language');
+  await userEvent.click(language);
+  await act(async () => finishReturn(response(familyId, [earlier])));
+  expect(await screen.findByRole('button', { name: decision })).toBeInTheDocument();
+  expect(language).toHaveFocus();
+});
+
 it('keeps a late result for a previous family out of the current catalog', async () => {
   const requests: string[] = [];
   let finishFirst!: (value: Response) => void;
@@ -168,7 +191,10 @@ it.each([
           cursor,
         );
       if (url === endpoint(familyId, cursor))
-        return response(familyId, ++reads === 1 ? [newest, selected] : []);
+        return response(
+          familyId,
+          ++reads === 1 ? [newest, selected] : current === 'approved' ? [selected] : [],
+        );
       if (url === detail)
         return Response.json({
           id: selected.jobId,
@@ -207,14 +233,22 @@ it.each([
     ]);
     expect(document.querySelector('video,audio')).toBeNull();
     await userEvent.click(returnButton);
-    await screen.findByText(empty);
-    expect(screen.getByRole('heading', { name: catalog })).toHaveFocus();
-    expect(screen.queryByText(selected.sourceRef)).not.toBeInTheDocument();
+    if (current === 'approved') {
+      expect(await screen.findByRole('button', { name: open })).toHaveFocus();
+      await userEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+      await screen.findByText(selected.sourceRef);
+      expect(screen.getByRole('heading', { name: catalog })).toHaveFocus();
+    } else {
+      await screen.findByText(empty);
+      expect(screen.getByRole('heading', { name: catalog })).toHaveFocus();
+      expect(screen.queryByText(selected.sourceRef)).not.toBeInTheDocument();
+    }
     expect(calls).toEqual([
       ...(cursor ? ['GET ' + endpoint(familyId)] : []),
       'GET ' + endpoint(familyId, cursor),
       'GET ' + detail,
       'GET ' + endpoint(familyId, cursor),
+      ...(current === 'approved' ? ['GET ' + endpoint(familyId)] : []),
     ]);
     if (cursor) {
       await userEvent.click(screen.getByRole('button', { name: newer }));

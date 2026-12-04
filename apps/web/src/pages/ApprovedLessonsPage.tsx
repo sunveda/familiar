@@ -1,4 +1,4 @@
-import { useContext, useEffect, useRef, useState } from 'react';
+import { useContext, useEffect, useRef, useState, type RefObject } from 'react';
 import { ApiError, type ReviewApiClient } from '../api/client';
 import type { ApprovedLessonPage } from '../api/types';
 import { errorMessage } from '../errors';
@@ -19,11 +19,7 @@ export function ApprovedLessonsPage() {
         {t('nav.approved')}
       </h2>
       {hasAuth ? (
-        <Catalog
-          key={JSON.stringify(settings)}
-          client={client}
-          focusHeading={() => heading.current?.focus()}
-        />
+        <Catalog key={JSON.stringify(settings)} client={client} heading={heading} />
       ) : (
         <p className="warn">{t('home.needSettings')}</p>
       )}
@@ -31,7 +27,13 @@ export function ApprovedLessonsPage() {
   );
 }
 
-function Catalog({ client, focusHeading }: { client: ReviewApiClient; focusHeading: () => void }) {
+function Catalog({
+  client,
+  heading,
+}: {
+  client: ReviewApiClient;
+  heading: RefObject<HTMLHeadingElement | null>;
+}) {
   const { t } = useI18n();
   const navigation = useContext(ReviewNavigation);
   const origin = navigation?.initialJob;
@@ -39,6 +41,14 @@ function Catalog({ client, focusHeading }: { client: ReviewApiClient; focusHeadi
     origin?.from === 'approved' ? origin.catalogAnchors : [],
   );
   const [result, setResult] = useState<ApprovedLessonPage | { error: unknown }>();
+  const returnToLesson = useRef(origin?.from === 'approved' ? origin.id : undefined);
+  const decisionButton = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!result || returnToLesson.current === undefined) return;
+    returnToLesson.current = undefined;
+    if (document.activeElement === heading.current) decisionButton.current?.focus();
+  }, [result, heading]);
+
   useEffect(() => {
     let current = true;
     async function read() {
@@ -61,7 +71,7 @@ function Catalog({ client, focusHeading }: { client: ReviewApiClient; focusHeadi
   function showPage(nextAnchors: string[]) {
     setResult(undefined);
     setAnchors(nextAnchors);
-    focusHeading();
+    heading.current?.focus();
   }
   const canRetryPage =
     anchors.length > 0 &&
@@ -119,6 +129,11 @@ function Catalog({ client, focusHeading }: { client: ReviewApiClient; focusHeadi
                   {navigation ? (
                     <button
                       type="button"
+                      ref={
+                        origin?.from === 'approved' && lesson.jobId === origin.id
+                          ? decisionButton
+                          : undefined
+                      }
                       aria-label={t('approved.openDecision', { id: lesson.jobId })}
                       onClick={() =>
                         navigation.openJob({

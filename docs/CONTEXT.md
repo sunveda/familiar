@@ -31,6 +31,8 @@ Repo: https://github.com/sunveda/familiar
 
 ## Current status (2026-12-04)
 
+- Returning from a review decision places keyboard focus on the same lesson after the catalog rechecks its approval. [Draft PR #92](https://github.com/sunveda/familiar/pull/92)
+
 - Consent history preserves chronological order across sub-millisecond grants and leap seconds when paging. From page three onward, guardians can return to the newest matching receipts in one step. Moving to older, newer or newest receipts returns keyboard focus to the selected status filter. If the remaining active receipts are withdrawn while browsing, the empty page now points to the absence of older receipts. An invalid receipt cursor directs the guardian back to a newer page. An unreadable receipt list offers a retry on the same page. The history labels the grant time and shows the withdrawal time for withdrawn receipts in both languages. [Draft PR #87](https://github.com/sunveda/familiar/pull/87)
 
 - Opening a guardian receipt moves keyboard focus to Back to receipts. Returning focuses the status filter on the same history page. [Draft PR #89](https://github.com/sunveda/familiar/pull/89)
