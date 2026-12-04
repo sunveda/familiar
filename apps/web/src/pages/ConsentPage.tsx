@@ -278,6 +278,8 @@ function ReceiptResults({
               </li>
             ))}
           </ul>
+        ) : cursor !== null ? (
+          <p>{t('consent.noOlderReceipts')}</p>
         ) : (
           <p>{t(status ? 'consent.noMatchingReceipts' : 'consent.none')}</p>
         )}

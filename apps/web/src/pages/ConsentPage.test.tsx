@@ -82,6 +82,24 @@ describe('guardian consent receipt history', () => {
     expect(screen.queryByRole('button', { name: 'Newer receipts' })).toBeNull();
   });
 
+  it('explains an empty older page after all remaining active receipts are withdrawn', async () => {
+    mount(async (url) => {
+      const query = new URL(url, 'http://localhost').searchParams;
+      return json(
+        query.has('cursor')
+          ? { consents: [], nextCursor: null }
+          : { consents: [receipt], nextCursor: receipt.id },
+      );
+    });
+    const filter = screen.getByRole('combobox', { name: 'Receipt status' });
+    await userEvent.selectOptions(filter, 'active');
+    await userEvent.click(await screen.findByRole('button', { name: 'Older receipts' }));
+    expect(await screen.findByText('No older receipts on this page.')).toBeVisible();
+    await userEvent.click(screen.getByRole('button', { name: 'Newer receipts' }));
+    expect(await screen.findByRole('button', { name: receipt.id })).toBeVisible();
+    expect(filter).toHaveValue('active');
+  });
+
   it('pages in both directions, opens an encoded ID and refreshes its linked enrollment', async () => {
     let withdrawn = false;
     mount(async (url, init) => {
