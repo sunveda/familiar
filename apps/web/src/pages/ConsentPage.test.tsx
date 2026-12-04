@@ -77,6 +77,7 @@ describe('guardian consent receipt history', () => {
     newGrant = true;
     await userEvent.click(screen.getByRole('button', { name: 'Back to newest receipts' }));
     expect(await screen.findByRole('button', { name: 'just-granted' })).toBeVisible();
+    expect(filter).toHaveFocus();
     expect(filter).toHaveValue('active');
     expect(requests).toEqual([null, 'first', 'second', null]);
     expect(screen.queryByRole('button', { name: 'Newer receipts' })).toBeNull();
@@ -95,9 +96,11 @@ describe('guardian consent receipt history', () => {
     await userEvent.selectOptions(filter, 'active');
     await userEvent.click(await screen.findByRole('button', { name: 'Older receipts' }));
     expect(await screen.findByText('No older receipts on this page.')).toBeVisible();
+    expect(filter).toHaveFocus();
     await userEvent.click(screen.getByRole('button', { name: 'Newer receipts' }));
     expect(await screen.findByRole('button', { name: receipt.id })).toBeVisible();
     expect(filter).toHaveValue('active');
+    expect(filter).toHaveFocus();
   });
 
   it('pages in both directions, opens an encoded ID and refreshes its linked enrollment', async () => {

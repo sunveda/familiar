@@ -74,12 +74,18 @@ export function ConsentPage() {
 function History({ client }: { client: ReviewApiClient }) {
   const [status, setStatus] = useState<ReceiptStatus>();
   const [granting, setGranting] = useState(false);
+  const filter = useRef<HTMLSelectElement>(null);
   const [cursors, setCursors] = useState<(string | null)[]>([null]);
   const [id, select] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [revision, refresh] = useState(0);
   const cursor = cursors[cursors.length - 1] ?? null;
   const { t } = useI18n();
+  function showPage(nextCursors: (string | null)[]) {
+    setCursors(nextCursors);
+    filter.current?.focus();
+  }
+
   if (granting)
     return (
       <ConsentGrant
@@ -115,6 +121,7 @@ function History({ client }: { client: ReviewApiClient }) {
         <label>
           {t('consent.filterStatus')}
           <select
+            ref={filter}
             value={status ?? ''}
             onChange={(event) => {
               const selected = event.currentTarget.value;
@@ -136,16 +143,16 @@ function History({ client }: { client: ReviewApiClient }) {
         status={status}
         cursor={cursor}
         select={select}
-        next={(value) => setCursors([...cursors, value])}
+        next={(value) => showPage([...cursors, value])}
       />
       <div className="row">
         {id === null && cursors.length > 2 && (
-          <button type="button" onClick={() => setCursors([null])}>
+          <button type="button" onClick={() => showPage([null])}>
             {t('consent.newest')}
           </button>
         )}
         {id === null && cursors.length > 1 && (
-          <button type="button" onClick={() => setCursors(cursors.slice(0, -1))}>
+          <button type="button" onClick={() => showPage(cursors.slice(0, -1))}>
             {t('consent.prev')}
           </button>
         )}
