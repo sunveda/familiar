@@ -83,7 +83,10 @@ it.each(['Retry this page', 'Newer lessons'])(
   'handles the interrupted return when the guardian chooses %s',
   async (action) => {
     const cursor = 'older';
-    const first = Array.from({ length: 25 }, (_, i) => ({ ...newest, jobId: 'first-' + i }));
+    const first = Array.from({ length: 25 }, (_, i) => ({
+      ...newest,
+      jobId: 'first-' + String(i).padStart(2, '0'),
+    }));
     let olderReads = 0;
     let firstReads = 0;
     mount(async (url) => {
@@ -219,7 +222,10 @@ it.each([
       if (cursor && url === endpoint(familyId))
         return response(
           familyId,
-          Array.from({ length: 25 }, (_, i) => ({ ...newest, jobId: 'first-' + i })),
+          Array.from({ length: 25 }, (_, i) => ({
+            ...newest,
+            jobId: 'first-' + String(i).padStart(2, '0'),
+          })),
           cursor,
         );
       if (url === endpoint(familyId, cursor))
@@ -284,7 +290,7 @@ it.each([
     ]);
     if (cursor) {
       await userEvent.click(screen.getByRole('button', { name: newer }));
-      await screen.findByText('first-0');
+      await screen.findByText('first-00');
       expect(calls.at(-1)).toBe('GET ' + endpoint(familyId));
     }
   },
@@ -293,8 +299,14 @@ it.each([
 it('replaces pages and resumes at the newest approval on refresh after eligibility changes', async () => {
   const firstAnchor = 'anchor /+%日本';
   const secondAnchor = 'later/anchor';
-  const first = Array.from({ length: 25 }, (_, i) => ({ ...newest, jobId: 'first-' + i }));
-  const middle = Array.from({ length: 25 }, (_, i) => ({ ...earlier, jobId: 'middle-' + i }));
+  const first = Array.from({ length: 25 }, (_, i) => ({
+    ...newest,
+    jobId: 'first-' + String(i).padStart(2, '0'),
+  }));
+  const middle = Array.from({ length: 25 }, (_, i) => ({
+    ...earlier,
+    jobId: 'middle-' + String(i).padStart(2, '0'),
+  }));
   const requests: string[] = [];
   let fetchMiddle!: (r: Response) => void;
   let middleReads = 0;
@@ -319,17 +331,17 @@ it('replaces pages and resumes at the newest approval on refresh after eligibili
   await userEvent.click(screen.getByRole('button', { name: 'Approved lessons' }));
   await userEvent.click(await screen.findByRole('button', { name: 'Older lessons' }));
   expect(screen.queryByRole('table')).not.toBeInTheDocument();
-  expect(screen.queryByText('first-0')).not.toBeInTheDocument();
+  expect(screen.queryByText('first-00')).not.toBeInTheDocument();
   await act(async () => fetchMiddle(response(familyId, middle, secondAnchor)));
-  await screen.findByText('middle-0');
-  expect(screen.queryByText('first-0')).not.toBeInTheDocument();
+  await screen.findByText('middle-00');
+  expect(screen.queryByText('first-00')).not.toBeInTheDocument();
   await userEvent.selectOptions(screen.getByLabelText('Language'), 'ja');
   await userEvent.click(screen.getByRole('button', { name: '以前の教材' }));
   await screen.findByText('このページに承認済みの教材はありません。');
   expect(screen.queryByRole('table')).not.toBeInTheDocument();
   await userEvent.click(screen.getByRole('button', { name: '新しい教材' }));
   await screen.findByText(earlier.jobId);
-  expect(screen.queryByText('middle-0')).not.toBeInTheDocument();
+  expect(screen.queryByText('middle-00')).not.toBeInTheDocument();
   await userEvent.click(screen.getByRole('button', { name: '再読み込み' }));
   await screen.findByText(newest.jobId);
   expect(screen.queryByRole('button', { name: '新しい教材' })).not.toBeInTheDocument();
@@ -345,7 +357,10 @@ it.each(['connection failure', 'incomplete page'])(
   async (failure) => {
     const cursor = 'older / 日本';
     const calls: string[] = [];
-    const page = Array.from({ length: 25 }, (_, i) => ({ ...newest, jobId: 'new-' + i }));
+    const page = Array.from({ length: 25 }, (_, i) => ({
+      ...newest,
+      jobId: 'new-' + String(i).padStart(2, '0'),
+    }));
     mount(async (url) => {
       calls.push(url);
       if (url === endpoint(familyId)) return response(familyId, page, cursor);
@@ -370,7 +385,7 @@ it.each(['connection failure', 'incomplete page'])(
     await screen.findByRole('alert');
     expect(screen.queryByRole('button', { name: 'このページを再試行' })).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: '再読み込み' }));
-    await screen.findByText('new-0');
+    await screen.findByText('new-00');
     expect(calls).toEqual(
       [undefined, cursor, cursor, undefined, cursor, undefined].map((anchor) =>
         endpoint(familyId, anchor),

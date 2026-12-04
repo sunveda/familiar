@@ -263,6 +263,36 @@ describe('approved lesson catalog responses', () => {
     ['missing media marker', { familyId: auth.familyId, lessons: [lesson] }],
     ['wrong media marker', { ...catalog, media: 'playback' }],
     ['unexpected envelope field', { ...catalog, playbackUrl: 'https://example.invalid' }],
+    [
+      'later approval after an older one',
+      {
+        ...catalog,
+        lessons: [
+          { ...lesson, jobId: 'older', approvedAt: '2016-12-31T23:59:59.99999Z' },
+          { ...lesson, jobId: 'newer', approvedAt: '2017-01-01T05:29:60+05:30' },
+        ],
+      },
+    ],
+    [
+      'reversed sub-millisecond approvals',
+      {
+        ...catalog,
+        lessons: [
+          { ...lesson, jobId: 'a', approvedAt: '2026-11-30T00:30:00.00001Z' },
+          { ...lesson, jobId: 'b', approvedAt: '2026-11-30T09:30:00.00002+09:00' },
+        ],
+      },
+    ],
+    [
+      'reversed IDs at the same approval instant',
+      {
+        ...catalog,
+        lessons: [
+          { ...lesson, jobId: 'b', approvedAt: '2026-11-30T00:30:00.10Z' },
+          { ...lesson, jobId: 'a', approvedAt: '2026-11-30T09:30:00.1+09:00' },
+        ],
+      },
+    ],
     ['missing lesson list', { ...catalog, lessons: null }],
     ['blank job ID', { ...catalog, lessons: [{ ...lesson, jobId: ' ' }] }],
     ['missing source', { ...catalog, lessons: [{ ...lesson, sourceRef: null }] }],
@@ -299,6 +329,20 @@ describe('approved lesson catalog responses', () => {
       status: 502,
       code: 'invalid_approved_lessons',
     });
+  });
+  it('preserves ordered leap seconds, offsets, fractions and tied approval IDs', async () => {
+    const lessons = [
+      { ...lesson, jobId: 'newest', approvedAt: '2017-01-01T00:00:00Z' },
+      { ...lesson, jobId: 'a', approvedAt: '2017-01-01T05:29:60.10+05:30' },
+      { ...lesson, jobId: 'b', approvedAt: '2016-12-31T23:59:60.1Z' },
+      { ...lesson, jobId: 'older', approvedAt: '2016-12-31T23:59:59.99999Z' },
+    ];
+    const client = createReviewApiClient({
+      baseUrl: '/api',
+      auth,
+      fetch: mockFetch(200, { ...catalog, lessons, nextCursor: null }),
+    });
+    expect((await client.listApprovedLessonsPage()).lessons).toEqual(lessons);
   });
   it('keeps unpaged reads compatible and encodes the opaque paging cursor', async () => {
     const calls: string[] = [];

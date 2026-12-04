@@ -1,5 +1,10 @@
 import { fullFormats } from 'ajv-formats/dist/formats.js';
 import { isExternalSourceRef } from '../../../../packages/shared/src/source-ref';
+import {
+  compareNewestFirst,
+  recordedPosition,
+  type RecordedPosition,
+} from '../../../../packages/shared/src/recorded-position';
 import { hasValidLocalClock } from '../../../../packages/shared/src/local-clock';
 import { consentScopes, jobActivityKinds, jobKinds, jobStatuses } from './types';
 import type {
@@ -328,6 +333,7 @@ export function createReviewApiClient(opts: ClientOptions): ReviewApiClient {
     )
       throw new ApiError(502, 'invalid_approved_lessons', null);
     const ids = new Set<string>();
+    let previous: RecordedPosition | undefined;
     const lessons = catalog.lessons.map((value: unknown) => {
       const row = value as Partial<ApprovedLesson> | null;
       if (
@@ -340,6 +346,10 @@ export function createReviewApiClient(opts: ClientOptions): ReviewApiClient {
         Object.keys(row).length !== 3
       )
         throw new ApiError(502, 'invalid_approved_lessons', null);
+      const position = recordedPosition(row.jobId, row.approvedAt);
+      if (previous && compareNewestFirst(previous, position) > 0)
+        throw new ApiError(502, 'invalid_approved_lessons', null);
+      previous = position;
       ids.add(row.jobId);
       return { jobId: row.jobId, sourceRef: row.sourceRef, approvedAt: row.approvedAt };
     });
