@@ -30,7 +30,11 @@ Repo: https://github.com/sunveda/familiar
 - **Auth:** stub tenancy only (`docs/auth-tenancy.md`). Production IdP / OIDC / JWT **blocked**
 - Safety rails required: consent records, enrollment scope, fail-closed family checks — see README + CONTRIBUTING
 
-## Current status (2026-09-15)
+## Current status (2026-12-04)
+
+- [PR #7](https://github.com/sunveda/familiar/pull/7) updates TypeScript to 7.0.2. The shared and review API workspaces use the Node 20 module setting to match CI and keep their CommonJS test output.
+
+## Previous status (2026-09-15)
 
 ### `main` (approx.)
 
