@@ -32,6 +32,17 @@ interface QueueAnchor {
   jobIds: ReadonlySet<string>;
 }
 
+const queueLabels = {
+  pending: { empty: 'review.empty', back: 'review.back' },
+  queued: { empty: 'review.noQueued', back: 'review.back' },
+  decided: { empty: 'review.noHistory', back: 'review.backHistory' },
+  stopped: { empty: 'review.noStopped', back: 'review.backStopped' },
+} as const;
+
+function isStoppedConversion(job: GuardianJobView) {
+  return job.kind === 'convert' && (job.status === 'failed' || job.status === 'cancelled');
+}
+
 function Queue({
   client,
   initialJob,
@@ -40,7 +51,7 @@ function Queue({
   initialJob: ReviewSelection | null;
 }) {
   const { t } = useI18n();
-  const [view, setView] = useState<'pending' | 'queued' | 'decided'>(
+  const [view, setView] = useState<keyof typeof queueLabels>(
     initialJob?.from === 'approved' ? 'decided' : initialJob ? 'queued' : 'pending',
   );
   const [anchors, setAnchors] = useState<QueueAnchor[]>([]);
@@ -86,6 +97,7 @@ function Queue({
     };
   }, [client, selected, view, anchors]);
 
+  const readOnly = view === 'decided' || view === 'stopped';
   if (selected !== null) {
     const backToCatalog = initialJob?.from === 'approved' ? navigation?.backToApproved : undefined;
     return (
@@ -93,14 +105,8 @@ function Queue({
         key={selected}
         client={client}
         id={selected}
-        history={view === 'decided'}
-        backLabel={
-          backToCatalog
-            ? 'approved.back'
-            : view === 'decided'
-              ? 'review.backHistory'
-              : 'review.back'
-        }
+        readOnly={readOnly}
+        backLabel={backToCatalog ? 'approved.back' : queueLabels[view].back}
         back={
           backToCatalog ??
           (() => {
@@ -128,6 +134,7 @@ function Queue({
   const nextCursor = page?.nextCursor;
   const visible = page?.jobs.filter((job) => {
     if (view === 'queued') return canPrepare(job);
+    if (view === 'stopped') return isStoppedConversion(job);
     if (view === 'pending') return job.status === 'needs_review';
     return job.status === 'approved' || job.status === 'rejected';
   });
@@ -147,6 +154,7 @@ function Queue({
           <option value="pending">{t('status.needs_review')}</option>
           <option value="queued">{t('review.queued')}</option>
           <option value="decided">{t('review.decided')}</option>
+          <option value="stopped">{t('review.stopped')}</option>
         </select>
       </label>
       {error ? (
@@ -157,15 +165,7 @@ function Queue({
         <p role="status">{t('review.loading')}</p>
       ) : !visible.length ? (
         <p role="status">
-          {t(
-            view === 'decided'
-              ? 'review.noHistory'
-              : view === 'queued'
-                ? 'review.noQueued'
-                : anchors.length
-                  ? 'review.emptyPage'
-                  : 'review.empty',
-          )}
+          {t(view === 'pending' && anchors.length ? 'review.emptyPage' : queueLabels[view].empty)}
         </p>
       ) : (
         <ul className="review-list">
@@ -178,7 +178,7 @@ function Queue({
               >
                 {job.id}
               </button>
-              {view === 'decided' && <span>{t(`status.${job.status}`)}</span>}
+              {readOnly && <span>{t(`status.${job.status}`)}</span>}
               <span>
                 {t('review.enrollment')} · {job.targetEnrollmentId ?? '—'}
               </span>
@@ -230,14 +230,14 @@ function canPrepare(job: GuardianJobView) {
 function JobReview({
   client,
   id,
-  history,
+  readOnly,
   backLabel,
   back,
 }: {
   client: ReviewApiClient;
   id: string;
-  history: boolean;
-  backLabel: 'approved.back' | 'review.backHistory' | 'review.back';
+  readOnly: boolean;
+  backLabel: 'approved.back' | (typeof queueLabels)[keyof typeof queueLabels]['back'];
   back: () => void;
 }) {
   const { t } = useI18n();
@@ -268,7 +268,7 @@ function JobReview({
       setJob(updated);
       setAudit(updated.decisionAuditId);
       if (
-        !history &&
+        !readOnly &&
         updated.status === 'needs_review' &&
         updated.previewReady &&
         updated.media === 'not_served'
@@ -284,10 +284,10 @@ function JobReview({
     return () => {
       current = false;
     };
-  }, [client, id, refresh, history]);
+  }, [client, id, refresh, readOnly]);
 
   async function prepare() {
-    if (busy || preparing.current || history || !job || !canPrepare(job)) return;
+    if (busy || preparing.current || readOnly || !job || !canPrepare(job)) return;
     preparing.current = true;
     setBusy(true);
     try {
@@ -304,7 +304,7 @@ function JobReview({
   }
 
   async function decide() {
-    if (history || !choice || previewState !== 'demo' || job?.status !== 'needs_review' || busy)
+    if (readOnly || !choice || previewState !== 'demo' || job?.status !== 'needs_review' || busy)
       return;
     setBusy(true);
     try {
@@ -339,8 +339,9 @@ function JobReview({
             <dd>{job.targetEnrollmentId ?? '—'}</dd>
             <dt>{t('review.source')}</dt>
             <dd>{job.sourceRef ?? '—'}</dd>
+            {isStoppedConversion(job) && <StoppedConversionDetails job={job} />}
           </dl>
-          {!history && !error && canPrepare(job) && (
+          {!readOnly && !error && canPrepare(job) && (
             <>
               <p>{t('review.prepareNote')}</p>
               <button type="button" disabled={busy} onClick={prepare}>
@@ -364,7 +365,7 @@ function JobReview({
       ) : !job ? (
         <p role="status">{t('review.loading')}</p>
       ) : (
-        !history &&
+        !readOnly &&
         job.status === 'needs_review' && (
           <>
             <p className="warn">{t('review.noMedia')}</p>
@@ -401,5 +402,29 @@ function JobReview({
         )
       )}
     </div>
+  );
+}
+
+function StoppedConversionDetails({ job }: { job: GuardianJobView }) {
+  const { t } = useI18n();
+  const code = job.errorCode;
+  const hasReason =
+    job.status === 'cancelled' &&
+    (code === 'consent_revoked' ||
+      code === 'enrollment_revoked' ||
+      code === 'enrollment_deletion_requested');
+  return (
+    <>
+      <dt>{t('review.updated')}</dt>
+      <dd>
+        <time dateTime={job.updatedAt}>{job.updatedAt}</time>
+      </dd>
+      {hasReason && (
+        <>
+          <dt>{t('review.cancellationReason')}</dt>
+          <dd>{t(`review.${code}`)}</dd>
+        </>
+      )}
+    </>
   );
 }

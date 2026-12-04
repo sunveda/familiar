@@ -289,6 +289,75 @@ describe('guardian review', () => {
     expect(screen.queryByRole('button', { name: 'Next reviews' })).not.toBeInTheDocument();
   });
 
+  it.each([
+    ['consent_revoked', 'Consent was withdrawn.'],
+    ['enrollment_revoked', 'The enrollment was revoked.'],
+    ['enrollment_deletion_requested', 'Enrollment deletion was requested.'],
+  ])('inspects a cancelled conversion and its recorded cause (%s)', async (errorCode, reason) => {
+    const stopped = { ...job, status: 'cancelled', previewReady: false, errorCode };
+    const failed = {
+      ...stopped,
+      id: 'failed-job',
+      status: 'failed',
+      errorCode: 'private diagnostic',
+    };
+    const requests: string[] = [];
+    mount(async (url, init) => {
+      requests.push(init?.method + ' ' + url);
+      if (url === pendingPath) return json({ familyId: 'family', jobs: [], nextCursor: null });
+      if (url === queuePath)
+        return json({
+          familyId: 'family',
+          jobs: [
+            stopped,
+            failed,
+            { ...failed, kind: 'ingest', id: 'ingest' },
+            { ...job, id: 'pending' },
+          ],
+        });
+      if (url === queuePath + '/job%2Fa') return json(stopped);
+      if (url === queuePath + '/failed-job') return json(failed);
+      if (url.endsWith('/activity'))
+        return json({
+          familyId: 'family',
+          jobId: job.id,
+          events: [{ id: 'event-1', kind: 'convert_queued', at: job.createdAt }],
+        });
+      throw Error(url);
+    });
+    await userEvent.selectOptions(screen.getByLabelText('Show jobs'), 'stopped');
+    await userEvent.click(await screen.findByRole('button', { name: job.id }));
+    expect(await screen.findByText(reason)).toBeInTheDocument();
+    expect(screen.getByText(job.updatedAt)).toHaveAttribute('datetime', job.updatedAt);
+    await userEvent.click(screen.getByRole('button', { name: 'Show job activity' }));
+    await screen.findByText(/event-1/);
+    await userEvent.click(screen.getByRole('button', { name: 'Back to stopped conversions' }));
+    await screen.findByRole('button', { name: job.id });
+    expect(screen.getAllByRole('listitem')).toHaveLength(2);
+    await userEvent.click(screen.getByRole('button', { name: failed.id }));
+    await screen.findByText('Failed');
+    expect(screen.queryByText(failed.errorCode)).toBeNull();
+    expect(requests.every((path) => path.startsWith('GET ') && !path.endsWith('/preview'))).toBe(
+      true,
+    );
+  });
+
+  it('keeps a stopped conversion detail read-only when the service returns another status', async () => {
+    const stopped = { ...job, status: 'cancelled', previewReady: false };
+    const reads: string[] = [];
+    mount(async (url) => {
+      reads.push(url);
+      if (url === pendingPath) return json({ familyId: 'family', jobs: [], nextCursor: null });
+      if (url === queuePath) return json({ familyId: 'family', jobs: [stopped] });
+      return json(job);
+    });
+    await userEvent.selectOptions(screen.getByLabelText('Show jobs'), 'stopped');
+    await userEvent.click(await screen.findByRole('button', { name: job.id }));
+    await screen.findByText('Awaiting review');
+    expect(screen.queryByRole('button', { name: 'Approve demo job' })).toBeNull();
+    expect(reads).toEqual([pendingPath, queuePath, queuePath + '/job%2Fa']);
+  });
+
   it('opens a pending job, cancels and records only the confirmed choice', async () => {
     const posts: RequestInit[] = [];
     mount(async (url, init) => {
