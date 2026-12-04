@@ -1,9 +1,10 @@
 import { useContext, useEffect, useRef, useState, type RefObject } from 'react';
+import { recordedPosition } from '../../../../packages/shared/src/recorded-position';
 import { ApiError, type ReviewApiClient } from '../api/client';
 import type { ApprovedLessonPage } from '../api/types';
 import { errorMessage } from '../errors';
 import { useI18n } from '../i18n';
-import { ReviewNavigation } from '../review-navigation';
+import { ReviewNavigation, type CatalogAnchor } from '../review-navigation';
 import { useSettings } from '../settings-context';
 
 export function ApprovedLessonsPage() {
@@ -37,7 +38,7 @@ function Catalog({
   const { t } = useI18n();
   const navigation = useContext(ReviewNavigation);
   const origin = navigation?.initialJob;
-  const [anchors, setAnchors] = useState<string[]>(() =>
+  const [anchors, setAnchors] = useState<CatalogAnchor[]>(() =>
     origin?.from === 'approved' ? origin.catalogAnchors : [],
   );
   const [result, setResult] = useState<ApprovedLessonPage | { error: unknown }>();
@@ -53,9 +54,10 @@ function Catalog({
     let current = true;
     async function read() {
       try {
-        const page = await client.listApprovedLessonsPage(anchors.at(-1));
+        const anchor = anchors.at(-1);
+        const page = await client.listApprovedLessonsPage(anchor?.cursor, anchor?.after);
         if (!current) return;
-        if (page.nextCursor !== null && anchors.includes(page.nextCursor))
+        if (page.nextCursor !== null && anchors.some((a) => a.cursor === page.nextCursor))
           throw new ApiError(502, 'invalid_approved_lessons', null);
         setResult(page);
       } catch (error) {
@@ -68,7 +70,7 @@ function Catalog({
     };
   }, [client, anchors]);
 
-  function showPage(nextAnchors: string[]) {
+  function showPage(nextAnchors: CatalogAnchor[]) {
     if (nextAnchors.at(-1) !== anchors.at(-1)) returnToLesson.current = undefined;
     setResult(undefined);
     setAnchors(nextAnchors);
@@ -80,7 +82,12 @@ function Catalog({
     'error' in result &&
     result.error instanceof ApiError &&
     (result.error.code === 'network_error' || result.error.status >= 500);
-  const olderCursor = result && 'lessons' in result ? result.nextCursor : null;
+  const page = result && 'lessons' in result ? result : undefined;
+  const last = page?.lessons.at(-1);
+  const older =
+    page?.nextCursor && last
+      ? { cursor: page.nextCursor, after: recordedPosition(last.jobId, last.approvedAt) }
+      : undefined;
 
   return (
     <>
@@ -99,8 +106,8 @@ function Catalog({
             {t('approved.newer')}
           </button>
         )}
-        {olderCursor && (
-          <button type="button" onClick={() => showPage([...anchors, olderCursor])}>
+        {older && (
+          <button type="button" onClick={() => showPage([...anchors, older])}>
             {t('approved.older')}
           </button>
         )}
