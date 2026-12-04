@@ -124,7 +124,7 @@ The catalog is a guardian view of synthetic lesson metadata. Playback, child acc
 
 ### Inspect a failed or cancelled conversion
 
-In **Review**, choose **Stopped conversions** to see failed and cancelled conversion jobs for the current family. Open a job to read its latest status, source, target enrollment and status update time. The detail shows a recorded cancellation reason when the service identifies a consent withdrawal, enrollment revocation or enrollment deletion request. Choose **Show job activity** to inspect any recorded conversion or review events. **Back to stopped conversions** reloads the list. This view is read-only.
+In **Review**, choose **Stopped conversions** to see failed and cancelled conversion jobs for the current family. Use **Conversion outcome** to show only failed or cancelled jobs. Returning from a job keeps your selection and reloads the list. Open a job to read its latest status, source, target enrollment and status update time. The detail shows a recorded cancellation reason when the service identifies a consent withdrawal, enrollment revocation or enrollment deletion request. Choose **Show job activity** to inspect any recorded conversion or review events. **Back to stopped conversions** reloads the list. This view is read-only.
 
 ### Inspect recorded job activity
 

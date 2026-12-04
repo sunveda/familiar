@@ -342,6 +342,37 @@ describe('guardian review', () => {
     );
   });
 
+  it('filters stopped conversions locally and keeps the outcome when returning to the list', async () => {
+    const failed = { ...job, id: 'failed-1', status: 'failed', previewReady: false };
+    const cancelled = { ...failed, id: 'cancelled-1', status: 'cancelled' };
+    let reads = 0;
+    mount(async (url) => {
+      if (url === pendingPath) return json({ familyId: 'family', jobs: [], nextCursor: null });
+      if (url === queuePath) {
+        reads++;
+        return json({ familyId: 'family', jobs: reads === 1 ? [failed, cancelled] : [failed] });
+      }
+      if (url === queuePath + '/cancelled-1') return json(cancelled);
+      throw Error(url);
+    });
+    await userEvent.selectOptions(screen.getByLabelText('Show jobs'), 'stopped');
+    await screen.findByRole('button', { name: failed.id });
+    const filter = screen.getByLabelText('Conversion outcome');
+    await userEvent.selectOptions(filter, 'failed');
+    expect(screen.queryByRole('button', { name: cancelled.id })).toBeNull();
+    await userEvent.selectOptions(filter, 'cancelled');
+    expect(screen.queryByRole('button', { name: failed.id })).toBeNull();
+    expect(reads).toBe(1);
+    await userEvent.click(screen.getByRole('button', { name: cancelled.id }));
+    await screen.findByText('Cancelled');
+    await userEvent.click(screen.getByRole('button', { name: 'Back to stopped conversions' }));
+    await screen.findByText('No cancelled conversions.');
+    expect(screen.getByLabelText('Conversion outcome')).toHaveValue('cancelled');
+    await userEvent.selectOptions(screen.getByLabelText('Conversion outcome'), 'all');
+    expect(screen.getByRole('button', { name: failed.id })).toBeInTheDocument();
+    expect(reads).toBe(2);
+  });
+
   it('keeps a stopped conversion detail read-only when the service returns another status', async () => {
     const stopped = { ...job, status: 'cancelled', previewReady: false };
     const reads: string[] = [];
