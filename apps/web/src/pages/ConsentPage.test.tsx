@@ -160,9 +160,14 @@ describe('guardian consent receipt history', () => {
     await screen.findByRole('button', { name: receipt.id });
     await userEvent.selectOptions(filter(), 'withdrawn');
     await userEvent.click(await screen.findByRole('button', { name: 'Older receipts' }));
-    await userEvent.click(await screen.findByRole('button', { name: older.id }));
+    const rowButton = await screen.findByRole('button', { name: older.id });
+    rowButton.focus();
+    await userEvent.keyboard('{Enter}');
+    const back = screen.getByRole('button', { name: 'Back to receipts' });
+    expect(back).toHaveFocus();
     await screen.findByText('Guardian preview');
-    await userEvent.click(screen.getByRole('button', { name: 'Back to receipts' }));
+    await userEvent.keyboard('{Enter}');
+    expect(filter()).toHaveFocus();
     expect(await screen.findByRole('button', { name: older.id })).toBeVisible();
     expect(filter()).toHaveValue('withdrawn');
     await userEvent.selectOptions(filter(), 'active');
