@@ -35,7 +35,7 @@ Repo: https://github.com/sunveda/familiar
 
 - Opening a guardian receipt moves keyboard focus to Back to receipts. Returning focuses the status filter on the same history page. [Draft PR #89](https://github.com/sunveda/familiar/pull/89)
 
-- Leaving an unsubmitted grant returns to the same consent history page. After attempting a grant, guardians can check the newest receipts across statuses. [Draft PR #86](https://github.com/sunveda/familiar/pull/86)
+- Leaving an unsubmitted grant returns to the same consent history page. After attempting a grant, guardians can check the newest receipts across statuses. [Draft PR #86](https://github.com/sunveda/familiar/pull/86) Returning from the form focuses the receipt status filter. [Draft PR #90](https://github.com/sunveda/familiar/pull/90)
 
 - [Draft PR #85](https://github.com/sunveda/familiar/pull/85) checks consent history page boundaries before displaying a guardian’s receipts. Refresh retries the current page.
 

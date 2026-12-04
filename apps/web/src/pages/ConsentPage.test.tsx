@@ -471,6 +471,7 @@ describe('granting explicit demo consent', () => {
         await screen.findByRole('button', { name: submit ? receipt.id : older.id }),
       ).toBeVisible();
       expect(filter()).toHaveValue(submit ? '' : 'withdrawn');
+      expect(filter()).toHaveFocus();
       expect(writes).toBe(submit ? 1 : 0);
     },
   );

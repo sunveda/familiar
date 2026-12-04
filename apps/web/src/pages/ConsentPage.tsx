@@ -77,14 +77,15 @@ function History({ client }: { client: ReviewApiClient }) {
   const filter = useRef<HTMLSelectElement>(null);
   const [cursors, setCursors] = useState<(string | null)[]>([null]);
   const [id, select] = useState<string | null>(null);
-  const previousId = useRef(id);
+  const view = granting ? 'grant' : id === null ? 'history' : 'receipt';
+  const previousView = useRef(view);
   const backButton = useRef<HTMLButtonElement>(null);
   useLayoutEffect(() => {
-    if (previousId.current === id) return;
-    previousId.current = id;
-    const target = id === null ? filter.current : backButton.current;
-    target?.focus();
-  }, [id]);
+    if (previousView.current === view) return;
+    previousView.current = view;
+    if (view === 'history') filter.current?.focus();
+    if (view === 'receipt') backButton.current?.focus();
+  }, [view]);
   const [submitting, setSubmitting] = useState(false);
   const [revision, refresh] = useState(0);
   const cursor = cursors[cursors.length - 1] ?? null;
