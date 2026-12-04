@@ -118,6 +118,8 @@ Select the **Job ID** in an approved lesson’s row to open its decision in **Re
 
 Choose **Back to approved lessons** to reload the catalog page where you opened the decision. The server checks eligibility again. When the lesson is still listed, keyboard focus returns to its review button unless you have already moved to another control. If the return request fails, retrying the same page restores focus once the lesson is verified. Choosing another page cancels the pending focus change. If the approval is gone, focus stays on the catalog heading. Use **Newer lessons** to go back one page or **Refresh** to start with the newest approvals. If consent was withdrawn while the detail was open, the historical decision can still be inspected under **Review** → **Past decisions**. The refreshed catalog omits that lesson.
 
+The web client checks the order within each catalog response. It shows a read error if approvals are out of chronological order or if equal instants have job IDs in the wrong order. A valid response preserves the recorded times and their original UTC offsets.
+
 The catalog is a guardian view of synthetic lesson metadata. Playback, child accounts and delivery to a child remain unavailable.
 
 ### Inspect recorded job activity
