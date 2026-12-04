@@ -393,3 +393,43 @@ it.each(['connection failure', 'incomplete page'])(
     );
   },
 );
+
+it('rechecks the last approval position when retrying an older page and returning from a decision', async () => {
+  const cursor = 'opaque /日本';
+  const first = Array.from({ length: 25 }, (_, i) => ({
+    ...newest,
+    jobId: 'job-' + String(i).padStart(2, '0'),
+    approvedAt: '2017-01-01T08:59:60.000001+09:00',
+  }));
+  const tie = { ...newest, jobId: 'job-25', approvedAt: '2016-12-31T23:59:60.0000010Z' };
+  const responses = [
+    { ...tie, jobId: 'job-24' },
+    { ...tie, jobId: 'job-03' },
+    tie,
+    { ...tie, approvedAt: '2016-12-31T23:59:60.0000011Z' },
+    tie,
+  ];
+  mount(async (url) => {
+    if (url === endpoint(familyId)) return response(familyId, first, cursor);
+    if (url !== endpoint(familyId, cursor))
+      return Response.json({ error: 'job_not_found' }, { status: 404 });
+    const lesson = responses.shift();
+    if (!lesson) throw new Error('Unexpected older page request');
+    return response(familyId, [lesson]);
+  });
+  await userEvent.click(screen.getByRole('button', { name: 'Approved lessons' }));
+  await userEvent.click(await screen.findByRole('button', { name: 'Older lessons' }));
+  async function retryInvalidPage() {
+    await screen.findByRole('alert');
+    expect(screen.queryByRole('table')).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Retry this page' }));
+  }
+  await retryInvalidPage();
+  await retryInvalidPage();
+  const decision = { name: 'View review decision for job-25' };
+  await userEvent.click(await screen.findByRole('button', decision));
+  await userEvent.click(await screen.findByRole('button', { name: 'Back to approved lessons' }));
+  await retryInvalidPage();
+  expect(await screen.findByRole('button', decision)).toHaveFocus();
+  expect(responses).toHaveLength(0);
+});

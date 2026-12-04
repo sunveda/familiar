@@ -1,7 +1,14 @@
 import { createContext } from 'react';
+import type { RecordedPosition } from '../../../packages/shared/src/recorded-position';
+
+export interface CatalogAnchor {
+  cursor: string;
+  after: RecordedPosition;
+}
 
 export type ReviewSelection =
-  { id: string; from: 'sources' } | { id: string; from: 'approved'; catalogAnchors: string[] };
+  | { id: string; from: 'sources' }
+  | { id: string; from: 'approved'; catalogAnchors: CatalogAnchor[] };
 
 /** Selection stays in the current guardian session. Its origin determines the review controls. */
 export const ReviewNavigation = createContext<{

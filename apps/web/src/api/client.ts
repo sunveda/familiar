@@ -76,7 +76,7 @@ export interface ReviewApiClient {
   activeEnrollmentIds(): Promise<string[]>;
   queueConversion(sourceId: string, targetEnrollmentId: string, key: string): Promise<string>;
   listApprovedLessons(): Promise<ApprovedLesson[]>;
-  listApprovedLessonsPage(cursor?: string): Promise<ApprovedLessonPage>;
+  listApprovedLessonsPage(cursor?: string, after?: RecordedPosition): Promise<ApprovedLessonPage>;
   listJobs(): Promise<GuardianJobView[]>;
   listPendingJobsPage(
     cursor?: string,
@@ -305,7 +305,10 @@ export function createReviewApiClient(opts: ClientOptions): ReviewApiClient {
   }
 
   const approvedLessonPageSize = 25;
-  async function readApprovedLessons(params?: URLSearchParams): Promise<ApprovedLessonPage> {
+  async function readApprovedLessons(
+    params?: URLSearchParams,
+    after?: RecordedPosition,
+  ): Promise<ApprovedLessonPage> {
     const path = '/v1/families/' + enc(familyId.trim()) + '/approved-lessons';
     const { status, body } = await request('GET', params ? path + '?' + params : path);
     const catalog = body as {
@@ -333,7 +336,7 @@ export function createReviewApiClient(opts: ClientOptions): ReviewApiClient {
     )
       throw new ApiError(502, 'invalid_approved_lessons', null);
     const ids = new Set<string>();
-    let previous: RecordedPosition | undefined;
+    let previous = after;
     const lessons = catalog.lessons.map((value: unknown) => {
       const row = value as Partial<ApprovedLesson> | null;
       if (
@@ -347,7 +350,7 @@ export function createReviewApiClient(opts: ClientOptions): ReviewApiClient {
       )
         throw new ApiError(502, 'invalid_approved_lessons', null);
       const position = recordedPosition(row.jobId, row.approvedAt);
-      if (previous && compareNewestFirst(previous, position) > 0)
+      if (previous && compareNewestFirst(previous, position) >= 0)
         throw new ApiError(502, 'invalid_approved_lessons', null);
       previous = position;
       ids.add(row.jobId);
@@ -558,10 +561,10 @@ export function createReviewApiClient(opts: ClientOptions): ReviewApiClient {
     async listApprovedLessons() {
       return (await readApprovedLessons()).lessons;
     },
-    async listApprovedLessonsPage(cursor) {
+    async listApprovedLessonsPage(cursor, after) {
       const params = new URLSearchParams({ limit: String(approvedLessonPageSize) });
       if (cursor !== undefined) params.set('cursor', cursor);
-      return readApprovedLessons(params);
+      return readApprovedLessons(params, after);
     },
     async listJobs() {
       return (await readJobs()).jobs;
