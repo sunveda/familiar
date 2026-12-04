@@ -31,6 +31,8 @@ Repo: https://github.com/sunveda/familiar
 
 ## Current status (2026-12-04)
 
+- Guardians can retry an interrupted page of the pending review queue in English or Japanese. If the cursor has expired, the page points to the previous reviews or the start of the queue. [Draft PR #95](https://github.com/sunveda/familiar/pull/95)
+
 - The approved-lessons catalog checks older pages against the last approval on the preceding page, including when a guardian retries or returns from a review decision. [Draft PR #94](https://github.com/sunveda/familiar/pull/94)
 
 - The guardian web client checks that each approved-lessons response follows the service’s newest-first order, including leap seconds and equal instants. [Draft PR #93](https://github.com/sunveda/familiar/pull/93)

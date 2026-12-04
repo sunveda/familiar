@@ -207,6 +207,9 @@ export const en = {
   'review.loading': 'Loading review details…',
   'review.noDecision': 'Demo decisions are unavailable for this job.',
   'review.previous': 'Previous reviews',
+  'review.retryPage': 'Retry this page',
+  'error.invalid_job_cursor':
+    'This review page is unavailable. Return to a previous page or refresh the queue.',
   'review.next': 'Next reviews',
   'review.emptyPage': 'No jobs on this page are waiting for review.',
   'review.empty': 'No jobs are waiting for review.',
@@ -460,6 +463,9 @@ export const ja: Record<MessageKey, string> = {
   'review.loading': 'レビュー情報を読み込み中…',
   'review.noDecision': 'このジョブではデモの判断を記録できません。',
   'review.previous': '前のページ',
+  'review.retryPage': 'このページを再試行',
+  'error.invalid_job_cursor':
+    'このレビューページは利用できません。前のページに戻るか、一覧の状態を再取得してください。',
   'review.next': '次のページ',
   'review.emptyPage': 'このページには確認待ちのジョブがありません。',
   'review.empty': 'レビュー待ちのジョブはありません。',
