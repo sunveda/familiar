@@ -27,6 +27,11 @@ export function ReviewPage() {
   );
 }
 
+interface QueueAnchor {
+  cursor: string;
+  jobIds: ReadonlySet<string>;
+}
+
 function Queue({
   client,
   initialJob,
@@ -38,7 +43,7 @@ function Queue({
   const [view, setView] = useState<'pending' | 'queued' | 'decided'>(
     initialJob?.from === 'approved' ? 'decided' : initialJob ? 'queued' : 'pending',
   );
-  const [anchors, setAnchors] = useState<string[]>([]);
+  const [anchors, setAnchors] = useState<QueueAnchor[]>([]);
   const [page, setPage] = useState<{ jobs: GuardianJobView[]; nextCursor: string | null }>();
   const [selected, setSelected] = useState(initialJob?.id ?? null);
   const navigation = useContext(ReviewNavigation);
@@ -65,10 +70,10 @@ function Queue({
       try {
         const result =
           view === 'pending'
-            ? await client.listPendingJobsPage(anchors.at(-1))
+            ? await client.listPendingJobsPage(anchors.at(-1)?.cursor)
             : { jobs: await client.listJobs(), nextCursor: null };
         if (!current) return;
-        if (result.nextCursor && anchors.includes(result.nextCursor))
+        if (result.jobs.some((job) => anchors.some((anchor) => anchor.jobIds.has(job.id))))
           throw new ApiError(502, 'invalid_job_list', null);
         setPage(result);
       } catch (cause) {
@@ -107,7 +112,7 @@ function Queue({
       />
     );
   }
-  function showPage(next: string[], retry = false) {
+  function showPage(next: QueueAnchor[], retry = false) {
     if (!retry) returningJob.current = null;
     setPage(undefined);
     setError(undefined);
@@ -192,7 +197,15 @@ function Queue({
         </button>
       )}
       {nextCursor && (
-        <button type="button" onClick={() => showPage([...anchors, nextCursor])}>
+        <button
+          type="button"
+          onClick={() =>
+            showPage([
+              ...anchors,
+              { cursor: nextCursor, jobIds: new Set(page.jobs.map((job) => job.id)) },
+            ])
+          }
+        >
           {t('review.next')}
         </button>
       )}

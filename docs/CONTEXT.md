@@ -31,6 +31,8 @@ Repo: https://github.com/sunveda/familiar
 
 ## Current status (2026-12-04)
 
+- The pending review queue withholds a page that repeats a job from an earlier page. Guardians can retry that page or go back to reload the current queue. [Draft PR #97](https://github.com/sunveda/familiar/pull/97)
+
 - Returning from a job detail focuses the queue filter while Familiar reloads that page. Focus returns to the job if it is still listed and the guardian has kept focus on the filter. [Draft PR #96](https://github.com/sunveda/familiar/pull/96)
 
 - Guardians can retry an interrupted page of the pending review queue in English or Japanese. If the cursor has expired, the page points to the previous reviews or the start of the queue. [Draft PR #95](https://github.com/sunveda/familiar/pull/95)

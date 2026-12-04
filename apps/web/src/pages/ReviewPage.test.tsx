@@ -221,6 +221,41 @@ describe('guardian review', () => {
     },
   );
 
+  it('withholds overlapping reviews across pages and accepts changed pages on back or refresh', async () => {
+    const batch = (prefix: string) =>
+      Array.from({ length: 25 }, (_, i) => ({ ...job, id: prefix + '/' + i }));
+    const first = batch('first');
+    const middle = batch('middle');
+    const last = { ...job, id: 'last' };
+    const list = (jobs: typeof first, more: boolean) =>
+      json({ familyId: 'family', jobs, nextCursor: more ? jobs.at(-1)!.id : null });
+    let lastReads = 0;
+    let middleReads = 0;
+    let firstReads = 0;
+    mount(async (url) => {
+      const cursor = new URL(url, 'http://example.test').searchParams.get('cursor');
+      if (cursor === null) return ++firstReads === 1 ? list(first, true) : list([last], false);
+      if (cursor === first.at(-1)!.id) {
+        return ++middleReads === 1 ? list(middle, true) : list([middle[0]!, last], false);
+      }
+      if (cursor === middle.at(-1)!.id)
+        return ++lastReads === 1 ? list([last, first[1]!], false) : list([last], false);
+      throw Error(url);
+    });
+    for (let i = 0; i < 2; i++)
+      await userEvent.click(await screen.findByRole('button', { name: 'Next reviews' }));
+    await screen.findByRole('alert');
+    expect(screen.queryByRole('listitem')).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Retry this page' }));
+    await screen.findByRole('button', { name: last.id });
+    await userEvent.click(screen.getByRole('button', { name: 'Previous reviews' }));
+    await screen.findByRole('button', { name: middle[0]!.id });
+    expect(screen.getByRole('button', { name: last.id })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Refresh status' }));
+    await screen.findByRole('button', { name: last.id });
+    expect(screen.queryByRole('button', { name: 'Previous reviews' })).toBeNull();
+  });
+
   it('ignores a pending response that arrives after switching to history', async () => {
     let finish!: (response: Response) => void;
     mount(async (url) => {
