@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ApiError, type ReviewApiClient } from '../api/client';
 import type {
   ConsentPage as ReceiptList,
@@ -77,6 +77,14 @@ function History({ client }: { client: ReviewApiClient }) {
   const filter = useRef<HTMLSelectElement>(null);
   const [cursors, setCursors] = useState<(string | null)[]>([null]);
   const [id, select] = useState<string | null>(null);
+  const previousId = useRef(id);
+  const backButton = useRef<HTMLButtonElement>(null);
+  useLayoutEffect(() => {
+    if (previousId.current === id) return;
+    previousId.current = id;
+    const target = id === null ? filter.current : backButton.current;
+    target?.focus();
+  }, [id]);
   const [submitting, setSubmitting] = useState(false);
   const [revision, refresh] = useState(0);
   const cursor = cursors[cursors.length - 1] ?? null;
@@ -113,7 +121,7 @@ function History({ client }: { client: ReviewApiClient }) {
         </button>
       )}
       {id !== null && (
-        <button type="button" disabled={submitting} onClick={() => select(null)}>
+        <button ref={backButton} type="button" disabled={submitting} onClick={() => select(null)}>
           {t('consent.back')}
         </button>
       )}

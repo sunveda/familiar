@@ -33,6 +33,8 @@ Repo: https://github.com/sunveda/familiar
 
 - Consent history preserves chronological order across sub-millisecond grants and leap seconds when paging. From page three onward, guardians can return to the newest matching receipts in one step. Moving to older, newer or newest receipts returns keyboard focus to the selected status filter. If the remaining active receipts are withdrawn while browsing, the empty page now points to the absence of older receipts. An invalid receipt cursor directs the guardian back to a newer page. An unreadable receipt list offers a retry on the same page. The history labels the grant time and shows the withdrawal time for withdrawn receipts in both languages. [Draft PR #87](https://github.com/sunveda/familiar/pull/87)
 
+- Opening a guardian receipt moves keyboard focus to Back to receipts. Returning focuses the status filter on the same history page. [Draft PR #89](https://github.com/sunveda/familiar/pull/89)
+
 - Leaving an unsubmitted grant returns to the same consent history page. After attempting a grant, guardians can check the newest receipts across statuses. [Draft PR #86](https://github.com/sunveda/familiar/pull/86)
 
 - [Draft PR #85](https://github.com/sunveda/familiar/pull/85) checks consent history page boundaries before displaying a guardian’s receipts. Refresh retries the current page.
