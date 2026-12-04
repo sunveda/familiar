@@ -44,6 +44,18 @@ function Queue({
   const navigation = useContext(ReviewNavigation);
   const [error, setError] = useState<{ cause: unknown }>();
   const filter = useRef<HTMLSelectElement>(null);
+  const returningJob = useRef<string | null>(null);
+  const jobButton = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    if (selected === null && returningJob.current !== null) filter.current?.focus();
+  }, [selected]);
+
+  useEffect(() => {
+    if (!page || returningJob.current === null) return;
+    returningJob.current = null;
+    if (document.activeElement === filter.current) jobButton.current?.focus();
+  }, [page]);
   useEffect(() => {
     if (selected !== null) return;
     let current = true;
@@ -84,11 +96,19 @@ function Queue({
               ? 'review.backHistory'
               : 'review.back'
         }
-        back={backToCatalog ?? (() => setSelected(null))}
+        back={
+          backToCatalog ??
+          (() => {
+            returningJob.current = selected;
+            setPage(undefined);
+            setSelected(null);
+          })
+        }
       />
     );
   }
-  function showPage(next: string[]) {
+  function showPage(next: string[], retry = false) {
+    if (!retry) returningJob.current = null;
     setPage(undefined);
     setError(undefined);
     setAnchors(next);
@@ -114,6 +134,7 @@ function Queue({
           ref={filter}
           value={view}
           onChange={(event) => {
+            returningJob.current = null;
             setAnchors([]);
             setView(event.target.value as typeof view);
           }}
@@ -145,7 +166,11 @@ function Queue({
         <ul className="review-list">
           {visible.map((job) => (
             <li key={job.id}>
-              <button type="button" onClick={() => setSelected(job.id)}>
+              <button
+                type="button"
+                ref={job.id === returningJob.current ? jobButton : undefined}
+                onClick={() => setSelected(job.id)}
+              >
                 {job.id}
               </button>
               {view === 'decided' && <span>{t(`status.${job.status}`)}</span>}
@@ -157,7 +182,7 @@ function Queue({
         </ul>
       )}
       {canRetryPage && (
-        <button type="button" onClick={() => showPage([...anchors])}>
+        <button type="button" onClick={() => showPage([...anchors], true)}>
           {t('review.retryPage')}
         </button>
       )}
