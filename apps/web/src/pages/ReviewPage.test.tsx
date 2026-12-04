@@ -342,6 +342,44 @@ describe('guardian review', () => {
     );
   });
 
+  it.each(['decided', 'stopped'] as const)(
+    'orders %s history by the recorded status instant',
+    async (view) => {
+      const status = view === 'stopped' ? 'cancelled' : 'approved';
+      const rows = [
+        {
+          ...job,
+          id: 'older',
+          status,
+          previewReady: false,
+          updatedAt: '2026-11-28T12:00:00.0001+09:00',
+        },
+        { ...job, id: 'b', status, previewReady: false, updatedAt: '2026-11-28T03:00:00.0002Z' },
+        {
+          ...job,
+          id: 'a',
+          status,
+          previewReady: false,
+          updatedAt: '2026-11-28T12:00:00.00020+09:00',
+        },
+      ];
+      mount(async (url) =>
+        url === pendingPath
+          ? json({ familyId: 'family', jobs: [], nextCursor: null })
+          : json({ familyId: 'family', jobs: rows }),
+      );
+      await userEvent.selectOptions(screen.getByLabelText('Show jobs'), view);
+      await screen.findByRole('button', { name: 'older' });
+      const entries = screen.getAllByRole('listitem');
+      expect(entries.map((entry) => within(entry).getByRole('button').textContent)).toEqual([
+        'a',
+        'b',
+        'older',
+      ]);
+      expect(entries[0]?.querySelector('time')).toHaveAttribute('datetime', rows[2]!.updatedAt);
+    },
+  );
+
   it('filters stopped conversions locally and keeps the outcome when returning to the list', async () => {
     const failed = { ...job, id: 'failed-1', status: 'failed', previewReady: false };
     const cancelled = { ...failed, id: 'cancelled-1', status: 'cancelled' };

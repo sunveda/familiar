@@ -1,4 +1,8 @@
 import { useContext, useEffect, useRef, useState } from 'react';
+import {
+  compareNewestFirst,
+  recordedPosition,
+} from '../../../../packages/shared/src/recorded-position';
 import { ApiError, type ReviewApiClient } from '../api/client';
 import type { GuardianJobView } from '../api/types';
 import { errorMessage } from '../errors';
@@ -50,6 +54,18 @@ function isStoppedConversion(job: GuardianJobView) {
   return job.kind === 'convert' && (job.status === 'failed' || job.status === 'cancelled');
 }
 
+function historyJobs(jobs: GuardianJobView[], view: 'decided' | 'stopped') {
+  return jobs
+    .filter((job) =>
+      view === 'stopped'
+        ? isStoppedConversion(job)
+        : job.status === 'approved' || job.status === 'rejected',
+    )
+    .map((job) => ({ job, position: recordedPosition(job.id, job.updatedAt) }))
+    .sort((a, b) => compareNewestFirst(a.position, b.position))
+    .map(({ job }) => job);
+}
+
 function Queue({
   client,
   initialJob,
@@ -94,7 +110,11 @@ function Queue({
         if (!current) return;
         if (result.jobs.some((job) => anchors.some((anchor) => anchor.jobIds.has(job.id))))
           throw new ApiError(502, 'invalid_job_list', null);
-        setPage(result);
+        setPage(
+          view === 'decided' || view === 'stopped'
+            ? { jobs: historyJobs(result.jobs, view), nextCursor: null }
+            : result,
+        );
       } catch (cause) {
         if (current) setError({ cause });
       }
@@ -142,13 +162,8 @@ function Queue({
   const nextCursor = page?.nextCursor;
   const visible = page?.jobs.filter((job) => {
     if (view === 'queued') return canPrepare(job);
-    if (view === 'stopped')
-      return isStoppedConversion(job) && (outcome === 'all' || job.status === outcome);
     if (view === 'pending') return job.status === 'needs_review';
-    return (
-      (job.status === 'approved' || job.status === 'rejected') &&
-      (outcome === 'all' || job.status === outcome)
-    );
+    return outcome === 'all' || job.status === outcome;
   });
   return (
     <>
@@ -159,6 +174,8 @@ function Queue({
           value={view}
           onChange={(event) => {
             returningJob.current = null;
+            setPage(undefined);
+            setError(undefined);
             setAnchors([]);
             setOutcome('all');
             setView(event.target.value as typeof view);
@@ -216,7 +233,14 @@ function Queue({
               >
                 {job.id}
               </button>
-              {readOnly && <span>{t(`status.${job.status}`)}</span>}
+              {readOnly && (
+                <>
+                  <span>{t(`status.${job.status}`)}</span>
+                  <span>
+                    {t('review.updated')} · <time dateTime={job.updatedAt}>{job.updatedAt}</time>
+                  </span>
+                </>
+              )}
               <span>
                 {t('review.enrollment')} · {job.targetEnrollmentId ?? '—'}
               </span>
