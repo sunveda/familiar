@@ -29,7 +29,9 @@ Repo: https://github.com/sunveda/familiar
 - **Auth:** stub tenancy only (`docs/auth-tenancy.md`). Production IdP / OIDC / JWT **blocked**
 - Safety rails required: consent records, enrollment scope, fail-closed family checks — see README + CONTRIBUTING
 
-## Current status (2026-12-04)
+## Current status (2026-12-05)
+
+- Guardians can filter past decisions by approval or rejection. Both history views support a local search by job ID, source reference or target enrollment ID within the selected outcome. Past decisions and stopped conversions show the lesson source when recorded and the latest status changes first. The stopped list shows a recorded consent withdrawal, enrollment revocation or deletion request beside the affected job. Opening a history entry shows the latest status timestamp from the job detail. Retrying a failed return restores focus to the same job when the outcome filter is unchanged. [Draft PR #100](https://github.com/sunveda/familiar/pull/100)
 
 - Guardians can filter stopped conversions by outcome and retain that filter when returning from a job. [Draft PR #99](https://github.com/sunveda/familiar/pull/99)
 

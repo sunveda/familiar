@@ -311,6 +311,7 @@ describe('guardian review', () => {
           jobs: [
             stopped,
             failed,
+            { ...stopped, id: 'other-cancelled', errorCode: 'unknown cancellation detail' },
             { ...failed, kind: 'ingest', id: 'ingest' },
             { ...job, id: 'pending' },
           ],
@@ -326,14 +327,18 @@ describe('guardian review', () => {
       throw Error(url);
     });
     await userEvent.selectOptions(screen.getByLabelText('Show jobs'), 'stopped');
-    await userEvent.click(await screen.findByRole('button', { name: job.id }));
+    const stoppedButton = await screen.findByRole('button', { name: job.id });
+    expect(within(stoppedButton.closest('li')!).getByText(reason)).toBeInTheDocument();
+    expect(screen.queryByText(failed.errorCode)).toBeNull();
+    expect(screen.queryByText('unknown cancellation detail')).toBeNull();
+    await userEvent.click(stoppedButton);
     expect(await screen.findByText(reason)).toBeInTheDocument();
     expect(screen.getByText(job.updatedAt)).toHaveAttribute('datetime', job.updatedAt);
     await userEvent.click(screen.getByRole('button', { name: 'Show job activity' }));
     await screen.findByText(/event-1/);
     await userEvent.click(screen.getByRole('button', { name: 'Back to stopped conversions' }));
     await screen.findByRole('button', { name: job.id });
-    expect(screen.getAllByRole('listitem')).toHaveLength(2);
+    expect(screen.getAllByRole('listitem')).toHaveLength(3);
     await userEvent.click(screen.getByRole('button', { name: failed.id }));
     await screen.findByText('Failed');
     expect(screen.queryByText(failed.errorCode)).toBeNull();
@@ -341,6 +346,149 @@ describe('guardian review', () => {
       true,
     );
   });
+
+  it.each([
+    ['decided', 'Review decision', 'approved', 'Back to past decisions', false],
+    ['decided', 'Review decision', 'approved', 'Back to past decisions', true],
+    ['stopped', 'Conversion outcome', 'cancelled', 'Back to stopped conversions', false],
+  ] as const)(
+    'restores focus only for the original history filter (case %#)',
+    async (view, label, status, back, changed) => {
+      const past = { ...job, status, previewReady: false };
+      let reads = 0;
+      mount(async (url) => {
+        if (url === pendingPath) return json({ familyId: 'family', jobs: [], nextCursor: null });
+        if (url === queuePath)
+          return ++reads === 2 ? json({}, 503) : json({ familyId: 'family', jobs: [past] });
+        if (url === queuePath + '/job%2Fa') return json(past);
+        throw Error(url);
+      });
+      await userEvent.selectOptions(screen.getByLabelText('Show jobs'), view);
+      await userEvent.selectOptions(screen.getByLabelText(label), status);
+      await userEvent.click(await screen.findByRole('button', { name: job.id }));
+      await userEvent.click(await screen.findByRole('button', { name: back }));
+      await screen.findByRole('alert');
+      if (changed) await userEvent.selectOptions(screen.getByLabelText(label), 'all');
+      await userEvent.click(screen.getByRole('button', { name: 'Refresh status' }));
+      const row = await screen.findByRole('button', { name: job.id });
+      expect(changed ? screen.getByLabelText('Show jobs') : row).toHaveFocus();
+      expect(screen.getByLabelText(label)).toHaveValue(changed ? 'all' : status);
+    },
+  );
+
+  it.each([
+    ['decided', 'approved', 'rejected', 'Review decision', 'Back to past decisions'],
+    ['stopped', 'failed', 'cancelled', 'Conversion outcome', 'Back to stopped conversions'],
+  ] as const)(
+    'finds a %s job by ID, source or enrollment within its selected outcome',
+    async (view, first, second, label, back) => {
+      const rows = [
+        {
+          ...job,
+          status: first,
+          previewReady: false,
+          id: 'lesson-A',
+          sourceRef: 'source:ABC',
+          targetEnrollmentId: 'guardian:enr-R7',
+        },
+        {
+          ...job,
+          status: second,
+          previewReady: false,
+          id: 'lesson-B',
+          sourceRef: 'source:ABC',
+          targetEnrollmentId: 'guardian:enr-R7',
+        },
+        {
+          ...job,
+          status: first,
+          previewReady: false,
+          id: 'lesson-C',
+          sourceRef: null,
+          targetEnrollmentId: null,
+        },
+      ];
+      let reads = 0;
+      mount(async (url) => {
+        if (url === pendingPath) return json({ familyId: 'family', jobs: [], nextCursor: null });
+        if (url === queuePath) {
+          reads++;
+          return json({ familyId: 'family', jobs: rows });
+        }
+        if (url === queuePath + '/lesson-A') return json(rows[0]);
+        throw Error('Unexpected read ' + url);
+      });
+      await userEvent.selectOptions(screen.getByLabelText('Show jobs'), view);
+      await screen.findByRole('button', { name: 'lesson-C' });
+      const search = () =>
+        screen.getByRole('searchbox', { name: 'Job ID, source reference or enrollment ID' });
+      await userEvent.type(search(), ' ABC ');
+      expect(screen.queryByRole('button', { name: 'lesson-C' })).toBeNull();
+      await userEvent.selectOptions(screen.getByLabelText(label), first);
+      expect(screen.queryByRole('button', { name: 'lesson-B' })).toBeNull();
+      expect(reads).toBe(1);
+      await userEvent.clear(search());
+      await userEvent.type(search(), ' enr-R7 ');
+      expect(screen.getByRole('button', { name: 'lesson-A' })).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'lesson-B' })).toBeNull();
+      expect(screen.queryByRole('button', { name: 'lesson-C' })).toBeNull();
+      expect(reads).toBe(1);
+      await userEvent.click(screen.getByRole('button', { name: 'lesson-A' }));
+      await userEvent.click(await screen.findByRole('button', { name: back }));
+      expect(await screen.findByRole('button', { name: 'lesson-A' })).toHaveFocus();
+      expect(search()).toHaveValue(' enr-R7 ');
+      await userEvent.clear(search());
+      await userEvent.type(search(), 'lesson-C');
+      expect(screen.getByRole('button', { name: 'lesson-C' })).toBeInTheDocument();
+      await userEvent.type(search(), '-missing');
+      expect(screen.getByRole('status')).toHaveTextContent('No jobs match this search');
+      await userEvent.selectOptions(screen.getByLabelText('Show jobs'), 'pending');
+      expect(screen.queryByRole('searchbox')).toBeNull();
+      await userEvent.selectOptions(screen.getByLabelText('Show jobs'), view);
+      expect(search()).toHaveValue('');
+    },
+  );
+
+  it.each(['decided', 'stopped'] as const)(
+    'orders %s history by the recorded status instant',
+    async (view) => {
+      const status = view === 'stopped' ? 'cancelled' : 'approved';
+      const rows = [
+        {
+          ...job,
+          id: 'older',
+          sourceRef: null,
+          status,
+          previewReady: false,
+          updatedAt: '2026-11-28T12:00:00.0001+09:00',
+        },
+        { ...job, id: 'b', status, previewReady: false, updatedAt: '2026-11-28T03:00:00.0002Z' },
+        {
+          ...job,
+          id: 'a',
+          status,
+          previewReady: false,
+          updatedAt: '2026-11-28T12:00:00.00020+09:00',
+        },
+      ];
+      mount(async (url) =>
+        url === pendingPath
+          ? json({ familyId: 'family', jobs: [], nextCursor: null })
+          : json({ familyId: 'family', jobs: rows }),
+      );
+      await userEvent.selectOptions(screen.getByLabelText('Show jobs'), view);
+      await screen.findByRole('button', { name: 'older' });
+      const entries = screen.getAllByRole('listitem');
+      expect(entries.map((entry) => within(entry).getByRole('button').textContent)).toEqual([
+        'a',
+        'b',
+        'older',
+      ]);
+      expect(entries[0]).toHaveTextContent('Source · library:sample');
+      expect(entries[2]).not.toHaveTextContent('Source ·');
+      expect(entries[0]?.querySelector('time')).toHaveAttribute('datetime', rows[2]!.updatedAt);
+    },
+  );
 
   it('filters stopped conversions locally and keeps the outcome when returning to the list', async () => {
     const failed = { ...job, id: 'failed-1', status: 'failed', previewReady: false };
@@ -476,6 +624,7 @@ describe('guardian review', () => {
 
   it('reopens approved and rejected decisions without requesting a preview or writing a decision', async () => {
     const actions: string[] = [];
+    const refreshedAt = '2026-11-28T14:10:20.123456+09:00';
     const history = [
       { ...job, id: 'approved-job', status: 'approved', previewReady: false },
       { ...job, id: 'rejected-job', status: 'rejected', previewReady: false },
@@ -489,7 +638,7 @@ describe('guardian review', () => {
           jobs: [job, ...history, { ...job, id: 'future', status: 'queued', previewReady: false }],
         });
       if (url.endsWith('/approved-job'))
-        return json({ ...history[0], decisionAuditId: 'audit-previous' });
+        return json({ ...history[0], updatedAt: refreshedAt, decisionAuditId: 'audit-previous' });
       if (url.endsWith('/rejected-job')) return json(history[1]);
       throw Error(url);
     });
@@ -497,11 +646,21 @@ describe('guardian review', () => {
     await userEvent.selectOptions(screen.getByLabelText('Show jobs'), 'decided');
     expect(screen.queryByRole('button', { name: job.id })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'future' })).not.toBeInTheDocument();
+    const outcome = screen.getByLabelText('Review decision');
+    await userEvent.selectOptions(outcome, 'approved');
+    expect(screen.queryByRole('button', { name: 'rejected-job' })).not.toBeInTheDocument();
+    expect(actions.filter((action) => action === 'GET ' + queuePath)).toHaveLength(1);
     await userEvent.click(screen.getByRole('button', { name: 'approved-job' }));
     expect(await screen.findByText(/audit-previous/)).toBeInTheDocument();
+    expect(screen.getByText(refreshedAt)).toHaveAttribute('datetime', refreshedAt);
     await userEvent.click(screen.getByRole('button', { name: 'Back to past decisions' }));
+    await screen.findByRole('button', { name: 'approved-job' });
+    expect(screen.getByLabelText('Review decision')).toHaveValue('approved');
+    await userEvent.selectOptions(screen.getByLabelText('Review decision'), 'rejected');
+    expect(screen.queryByRole('button', { name: 'approved-job' })).not.toBeInTheDocument();
     await userEvent.click(await screen.findByRole('button', { name: 'rejected-job' }));
     expect(await screen.findByText('Rejected')).toBeInTheDocument();
+    expect(screen.getByText(job.updatedAt)).toHaveAttribute('datetime', job.updatedAt);
     expect(screen.queryByText(/Audit ID/)).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Approve demo job' })).not.toBeInTheDocument();
     expect(
