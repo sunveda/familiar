@@ -546,6 +546,7 @@ describe('guardian review', () => {
 
   it('reopens approved and rejected decisions without requesting a preview or writing a decision', async () => {
     const actions: string[] = [];
+    const refreshedAt = '2026-11-28T14:10:20.123456+09:00';
     const history = [
       { ...job, id: 'approved-job', status: 'approved', previewReady: false },
       { ...job, id: 'rejected-job', status: 'rejected', previewReady: false },
@@ -559,7 +560,7 @@ describe('guardian review', () => {
           jobs: [job, ...history, { ...job, id: 'future', status: 'queued', previewReady: false }],
         });
       if (url.endsWith('/approved-job'))
-        return json({ ...history[0], decisionAuditId: 'audit-previous' });
+        return json({ ...history[0], updatedAt: refreshedAt, decisionAuditId: 'audit-previous' });
       if (url.endsWith('/rejected-job')) return json(history[1]);
       throw Error(url);
     });
@@ -573,6 +574,7 @@ describe('guardian review', () => {
     expect(actions.filter((action) => action === 'GET ' + queuePath)).toHaveLength(1);
     await userEvent.click(screen.getByRole('button', { name: 'approved-job' }));
     expect(await screen.findByText(/audit-previous/)).toBeInTheDocument();
+    expect(screen.getByText(refreshedAt)).toHaveAttribute('datetime', refreshedAt);
     await userEvent.click(screen.getByRole('button', { name: 'Back to past decisions' }));
     await screen.findByRole('button', { name: 'approved-job' });
     expect(screen.getByLabelText('Review decision')).toHaveValue('approved');
@@ -580,6 +582,7 @@ describe('guardian review', () => {
     expect(screen.queryByRole('button', { name: 'approved-job' })).not.toBeInTheDocument();
     await userEvent.click(await screen.findByRole('button', { name: 'rejected-job' }));
     expect(await screen.findByText('Rejected')).toBeInTheDocument();
+    expect(screen.getByText(job.updatedAt)).toHaveAttribute('datetime', job.updatedAt);
     expect(screen.queryByText(/Audit ID/)).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Approve demo job' })).not.toBeInTheDocument();
     expect(

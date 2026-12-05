@@ -409,7 +409,7 @@ function JobReview({
             <dd>{job.targetEnrollmentId ?? '—'}</dd>
             <dt>{t('review.source')}</dt>
             <dd>{job.sourceRef ?? '—'}</dd>
-            {isStoppedConversion(job) && <StoppedConversionDetails job={job} />}
+            {(readOnly || isStoppedConversion(job)) && <JobStatusDetails job={job} />}
           </dl>
           {!readOnly && !error && canPrepare(job) && (
             <>
@@ -475,10 +475,11 @@ function JobReview({
   );
 }
 
-function StoppedConversionDetails({ job }: { job: GuardianJobView }) {
+function JobStatusDetails({ job }: { job: GuardianJobView }) {
   const { t } = useI18n();
   const code = job.errorCode;
   const hasReason =
+    job.kind === 'convert' &&
     job.status === 'cancelled' &&
     (code === 'consent_revoked' ||
       code === 'enrollment_revoked' ||
