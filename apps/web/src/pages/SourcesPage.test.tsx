@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react';
+import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import type { FetchLike } from '../api/client';
@@ -393,6 +393,83 @@ async function queueFromSources(fetchImpl: FetchLike) {
 }
 
 describe('open a conversion receipt in Review', () => {
+  it.each([
+    { locale: 'en', result: 'original', back: 'Back to lesson source', newer: 'Newer sources' },
+    { locale: 'ja', result: 'replaced', back: '元の教材ソースに戻る', newer: '新しい教材' },
+    { locale: 'en', result: 'moved focus', back: 'Back to lesson source', newer: 'Newer sources' },
+  ])(
+    'restores the source page in $locale with $result',
+    async ({ locale, result, back, newer }) => {
+      const calls: string[] = [];
+      const api = queueServer(async (target) => queued(target));
+      let reads = 0;
+      let completeRead: (() => void) | undefined;
+      mount(
+        async (url, init) => {
+          calls.push(init?.method + ' ' + url);
+          if (url === firstPagePath)
+            return json({ familyId: family, jobs: sources.slice(0, 10), nextCursor: olderAnchor });
+          if (url === olderPagePath) {
+            reads++;
+            if (reads === 2 && result === 'moved focus')
+              await new Promise<void>((resolve) => {
+                completeRead = resolve;
+              });
+            const source =
+              reads === 2 && result === 'replaced'
+                ? { ...staged, sourceRef: 'library:new-owner-reference' }
+                : staged;
+            return json({ familyId: family, jobs: [source], nextCursor: null });
+          }
+          if (url === '/api/v1/families/family%201/jobs/job-7')
+            return Response.json({
+              id: 'job-7',
+              familyId: family,
+              requestedByGuardianId: 'guardian',
+              kind: 'convert',
+              status: 'queued',
+              targetEnrollmentId: 'my-profile',
+              sourceRef: staged.sourceRef,
+              media: 'not_served',
+              previewReady: false,
+              errorCode: null,
+              createdAt: '2026-11-28T01:00:00Z',
+              updatedAt: '2026-11-28T01:00:00Z',
+            });
+          return api(url, init);
+        },
+        'guardian',
+        <App />,
+      );
+      await userEvent.click(screen.getByRole('button', { name: 'Lesson sources' }));
+      await userEvent.click(await screen.findByRole('button', { name: 'Older sources' }));
+      await userEvent.type(await openConversion(), 'my-profile');
+      await userEvent.click(screen.getByRole('button', { name: 'Queue demo conversion' }));
+      await userEvent.click(await screen.findByRole('button', { name: 'Open job in Review' }));
+      await screen.findByRole('heading', { name: 'job-7' });
+      if (locale === 'ja') await userEvent.selectOptions(screen.getByLabelText('Language'), 'ja');
+      const before = calls.length;
+      await userEvent.click(screen.getByRole('button', { name: back }));
+      if (result === 'moved focus') {
+        const language = screen.getByLabelText('Language');
+        language.focus();
+        await act(async () => {
+          completeRead!();
+        });
+        expect(language).toHaveFocus();
+      } else if (result === 'replaced') {
+        await screen.findByText('library:new-owner-reference');
+        expect(screen.getByRole('heading', { name: '家族の教材' })).toHaveFocus();
+      } else {
+        expect((await screen.findByText(staged.sourceRef)).closest('li')).toHaveFocus();
+      }
+      expect(calls.slice(before)).toEqual(['GET ' + olderPagePath]);
+      await userEvent.click(screen.getByRole('button', { name: newer }));
+      await screen.findByText(sources[0]!.sourceRef);
+      expect(calls.filter((call) => call.startsWith('POST '))).toEqual(['POST ' + queuePath]);
+    },
+  );
+
   it('keeps the original receipt across a refresh and a failed read followed by retry', async () => {
     let offline = false;
     const writes: string[] = [];
