@@ -167,7 +167,9 @@ function Queue({
     if (view === 'pending') return job.status === 'needs_review';
     return (
       (outcome === 'all' || job.status === outcome) &&
-      (job.id.includes(query) || job.sourceRef?.includes(query))
+      (job.id.includes(query) ||
+        job.sourceRef?.includes(query) ||
+        job.targetEnrollmentId?.includes(query))
     );
   });
   return (

@@ -375,12 +375,33 @@ describe('guardian review', () => {
     ['decided', 'approved', 'rejected', 'Review decision', 'Back to past decisions'],
     ['stopped', 'failed', 'cancelled', 'Conversion outcome', 'Back to stopped conversions'],
   ] as const)(
-    'finds a %s job by ID or source within its selected outcome',
+    'finds a %s job by ID, source or enrollment within its selected outcome',
     async (view, first, second, label, back) => {
       const rows = [
-        { ...job, status: first, previewReady: false, id: 'lesson-A', sourceRef: 'source:ABC' },
-        { ...job, status: second, previewReady: false, id: 'lesson-B', sourceRef: 'source:ABC' },
-        { ...job, status: first, previewReady: false, id: 'lesson-C', sourceRef: null },
+        {
+          ...job,
+          status: first,
+          previewReady: false,
+          id: 'lesson-A',
+          sourceRef: 'source:ABC',
+          targetEnrollmentId: 'guardian:enr-R7',
+        },
+        {
+          ...job,
+          status: second,
+          previewReady: false,
+          id: 'lesson-B',
+          sourceRef: 'source:ABC',
+          targetEnrollmentId: 'guardian:enr-R7',
+        },
+        {
+          ...job,
+          status: first,
+          previewReady: false,
+          id: 'lesson-C',
+          sourceRef: null,
+          targetEnrollmentId: null,
+        },
       ];
       let reads = 0;
       mount(async (url) => {
@@ -394,16 +415,23 @@ describe('guardian review', () => {
       });
       await userEvent.selectOptions(screen.getByLabelText('Show jobs'), view);
       await screen.findByRole('button', { name: 'lesson-C' });
-      const search = () => screen.getByRole('searchbox', { name: 'Job ID or source reference' });
+      const search = () =>
+        screen.getByRole('searchbox', { name: 'Job ID, source reference or enrollment ID' });
       await userEvent.type(search(), ' ABC ');
       expect(screen.queryByRole('button', { name: 'lesson-C' })).toBeNull();
       await userEvent.selectOptions(screen.getByLabelText(label), first);
       expect(screen.queryByRole('button', { name: 'lesson-B' })).toBeNull();
       expect(reads).toBe(1);
+      await userEvent.clear(search());
+      await userEvent.type(search(), ' enr-R7 ');
+      expect(screen.getByRole('button', { name: 'lesson-A' })).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'lesson-B' })).toBeNull();
+      expect(screen.queryByRole('button', { name: 'lesson-C' })).toBeNull();
+      expect(reads).toBe(1);
       await userEvent.click(screen.getByRole('button', { name: 'lesson-A' }));
       await userEvent.click(await screen.findByRole('button', { name: back }));
       expect(await screen.findByRole('button', { name: 'lesson-A' })).toHaveFocus();
-      expect(search()).toHaveValue(' ABC ');
+      expect(search()).toHaveValue(' enr-R7 ');
       await userEvent.clear(search());
       await userEvent.type(search(), 'lesson-C');
       expect(screen.getByRole('button', { name: 'lesson-C' })).toBeInTheDocument();
