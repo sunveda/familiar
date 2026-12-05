@@ -135,6 +135,11 @@ function Queue({
         client={client}
         id={selected}
         readOnly={readOnly}
+        backToSources={
+          initialJob?.from === 'sources' && initialJob.id === selected
+            ? navigation?.backToSources
+            : undefined
+        }
         backLabel={backToCatalog ? 'approved.back' : queueLabels[view].back}
         back={
           backToCatalog ??
@@ -329,6 +334,7 @@ function JobReview({
   id,
   readOnly,
   backLabel,
+  backToSources,
   back,
 }: {
   client: ReviewApiClient;
@@ -336,6 +342,7 @@ function JobReview({
   readOnly: boolean;
   backLabel: 'approved.back' | (typeof queueLabels)[keyof typeof queueLabels]['back'];
   back: () => void;
+  backToSources?: () => void;
 }) {
   const { t } = useI18n();
   const [job, setJob] = useState<GuardianJobView>();
@@ -424,6 +431,11 @@ function JobReview({
       <button type="button" disabled={busy} onClick={back}>
         {t(backLabel)}
       </button>
+      {backToSources && (
+        <button type="button" disabled={busy} onClick={backToSources}>
+          {t('sources.backToSource')}
+        </button>
+      )}
       <h3 tabIndex={-1} ref={heading}>
         {id}
       </h3>

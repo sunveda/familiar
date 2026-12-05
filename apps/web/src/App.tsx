@@ -62,6 +62,7 @@ export function App() {
           value={{
             initialJob: job?.settings === settings ? job : null,
             openJob: (selection) => navigate({ pageId: 'review', job: { ...selection, settings } }),
+            backToSources: () => navigate({ pageId: 'sources', job }),
             backToApproved: () => navigate({ pageId: 'approved', job }),
           }}
         >

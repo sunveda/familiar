@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState } from 'react';
+import { useContext, useEffect, useRef, useState } from 'react';
 import { ApiError } from '../api/client';
 import type { IngestJob } from '../api/ingest';
 import { errorMessage } from '../errors';
+import { ReviewNavigation } from '../review-navigation';
 import { LessonConversion } from './LessonConversion';
 import { useI18n } from '../i18n';
 import { useSettings } from '../settings-context';
@@ -29,7 +30,12 @@ function Sources() {
     nextCursor: string | null;
     request: string[];
   }>();
-  const [anchors, setAnchors] = useState<string[]>([]);
+  const navigation = useContext(ReviewNavigation);
+  const origin = navigation?.initialJob?.from === 'sources' ? navigation.initialJob : null;
+  const [anchors, setAnchors] = useState<string[]>(origin?.sourceAnchors ?? []);
+  const returningSource = useRef(origin?.sourceKey);
+  const returnTrigger = useRef<Element | null>(null);
+  const sourceRow = useRef<HTMLLIElement>(null);
   // A refresh keeps the rows mounted but makes them unavailable until this read succeeds.
   const currentPage = page?.request === anchors ? page : undefined;
   const [source, setSource] = useState('');
@@ -45,10 +51,18 @@ function Sources() {
 
   useEffect(() => {
     if (busy) return;
-    if (notice) result.current?.focus();
+    if (returningSource.current && currentPage) {
+      returningSource.current = undefined;
+      if (
+        document.activeElement === document.querySelector('main') ||
+        document.activeElement === returnTrigger.current
+      ) {
+        (sourceRow.current ?? listHeading.current)?.focus();
+      }
+    } else if (notice) result.current?.focus();
     else if (focusList.current) listHeading.current?.focus();
     focusList.current = false;
-  }, [busy, notice]);
+  }, [busy, notice, currentPage]);
 
   useEffect(() => {
     let current = true;
@@ -76,8 +90,12 @@ function Sources() {
   }, [ingest, anchors]);
 
   function readPage(nextAnchors: string[], keepReceipt = false) {
+    if (returningSource.current) returnTrigger.current = document.activeElement;
     setBusy(true);
-    if (nextAnchors.at(-1) !== anchors.at(-1)) setPage(undefined);
+    if (nextAnchors.at(-1) !== anchors.at(-1)) {
+      returningSource.current = undefined;
+      setPage(undefined);
+    }
     setError(undefined);
     if (!keepReceipt) setNotice(undefined);
     focusList.current = !keepReceipt;
@@ -123,7 +141,24 @@ function Sources() {
   const disabled = busy || needsRead || !currentPage;
   const receiptOutsideList = notice && page && !page.jobs.some((row) => row.id === notice.job.id);
   function sourceAction(item: IngestJob) {
-    if (item.status === 'staged') return <LessonConversion source={item} disabled={disabled} />;
+    if (item.status === 'staged')
+      return (
+        <LessonConversion
+          source={item}
+          disabled={disabled}
+          openJob={
+            navigation
+              ? (id) =>
+                  navigation.openJob({
+                    id,
+                    from: 'sources',
+                    sourceKey: sourceIdentity(item),
+                    sourceAnchors: anchors,
+                  })
+              : undefined
+          }
+        />
+      );
     if (item.status === 'queued')
       return (
         <button
@@ -217,7 +252,11 @@ function Sources() {
       )}
       <ul className="review-list" hidden={!currentPage} inert={!currentPage}>
         {page?.jobs.map((item) => (
-          <li key={sourceIdentity(item)}>
+          <li
+            key={sourceIdentity(item)}
+            tabIndex={-1}
+            ref={sourceIdentity(item) === returningSource.current ? sourceRow : undefined}
+          >
             <span>{item.sourceRef}</span>
             <span>
               {item.id} · {t(`status.${item.status}`)}

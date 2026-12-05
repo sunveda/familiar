@@ -1,10 +1,9 @@
-import { useContext, useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { ApiError } from '../api/client';
 import type { IngestJob } from '../api/ingest';
 import { errorMessage } from '../errors';
 import { useI18n } from '../i18n';
 import { useSettings } from '../settings-context';
-import { ReviewNavigation } from '../review-navigation';
 
 interface Attempt {
   key: string;
@@ -39,7 +38,15 @@ function focusOnOpen(node: HTMLFieldSetElement | null) {
   node?.focus();
 }
 
-export function LessonConversion({ source, disabled }: { source: IngestJob; disabled: boolean }) {
+export function LessonConversion({
+  source,
+  disabled,
+  openJob,
+}: {
+  source: IngestJob;
+  disabled: boolean;
+  openJob?: (id: string) => void;
+}) {
   const { settings } = useSettings();
   const { t } = useI18n();
   const [open, setOpen] = useState(false);
@@ -63,6 +70,7 @@ export function LessonConversion({ source, disabled }: { source: IngestJob; disa
         <ConversionForm
           key={slot}
           slot={slot}
+          openJob={openJob}
           sourceId={source.id}
           disabled={disabled}
           close={() => {
@@ -80,15 +88,16 @@ function ConversionForm({
   sourceId,
   disabled,
   close,
+  openJob,
 }: {
   slot: string;
   sourceId: string;
   disabled: boolean;
   close: () => void;
+  openJob?: (id: string) => void;
 }) {
   const { t } = useI18n();
   const { client } = useSettings();
-  const navigation = useContext(ReviewNavigation);
   const id = useId();
   const [attempt, setAttempt] = useState<Attempt | null>(() => readAttempt(slot));
   const [target, setTarget] = useState(attempt?.target ?? '');
@@ -166,11 +175,8 @@ function ConversionForm({
             <p tabIndex={-1} role="status" ref={receipt}>
               {t('sources.queueReceipt', { job: jobId, source: sourceId, target })}
             </p>
-            {navigation && (
-              <button
-                type="button"
-                onClick={() => navigation.openJob({ id: jobId, from: 'sources' })}
-              >
+            {openJob && (
+              <button type="button" onClick={() => openJob(jobId)}>
                 {t('sources.openReviewJob')}
               </button>
             )}{' '}

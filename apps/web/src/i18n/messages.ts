@@ -172,6 +172,7 @@ export const en = {
   'home.body':
     'Reference client for the Familiar review API. Only guardians with explicit consent can have a parent voice and face applied to family content. The server enforces every consent rule; this app only shows what the server allows.',
   'home.needSettings': 'Set a family id and guardian id in Dev settings first.',
+  'sources.backToSource': 'Back to lesson source',
   'sources.openReviewJob': 'Open job in Review',
   'review.queued': 'Queued lessons',
   'review.noQueued': 'No queued lessons are ready to prepare.',
@@ -448,6 +449,7 @@ export const ja: Record<MessageKey, string> = {
   'home.body':
     'Familiar レビューAPIのリファレンスクライアントです。明示的な同意を得た保護者のみ、家族のコンテンツに親の声と顔を適用できます。同意ルールはすべてサーバーが強制し、このアプリはサーバーが許可した内容を表示するだけです。',
   'home.needSettings': 'まず開発設定で家族IDと保護者IDを設定してください。',
+  'sources.backToSource': '元の教材ソースに戻る',
   'sources.openReviewJob': 'レビューでジョブを開く',
   'review.queued': '変換予約済みの教材',
   'review.noQueued': 'レビュー用に準備できる予約済みの教材はありません。',
