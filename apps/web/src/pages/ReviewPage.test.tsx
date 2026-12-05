@@ -311,6 +311,7 @@ describe('guardian review', () => {
           jobs: [
             stopped,
             failed,
+            { ...stopped, id: 'other-cancelled', errorCode: 'unknown cancellation detail' },
             { ...failed, kind: 'ingest', id: 'ingest' },
             { ...job, id: 'pending' },
           ],
@@ -326,14 +327,18 @@ describe('guardian review', () => {
       throw Error(url);
     });
     await userEvent.selectOptions(screen.getByLabelText('Show jobs'), 'stopped');
-    await userEvent.click(await screen.findByRole('button', { name: job.id }));
+    const stoppedButton = await screen.findByRole('button', { name: job.id });
+    expect(within(stoppedButton.closest('li')!).getByText(reason)).toBeInTheDocument();
+    expect(screen.queryByText(failed.errorCode)).toBeNull();
+    expect(screen.queryByText('unknown cancellation detail')).toBeNull();
+    await userEvent.click(stoppedButton);
     expect(await screen.findByText(reason)).toBeInTheDocument();
     expect(screen.getByText(job.updatedAt)).toHaveAttribute('datetime', job.updatedAt);
     await userEvent.click(screen.getByRole('button', { name: 'Show job activity' }));
     await screen.findByText(/event-1/);
     await userEvent.click(screen.getByRole('button', { name: 'Back to stopped conversions' }));
     await screen.findByRole('button', { name: job.id });
-    expect(screen.getAllByRole('listitem')).toHaveLength(2);
+    expect(screen.getAllByRole('listitem')).toHaveLength(3);
     await userEvent.click(screen.getByRole('button', { name: failed.id }));
     await screen.findByText('Failed');
     expect(screen.queryByText(failed.errorCode)).toBeNull();

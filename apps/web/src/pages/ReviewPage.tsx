@@ -262,6 +262,7 @@ function Queue({
               {readOnly && (
                 <>
                   <span>{t(`status.${job.status}`)}</span>
+                  {view === 'stopped' && <CancellationReason job={job} />}
                   {job.sourceRef && (
                     <span>
                       {t('review.source')} · {job.sourceRef}
@@ -500,6 +501,19 @@ function JobReview({
 
 function JobStatusDetails({ job }: { job: GuardianJobView }) {
   const { t } = useI18n();
+  return (
+    <>
+      <dt>{t('review.updated')}</dt>
+      <dd>
+        <time dateTime={job.updatedAt}>{job.updatedAt}</time>
+      </dd>
+      <CancellationReason job={job} details />
+    </>
+  );
+}
+
+function CancellationReason({ job, details = false }: { job: GuardianJobView; details?: boolean }) {
+  const { t } = useI18n();
   const code = job.errorCode;
   const hasReason =
     job.kind === 'convert' &&
@@ -507,18 +521,14 @@ function JobStatusDetails({ job }: { job: GuardianJobView }) {
     (code === 'consent_revoked' ||
       code === 'enrollment_revoked' ||
       code === 'enrollment_deletion_requested');
-  return (
+  if (!hasReason) return null;
+  const reason = t(`review.${code}`);
+  return details ? (
     <>
-      <dt>{t('review.updated')}</dt>
-      <dd>
-        <time dateTime={job.updatedAt}>{job.updatedAt}</time>
-      </dd>
-      {hasReason && (
-        <>
-          <dt>{t('review.cancellationReason')}</dt>
-          <dd>{t(`review.${code}`)}</dd>
-        </>
-      )}
+      <dt>{t('review.cancellationReason')}</dt>
+      <dd>{reason}</dd>
     </>
+  ) : (
+    <span>{reason}</span>
   );
 }
