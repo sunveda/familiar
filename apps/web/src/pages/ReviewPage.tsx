@@ -239,6 +239,11 @@ function Queue({
               {readOnly && (
                 <>
                   <span>{t(`status.${job.status}`)}</span>
+                  {job.sourceRef && (
+                    <span>
+                      {t('review.source')} · {job.sourceRef}
+                    </span>
+                  )}
                   <span>
                     {t('review.updated')} · <time dateTime={job.updatedAt}>{job.updatedAt}</time>
                   </span>

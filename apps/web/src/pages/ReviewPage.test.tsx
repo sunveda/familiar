@@ -379,6 +379,7 @@ describe('guardian review', () => {
         {
           ...job,
           id: 'older',
+          sourceRef: null,
           status,
           previewReady: false,
           updatedAt: '2026-11-28T12:00:00.0001+09:00',
@@ -405,6 +406,8 @@ describe('guardian review', () => {
         'b',
         'older',
       ]);
+      expect(entries[0]).toHaveTextContent('Source · library:sample');
+      expect(entries[2]).not.toHaveTextContent('Source ·');
       expect(entries[0]?.querySelector('time')).toHaveAttribute('datetime', rows[2]!.updatedAt);
     },
   );
