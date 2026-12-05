@@ -371,6 +371,51 @@ describe('guardian review', () => {
     },
   );
 
+  it.each([
+    ['decided', 'approved', 'rejected', 'Review decision', 'Back to past decisions'],
+    ['stopped', 'failed', 'cancelled', 'Conversion outcome', 'Back to stopped conversions'],
+  ] as const)(
+    'finds a %s job by ID or source within its selected outcome',
+    async (view, first, second, label, back) => {
+      const rows = [
+        { ...job, status: first, previewReady: false, id: 'lesson-A', sourceRef: 'source:ABC' },
+        { ...job, status: second, previewReady: false, id: 'lesson-B', sourceRef: 'source:ABC' },
+        { ...job, status: first, previewReady: false, id: 'lesson-C', sourceRef: null },
+      ];
+      let reads = 0;
+      mount(async (url) => {
+        if (url === pendingPath) return json({ familyId: 'family', jobs: [], nextCursor: null });
+        if (url === queuePath) {
+          reads++;
+          return json({ familyId: 'family', jobs: rows });
+        }
+        if (url === queuePath + '/lesson-A') return json(rows[0]);
+        throw Error('Unexpected read ' + url);
+      });
+      await userEvent.selectOptions(screen.getByLabelText('Show jobs'), view);
+      await screen.findByRole('button', { name: 'lesson-C' });
+      const search = () => screen.getByRole('searchbox', { name: 'Job ID or source reference' });
+      await userEvent.type(search(), ' ABC ');
+      expect(screen.queryByRole('button', { name: 'lesson-C' })).toBeNull();
+      await userEvent.selectOptions(screen.getByLabelText(label), first);
+      expect(screen.queryByRole('button', { name: 'lesson-B' })).toBeNull();
+      expect(reads).toBe(1);
+      await userEvent.click(screen.getByRole('button', { name: 'lesson-A' }));
+      await userEvent.click(await screen.findByRole('button', { name: back }));
+      expect(await screen.findByRole('button', { name: 'lesson-A' })).toHaveFocus();
+      expect(search()).toHaveValue(' ABC ');
+      await userEvent.clear(search());
+      await userEvent.type(search(), 'lesson-C');
+      expect(screen.getByRole('button', { name: 'lesson-C' })).toBeInTheDocument();
+      await userEvent.type(search(), '-missing');
+      expect(screen.getByRole('status')).toHaveTextContent('No jobs match this search');
+      await userEvent.selectOptions(screen.getByLabelText('Show jobs'), 'pending');
+      expect(screen.queryByRole('searchbox')).toBeNull();
+      await userEvent.selectOptions(screen.getByLabelText('Show jobs'), view);
+      expect(search()).toHaveValue('');
+    },
+  );
+
   it.each(['decided', 'stopped'] as const)(
     'orders %s history by the recorded status instant',
     async (view) => {

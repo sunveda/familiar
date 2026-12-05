@@ -31,7 +31,7 @@ Repo: https://github.com/sunveda/familiar
 
 ## Current status (2026-12-05)
 
-- Guardians can filter past decisions by approval or rejection. Past decisions and stopped conversions show the lesson source when recorded and the latest status changes first. Opening a history entry shows the latest status timestamp from the job detail. Retrying a failed return restores focus to the same job when the outcome filter is unchanged. [Draft PR #100](https://github.com/sunveda/familiar/pull/100)
+- Guardians can filter past decisions by approval or rejection. Both history views support a local search by job ID or recorded source reference within the selected outcome. Past decisions and stopped conversions show the lesson source when recorded and the latest status changes first. Opening a history entry shows the latest status timestamp from the job detail. Retrying a failed return restores focus to the same job when the outcome filter is unchanged. [Draft PR #100](https://github.com/sunveda/familiar/pull/100)
 
 - Guardians can filter stopped conversions by outcome and retain that filter when returning from a job. [Draft PR #99](https://github.com/sunveda/familiar/pull/99)
 

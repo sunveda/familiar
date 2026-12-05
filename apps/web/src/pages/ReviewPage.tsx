@@ -78,6 +78,7 @@ function Queue({
     initialJob?.from === 'approved' ? 'decided' : initialJob ? 'queued' : 'pending',
   );
   const [outcome, setOutcome] = useState<'all' | keyof typeof emptyOutcome>('all');
+  const [historySearch, setHistorySearch] = useState('');
   const [anchors, setAnchors] = useState<QueueAnchor[]>([]);
   const [page, setPage] = useState<{ jobs: GuardianJobView[]; nextCursor: string | null }>();
   const [selected, setSelected] = useState(initialJob?.id ?? null);
@@ -160,10 +161,14 @@ function Queue({
     cause instanceof ApiError &&
     (cause.status === 0 || [408, 429, 500, 502, 503, 504].includes(cause.status));
   const nextCursor = page?.nextCursor;
+  const query = historySearch.trim();
   const visible = page?.jobs.filter((job) => {
     if (view === 'queued') return canPrepare(job);
     if (view === 'pending') return job.status === 'needs_review';
-    return outcome === 'all' || job.status === outcome;
+    return (
+      (outcome === 'all' || job.status === outcome) &&
+      (job.id.includes(query) || job.sourceRef?.includes(query))
+    );
   });
   return (
     <>
@@ -178,6 +183,7 @@ function Queue({
             setError(undefined);
             setAnchors([]);
             setOutcome('all');
+            setHistorySearch('');
             setView(event.target.value as typeof view);
           }}
         >
@@ -209,6 +215,19 @@ function Queue({
           </select>
         </label>
       )}
+      {readOnly && (
+        <label>
+          {t('review.historySearch')}
+          <input
+            type="search"
+            value={historySearch}
+            onChange={(event) => {
+              returningJob.current = null;
+              setHistorySearch(event.target.value);
+            }}
+          />
+        </label>
+      )}
       {error ? (
         <p className="err" role="alert">
           {errorMessage(error.cause, t)}
@@ -220,9 +239,11 @@ function Queue({
           {t(
             view === 'pending' && anchors.length
               ? 'review.emptyPage'
-              : readOnly && outcome !== 'all'
-                ? emptyOutcome[outcome]
-                : queueLabels[view].empty,
+              : readOnly && query
+                ? 'review.noSearchResults'
+                : readOnly && outcome !== 'all'
+                  ? emptyOutcome[outcome]
+                  : queueLabels[view].empty,
           )}
         </p>
       ) : (
