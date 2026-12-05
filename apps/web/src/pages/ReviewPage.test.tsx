@@ -290,6 +290,41 @@ describe('guardian review', () => {
   });
 
   it.each([
+    ['en', 'WITHDRAWN', 'private diagnostic'],
+    ['ja', '撤回', 'private diagnostic'],
+  ] as const)(
+    'searches only displayed cancellation reasons in %s',
+    async (locale, term, privateTerm) => {
+      let reads = 0;
+      mount(async (url) => {
+        if (url === pendingPath) return json({ familyId: 'family', jobs: [], nextCursor: null });
+        if (url !== queuePath) throw Error(url);
+        reads++;
+        const stopped = { ...job, status: 'cancelled', previewReady: false };
+        return json({
+          familyId: 'family',
+          jobs: [
+            { ...stopped, id: 'job-1', errorCode: 'consent_revoked' },
+            { ...stopped, id: 'job-2', errorCode: 'enrollment_revoked' },
+            { ...stopped, id: 'job-3', errorCode: privateTerm },
+            { ...stopped, id: 'job-4', status: 'failed', errorCode: 'consent_revoked' },
+          ],
+        });
+      }, locale);
+      await userEvent.selectOptions(screen.getByRole('combobox'), 'stopped');
+      await screen.findByRole('button', { name: 'job-1' });
+      const search = screen.getByRole('searchbox');
+      await userEvent.type(search, term);
+      expect(screen.getAllByRole('listitem')).toHaveLength(1);
+      expect(screen.getByRole('button', { name: 'job-1' })).toBeInTheDocument();
+      await userEvent.clear(search);
+      await userEvent.type(search, privateTerm);
+      expect(screen.queryByRole('listitem')).toBeNull();
+      expect(reads).toBe(1);
+    },
+  );
+
+  it.each([
     ['consent_revoked', 'Consent was withdrawn.'],
     ['enrollment_revoked', 'The enrollment was revoked.'],
     ['enrollment_deletion_requested', 'Enrollment deletion was requested.'],
@@ -421,7 +456,12 @@ describe('guardian review', () => {
       await userEvent.selectOptions(screen.getByLabelText('Show jobs'), view);
       await screen.findByRole('button', { name: 'lesson-C' });
       const search = () =>
-        screen.getByRole('searchbox', { name: 'Job ID, source reference or enrollment ID' });
+        screen.getByRole('searchbox', {
+          name:
+            view === 'stopped'
+              ? 'Job ID, source reference, enrollment ID or cancellation reason'
+              : 'Job ID, source reference or enrollment ID',
+        });
       await userEvent.type(search(), ' ABC ');
       expect(screen.queryByRole('button', { name: 'lesson-C' })).toBeNull();
       await userEvent.selectOptions(screen.getByLabelText(label), first);
