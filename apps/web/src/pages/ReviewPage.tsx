@@ -192,7 +192,10 @@ function Queue({
           {t(view === 'stopped' ? 'review.outcome' : 'review.decisionOutcome')}
           <select
             value={outcome}
-            onChange={(event) => setOutcome(event.target.value as typeof outcome)}
+            onChange={(event) => {
+              returningJob.current = null;
+              setOutcome(event.target.value as typeof outcome);
+            }}
           >
             <option value="all">{t('review.allOutcomes')}</option>
             {(view === 'stopped'
@@ -271,7 +274,7 @@ function Queue({
           {t('review.next')}
         </button>
       )}
-      <button type="button" onClick={() => showPage([])}>
+      <button type="button" onClick={() => showPage([], readOnly && error !== undefined)}>
         {t('review.refresh')}
       </button>
     </>

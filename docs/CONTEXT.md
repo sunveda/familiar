@@ -29,9 +29,9 @@ Repo: https://github.com/sunveda/familiar
 - **Auth:** stub tenancy only (`docs/auth-tenancy.md`). Production IdP / OIDC / JWT **blocked**
 - Safety rails required: consent records, enrollment scope, fail-closed family checks — see README + CONTRIBUTING
 
-## Current status (2026-12-04)
+## Current status (2026-12-05)
 
-- Guardians can filter past decisions by approval or rejection. Past decisions and stopped conversions show the latest status changes first. [Draft PR #100](https://github.com/sunveda/familiar/pull/100)
+- Guardians can filter past decisions by approval or rejection. Past decisions and stopped conversions show the latest status changes first. Retrying a failed return restores focus to the same job when the outcome filter is unchanged. [Draft PR #100](https://github.com/sunveda/familiar/pull/100)
 
 - Guardians can filter stopped conversions by outcome and retain that filter when returning from a job. [Draft PR #99](https://github.com/sunveda/familiar/pull/99)
 

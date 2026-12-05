@@ -342,6 +342,35 @@ describe('guardian review', () => {
     );
   });
 
+  it.each([
+    ['decided', 'Review decision', 'approved', 'Back to past decisions', false],
+    ['decided', 'Review decision', 'approved', 'Back to past decisions', true],
+    ['stopped', 'Conversion outcome', 'cancelled', 'Back to stopped conversions', false],
+  ] as const)(
+    'restores focus only for the original history filter (case %#)',
+    async (view, label, status, back, changed) => {
+      const past = { ...job, status, previewReady: false };
+      let reads = 0;
+      mount(async (url) => {
+        if (url === pendingPath) return json({ familyId: 'family', jobs: [], nextCursor: null });
+        if (url === queuePath)
+          return ++reads === 2 ? json({}, 503) : json({ familyId: 'family', jobs: [past] });
+        if (url === queuePath + '/job%2Fa') return json(past);
+        throw Error(url);
+      });
+      await userEvent.selectOptions(screen.getByLabelText('Show jobs'), view);
+      await userEvent.selectOptions(screen.getByLabelText(label), status);
+      await userEvent.click(await screen.findByRole('button', { name: job.id }));
+      await userEvent.click(await screen.findByRole('button', { name: back }));
+      await screen.findByRole('alert');
+      if (changed) await userEvent.selectOptions(screen.getByLabelText(label), 'all');
+      await userEvent.click(screen.getByRole('button', { name: 'Refresh status' }));
+      const row = await screen.findByRole('button', { name: job.id });
+      expect(changed ? screen.getByLabelText('Show jobs') : row).toHaveFocus();
+      expect(screen.getByLabelText(label)).toHaveValue(changed ? 'all' : status);
+    },
+  );
+
   it.each(['decided', 'stopped'] as const)(
     'orders %s history by the recorded status instant',
     async (view) => {
