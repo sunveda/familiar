@@ -162,14 +162,17 @@ function Queue({
     (cause.status === 0 || [408, 429, 500, 502, 503, 504].includes(cause.status));
   const nextCursor = page?.nextCursor;
   const query = historySearch.trim();
+  const reasonQuery = query.toLowerCase();
   const visible = page?.jobs.filter((job) => {
     if (view === 'queued') return canPrepare(job);
     if (view === 'pending') return job.status === 'needs_review';
+    const reason = view === 'stopped' ? cancellationReasonKey(job) : null;
     return (
       (outcome === 'all' || job.status === outcome) &&
       (job.id.includes(query) ||
         job.sourceRef?.includes(query) ||
-        job.targetEnrollmentId?.includes(query))
+        job.targetEnrollmentId?.includes(query) ||
+        (reason && t(reason).toLowerCase().includes(reasonQuery)))
     );
   });
   return (
@@ -219,7 +222,7 @@ function Queue({
       )}
       {readOnly && (
         <label>
-          {t('review.historySearch')}
+          {t(view === 'stopped' ? 'review.stoppedSearch' : 'review.historySearch')}
           <input
             type="search"
             value={historySearch}
@@ -512,8 +515,7 @@ function JobStatusDetails({ job }: { job: GuardianJobView }) {
   );
 }
 
-function CancellationReason({ job, details = false }: { job: GuardianJobView; details?: boolean }) {
-  const { t } = useI18n();
+function cancellationReasonKey(job: GuardianJobView) {
   const code = job.errorCode;
   const hasReason =
     job.kind === 'convert' &&
@@ -521,8 +523,14 @@ function CancellationReason({ job, details = false }: { job: GuardianJobView; de
     (code === 'consent_revoked' ||
       code === 'enrollment_revoked' ||
       code === 'enrollment_deletion_requested');
-  if (!hasReason) return null;
-  const reason = t(`review.${code}`);
+  return hasReason ? (`review.${code}` as const) : null;
+}
+
+function CancellationReason({ job, details = false }: { job: GuardianJobView; details?: boolean }) {
+  const { t } = useI18n();
+  const key = cancellationReasonKey(job);
+  if (!key) return null;
+  const reason = t(key);
   return details ? (
     <>
       <dt>{t('review.cancellationReason')}</dt>
