@@ -1,5 +1,6 @@
+import { saveSettings } from './api/settings';
 import { describe, expect, it } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { App } from './App';
 import { I18nProvider } from './i18n';
@@ -78,5 +79,179 @@ describe('app shell', () => {
   it('asks for ids on Home until configured', () => {
     setup();
     expect(screen.getByText(/Set a family id/)).toBeInTheDocument();
+  });
+});
+
+describe('family progress', () => {
+  const summary = {
+    familyId: 'A / B',
+    media: 'not_served',
+    readyToPrepare: 2,
+    needsReview: 31,
+    stoppedConversions: 3,
+    pastDecisions: 5,
+    approved: 4,
+  };
+  const path = '/api/v1/families/A%20%2F%20B';
+  const start = () =>
+    saveSettings({ baseUrl: '/api', familyId: summary.familyId, guardianId: 'guardian' });
+  const choose = async (name: string) =>
+    userEvent.click(await screen.findByRole('button', { name }));
+  it('does not offer the check without a guardian session', () => {
+    setup();
+    expect(screen.queryByRole('button', { name: 'Check family progress' })).toBeNull();
+  });
+  it.each([
+    ['Past decisions (5)', '/jobs', 'No approved or rejected jobs.'],
+    ['Stopped conversions (3)', '/jobs', 'No failed or cancelled conversions.'],
+    ['Ready to prepare (2)', '/jobs', 'No queued lessons are ready to prepare.'],
+    [
+      'Awaiting review (31)',
+      '/jobs?status=needs_review&limit=25',
+      'No jobs are waiting for review.',
+    ],
+    ['Eligible approved lessons (4)', '/approved-lessons?limit=25', 'No approved lessons.'],
+  ])('loads counts on demand and reads the live list for %s', async (label, endpoint, empty) => {
+    start();
+    const calls: string[] = [];
+    setup(async (url, init) => {
+      calls.push(init?.method + ' ' + url);
+      if (url === path + '/review-summary') return Response.json(summary);
+      if (url.includes('/approved-lessons'))
+        return Response.json({
+          familyId: summary.familyId,
+          media: 'not_served',
+          lessons: [],
+          nextCursor: null,
+        });
+      return Response.json({
+        familyId: summary.familyId,
+        jobs: [],
+        ...(url.includes('?') && { nextCursor: null }),
+      });
+    });
+    expect(calls).toEqual([]);
+    await choose('Check family progress');
+    await choose(label);
+    await screen.findByText(empty);
+    expect(calls).toEqual(['GET ' + path + '/review-summary', 'GET ' + path + endpoint]);
+    await choose('Home');
+    expect(screen.queryByRole('button', { name: label })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Check family progress' })).toBeInTheDocument();
+  });
+  it('announces only changed counts since the last check and translates without another request', async () => {
+    start();
+    let reads = 0;
+    setup(async () =>
+      Response.json(
+        ++reads === 1
+          ? summary
+          : {
+              ...summary,
+              approved: 0,
+              needsReview: 32,
+              stoppedConversions: 6,
+            },
+      ),
+    );
+    await choose('Check family progress');
+    await screen.findByText('Eligible approved lessons (4)');
+    expect(screen.getByRole('status')).toBeEmptyDOMElement();
+    await choose('Refresh');
+    await screen.findByText('Eligible approved lessons (0)');
+    const status = screen.getByRole('status');
+    expect(status).toHaveTextContent('Awaiting review (32) increased by 1.');
+    expect(status).toHaveTextContent('Eligible approved lessons (0) decreased by 4.');
+    expect(status).toHaveTextContent('Stopped conversions (6) increased by 3.');
+    expect(status).not.toHaveTextContent(/Past decisions|Ready to prepare/);
+    await userEvent.selectOptions(screen.getByLabelText('Language'), 'ja');
+    expect(status).toHaveTextContent('現在の承認済み教材（0件）は4件減りました。');
+    expect(status).toHaveTextContent('レビュー待ち（32件）は1件増えました。');
+    expect(reads).toBe(2);
+    await userEvent.selectOptions(screen.getByRole('combobox'), 'en');
+    await choose('Refresh');
+    expect(status).toHaveTextContent('All five counts are unchanged since the last check.');
+    expect(status).not.toHaveTextContent('decreased');
+    expect(reads).toBe(3);
+  });
+  it('shows local receipt time, clears the comparison and restores keyboard focus without a read', async () => {
+    start();
+    let reads = 0;
+    setup(async () => Response.json({ ...summary, approved: ++reads === 1 ? 4 : 2 }));
+    await choose('Check family progress');
+    await choose('Refresh');
+    await screen.findByText('Eligible approved lessons (2)');
+    const time = screen.getByText(/Received on this device/).querySelector('time')!;
+    const stamp = time.dateTime;
+    expect(new Date(stamp).toISOString()).toBe(stamp);
+    await userEvent.selectOptions(screen.getByLabelText('Language'), 'ja');
+    expect(screen.getByText(/この端末での受信日時/).querySelector('time')).toHaveAttribute(
+      'datetime',
+      stamp,
+    );
+    await choose('進捗表示を閉じる');
+    expect(screen.getByRole('button', { name: '家族の進捗を確認' })).toHaveFocus();
+    expect(screen.queryByText(/この端末での受信日時/)).toBeNull();
+    expect(screen.queryByText(/承認済み教材（2件）/)).toBeNull();
+    expect(reads).toBe(2);
+    await choose('家族の進捗を確認');
+    await screen.findByText('現在の承認済み教材（2件）');
+    expect(screen.getByRole('status')).toBeEmptyDOMElement();
+  });
+  it.each([200, 503])(
+    'cannot restore a cleared check when a late response arrives (%s)',
+    async (status) => {
+      start();
+      let finish!: (r: Response) => void;
+      let reads = 0;
+      setup(async () =>
+        ++reads === 2
+          ? new Promise<Response>((resolve) => {
+              finish = resolve;
+            })
+          : Response.json({ ...summary, approved: reads === 1 ? 4 : 1 }),
+      );
+      await choose('Check family progress');
+      await choose('Refresh');
+      await choose('Hide summary');
+      expect(screen.getByRole('button', { name: 'Check family progress' })).toHaveFocus();
+      await choose('Check family progress');
+      await screen.findByText('Eligible approved lessons (1)');
+      await act(async () => {
+        finish(Response.json(summary, { status }));
+      });
+      expect(screen.getByText('Eligible approved lessons (1)')).toBeVisible();
+      expect(screen.queryByRole('alert')).toBeNull();
+      expect(screen.getByRole('status')).toBeEmptyDOMElement();
+      expect(reads).toBe(3);
+    },
+  );
+  it('clears previous counts before refreshing and retries without disclosing response data', async () => {
+    start();
+    let reads = 0;
+    let finish!: (r: Response) => void;
+    setup(async () => {
+      if (++reads === 2)
+        return new Promise((resolve) => {
+          finish = resolve;
+        });
+      return Response.json({ ...summary, approved: reads === 1 ? 4 : 0 });
+    });
+    await choose('Check family progress');
+    await screen.findByText('Eligible approved lessons (4)');
+    await choose('Refresh');
+    expect(screen.queryByText('Eligible approved lessons (4)')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Refresh' })).toBeDisabled();
+    finish(Response.json({ ...summary, familyId: 'private-id' }));
+    await screen.findByRole('alert');
+    expect(screen.queryByText(/private-id/)).toBeNull();
+    await choose('Refresh');
+    await screen.findByText('Eligible approved lessons (0)');
+    expect(screen.getByRole('status')).toBeEmptyDOMElement();
+    await userEvent.selectOptions(screen.getByLabelText('Language'), 'ja');
+    expect(screen.getByText('現在の承認済み教材（0件）')).toBeInTheDocument();
+    expect(screen.getByText('失敗・取り消しになった変換（3件）')).toBeInTheDocument();
+    expect(screen.getByText('過去の判断（5件）')).toBeInTheDocument();
+    expect(reads).toBe(3);
   });
 });

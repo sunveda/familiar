@@ -54,6 +54,13 @@ describe('review-api client', () => {
       'mixed families',
       { familyId: auth.familyId, jobs: [queueJob, { ...queueJob, id: 'j2', familyId: 'other' }] },
     ],
+    [
+      'catalog field on a list entry',
+      {
+        familyId: auth.familyId,
+        jobs: [{ ...queueJob, kind: 'convert', status: 'approved', catalogStatus: 'not_listed' }],
+      },
+    ],
     ['repeated ID', { familyId: auth.familyId, jobs: [queueJob, queueJob] }],
     [
       'detail-only decision ID',
@@ -129,6 +136,15 @@ describe('review-api client', () => {
     ['an unexpected field', { ...queueJob, playback: 'blocked' }],
     ['invalid media', { ...queueJob, media: 'available' }],
     ['an invalid timestamp', { ...queueJob, updatedAt: '2016-12-31T24:59:60+01:00' }],
+    ['catalog data on a running job', { ...queueJob, catalogStatus: 'not_listed' }],
+    [
+      'a catalog claim without a decision',
+      { ...queueJob, kind: 'convert', status: 'approved', catalogStatus: 'listed' },
+    ],
+    [
+      'unknown catalog membership',
+      { ...queueJob, kind: 'convert', status: 'approved', catalogStatus: 'maybe' },
+    ],
     ['a decision on a running job', { ...queueJob, decisionAuditId: 'audit' }],
     ['an empty decision ID', { ...queueJob, status: 'rejected', decisionAuditId: ' ' }],
     ['a non-string decision ID', { ...queueJob, status: 'approved', decisionAuditId: 123 }],
@@ -219,6 +235,7 @@ describe('review-api client', () => {
     { job: { ...decisionJob, familyId: 'other' } },
     { job: { ...decisionJob, id: 'other' } },
     { job: { ...decisionJob, status: 'rejected' } },
+    { job: { ...decisionJob, catalogStatus: 'not_listed' } },
     { job: { ...decisionJob, decisionAuditId: 'different' } },
     ...[
       { id: '' },
@@ -441,5 +458,39 @@ describe('guardian job activity', () => {
       status: 502,
       code: 'invalid_job_activity',
     });
+  });
+});
+
+it.each([
+  { media: 'served' },
+  { approved: -1 },
+  { readyToPrepare: 1.1 },
+  { needsReview: 2 ** 53 },
+  { pastDecisions: undefined },
+  { pastDecisions: 0.1 },
+  { pastDecisions: 1, approved: 2 },
+  { stoppedConversions: -1 },
+  { stoppedConversions: undefined },
+  { approved: '2' },
+  { familyId: 'foreign' },
+  { lessons: [] },
+])('rejects invalid or oversharing progress summaries %j', async (extra) => {
+  const client = createReviewApiClient({
+    auth,
+    baseUrl: '/api',
+    fetch: mockFetch(200, {
+      familyId: auth.familyId,
+      media: 'not_served',
+      readyToPrepare: 0,
+      stoppedConversions: 0,
+      pastDecisions: 0,
+      needsReview: 1,
+      approved: 0,
+      ...extra,
+    }),
+  });
+  await expect(client.reviewSummary()).rejects.toMatchObject({
+    code: 'invalid_review_summary',
+    status: 502,
   });
 });

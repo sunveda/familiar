@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Familiar local guardian API",
-    "version": "1.11.0",
+    "version": "1.13.0",
     "description": "Synthetic local review service. The two demo headers are claimed identifiers. Production guardian authentication is pending."
   },
   "servers": [
@@ -1985,6 +1985,84 @@
           }
         }
       }
+    },
+    "/families/{familyId}/review-summary": {
+      "get": {
+        "operationId": "getReviewSummary",
+        "summary": "Count family review work and eligible approvals",
+        "description": "Read full counts for the current family. No query parameters, lesson identifiers or media.",
+        "parameters": [
+          {
+            "name": "familyId",
+            "in": "path",
+            "required": true,
+            "description": "Family ID encoded as a single path segment.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "pattern": "\\S"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Current family totals across all pages.",
+            "headers": {
+              "Cache-Control": {
+                "description": "Guardian catalog metadata is private.",
+                "schema": {
+                  "const": "private, no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewSummary"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed family identifier or unsupported query.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "enum": ["invalid_resource_id", "invalid_summary_query"]
+                    }
+                  },
+                  "required": ["error"],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/IdentityRequired"
+          },
+          "403": {
+            "description": "The path identifies a different family from the claimed family header.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "const": "wrong_family"
+                    }
+                  },
+                  "required": ["error"],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -2562,6 +2640,10 @@
             "const": true,
             "description": "Present on a queued source-backed conversion eligible for synthetic preparation under current consent."
           },
+          "catalogStatus": {
+            "enum": ["listed", "not_listed"],
+            "description": "Catalog membership at this read for an approved conversion. Does not grant access to media."
+          },
           "decisionAuditId": {
             "type": "string",
             "minLength": 1,
@@ -2616,6 +2698,14 @@
               }
             }
           },
+          "catalogStatus": {
+            "properties": { "kind": { "const": "convert" }, "status": { "const": "approved" } },
+            "if": { "properties": { "catalogStatus": { "const": "listed" } } },
+            "then": {
+              "required": ["decisionAuditId"],
+              "properties": { "sourceRef": { "type": "string", "minLength": 1 } }
+            }
+          },
           "decisionAuditId": {
             "properties": {
               "status": {
@@ -2629,6 +2719,7 @@
         "type": "object",
         "$ref": "#/components/schemas/GuardianJobDetail",
         "properties": {
+          "catalogStatus": false,
           "decisionAuditId": false
         }
       },
@@ -2672,6 +2763,53 @@
           }
         },
         "required": ["familyId", "jobs", "nextCursor"],
+        "additionalProperties": false
+      },
+      "ReviewSummary": {
+        "type": "object",
+        "properties": {
+          "familyId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "readyToPrepare": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Queued conversions currently eligible for demo preparation."
+          },
+          "needsReview": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Jobs in the pending review queue."
+          },
+          "pastDecisions": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Approved and rejected jobs in history, including approvals no longer eligible for the catalog."
+          },
+          "stoppedConversions": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Failed or cancelled conversion jobs in the read-only history."
+          },
+          "approved": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Lessons currently in the approved catalog."
+          },
+          "media": {
+            "const": "not_served"
+          }
+        },
+        "required": [
+          "familyId",
+          "readyToPrepare",
+          "needsReview",
+          "pastDecisions",
+          "stoppedConversions",
+          "approved",
+          "media"
+        ],
         "additionalProperties": false
       }
     },

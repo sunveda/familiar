@@ -80,6 +80,16 @@ test('a recorded guardian approval appears only while the consent and enrollment
     assert.equal(response.headers.get('cache-control'), 'private, no-store');
     return response.json();
   }
+  async function membership() {
+    const res = await fetch(
+      base + '/v1/families/' + encodeURIComponent(family) + '/jobs/' + encodeURIComponent(job.id),
+      { headers },
+    );
+    assert.equal(res.status, 200);
+    assert.equal(res.headers.get('cache-control'), 'private, no-store');
+    return ((await res.json()) as { catalogStatus?: string }).catalogStatus;
+  }
+  assert.equal(await membership(), undefined);
   const empty = { familyId: family, lessons: [], media: 'not_served' };
   assert.deepEqual(await read(), empty);
   const approval = await fetch(base + '/jobs/chosen/approve', { method: 'POST', headers });
@@ -91,6 +101,7 @@ test('a recorded guardian approval appears only while the consent and enrollment
     media: 'not_served',
   };
   assert.deepEqual(await read(), published);
+  assert.equal(await membership(), 'listed');
   const enrollmentBefore = store.getEnrollment(enrollment.id);
   const auditBefore = store.intendedAudits().length;
   assert.deepEqual(await read(), published);
@@ -104,6 +115,7 @@ test('a recorded guardian approval appears only while the consent and enrollment
   ]) {
     store.putConsent(changed);
     assert.deepEqual(await read(), empty);
+    assert.equal(await membership(), 'not_listed');
   }
   store.putConsent(consent);
   for (const changed of [
@@ -115,6 +127,7 @@ test('a recorded guardian approval appears only while the consent and enrollment
   ]) {
     store.putEnrollment(changed);
     assert.deepEqual(await read(), empty);
+    assert.equal(await membership(), 'not_listed');
   }
   store.putEnrollment(enrollment);
   assert.deepEqual(await read(), published);
@@ -128,6 +141,7 @@ test('a recorded guardian approval appears only while the consent and enrollment
     200,
   );
   assert.deepEqual(await read(), empty);
+  assert.equal(await membership(), 'not_listed');
   assert.equal(store.getJob(job.id)?.status, 'approved');
 });
 
@@ -395,4 +409,32 @@ test('catalog pages validate scoped cursors and limits after authorization, with
   });
   await failure('limit=bad', 403, 'wrong_family', 'another-family');
   await failure('cursor=', 401, 'missing_guardian', family, {});
+});
+
+test('summary covers all pages, ignores other families and excludes unverified approvals', async (t) => {
+  const store = fixture();
+  for (let i = 0; i < 31; i++) store.putJob(review('pending-' + i));
+  store.putJob(review('private', { familyId: 'other' }));
+  store.putJob(review('approved', { status: 'approved' }));
+  store.putJob(review('unbound', { status: 'queued' }));
+  store.putJob(review('failed', { status: 'failed' }));
+  store.putJob(review('cancelled', { status: 'cancelled' }));
+  store.putJob(review('not-conversion', { kind: 'ingest', status: 'failed' }));
+  store.putJob(review('rejected', { status: 'rejected' }));
+  store.putJob(review('foreign-decision', { familyId: 'other', status: 'approved' }));
+  store.putJob(review('other-cancelled', { familyId: 'other', status: 'cancelled' }));
+  const base = await serve(t, store);
+  const res = await fetch(base + '/v1/families/' + encodeURIComponent(family) + '/review-summary', {
+    headers: { 'x-family-id': family, 'x-guardian-id': owner },
+  });
+  assert.equal(res.headers.get('cache-control'), 'private, no-store');
+  assert.deepEqual(await res.json(), {
+    familyId: family,
+    media: 'not_served',
+    readyToPrepare: 0,
+    needsReview: 31,
+    stoppedConversions: 2,
+    pastDecisions: 2,
+    approved: 0,
+  });
 });

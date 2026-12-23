@@ -108,7 +108,7 @@ Encode each family, job, consent or enrollment identifier as one URL path segmen
 
 ### Read one guardian job
 
-Send `GET /v1/families/{familyId}/jobs/{jobId}` with the guardian and family headers. Encode each identifier as a separate path segment. HTTP 200 returns the current job as a bare object, with the same fields as the original `GET /jobs/{jobId}`. For an approved or rejected job, the response includes `decisionAuditId` when the local audit log contains the matching family, job, decision and update time. An approved or rejected seed job can have no recorded decision ID. [OpenAPI contract](../api/openapi.json)
+Send `GET /v1/families/{familyId}/jobs/{jobId}` with the guardian and family headers. Encode each identifier as a separate path segment. HTTP 200 returns the current job as a bare object, with the original `GET /jobs/{jobId}` fields. For approved conversions, both detail routes add `catalogStatus` (`listed` or `not_listed`) using the same guardian audit and current consent checks as the catalog. This value describes that read only. Job lists and decision receipts omit it. For an approved or rejected job, the response includes `decisionAuditId` when the local audit log contains the matching family, job, decision and update time. An approved or rejected seed job can have no recorded decision ID. [OpenAPI contract](../api/openapi.json)
 
 All responses from the versioned detail route carry `Cache-Control: private, no-store`. Missing identity headers return HTTP 401 before path validation. A malformed path escape returns 400 with `invalid_resource_id`. A family path that differs from the family header returns 403 with `wrong_family`. Once the family matches, both an unknown job and a job owned by another family return 404 with `not_found`. Each error body contains only `error`.
 
@@ -225,6 +225,8 @@ Remaining work:
 - Rate limiting and malformed-body handling (`400`).
 
 ### Read the approved lesson catalog
+
+`GET /v1/families/{familyId}/review-summary` accepts the same local guardian headers and no query parameters. A private, uncached response contains `familyId`, `readyToPrepare` (currently eligible queued demo conversions), `needsReview` (the pending queue), `stoppedConversions` (failed or cancelled conversions only), `pastDecisions` (all jobs with approved or rejected status), `approved` (the current eligible catalog) and `media: "not_served"`. Counts cover all pages. The eligible catalog is a subset of approved jobs, so `approved` cannot exceed `pastDecisions`. Do not add these two counts together. The summary omits source references, identifiers for individual jobs, audit details and media. The counts confer no permission to act. Opening a queue reads current data and all action checks still apply.
 
 `GET /v1/families/{familyId}/approved-lessons` returns the currently eligible lesson metadata for the authenticated family. Each item contains `jobId`, `sourceRef` and `approvedAt`, ordered by most recent approval. With no query, the complete response contains only `familyId`, `lessons` and `media: "not_served"`. The service checks the recorded approval, current linked enrollment and consent on every call. It returns an empty list when no lesson qualifies. Guardian review history retains the original decision when a lesson later loses eligibility.
 

@@ -3,26 +3,33 @@ import {
   compareNewestFirst,
   recordedPosition,
 } from '../../../../packages/shared/src/recorded-position';
+import {
+  isPastDecision,
+  isStoppedConversion,
+} from '../../../../packages/shared/src/review-history';
 import { ApiError, type ReviewApiClient } from '../api/client';
 import type { GuardianJobView } from '../api/types';
 import { errorMessage } from '../errors';
 import { useI18n } from '../i18n';
 import { useSettings } from '../settings-context';
 import { JobActivity } from './JobActivity';
-import { ReviewNavigation, type ReviewSelection } from '../review-navigation';
+import { ReviewNavigation, type ReviewQueue, type ReviewSelection } from '../review-navigation';
 
 export function ReviewPage() {
   const { t } = useI18n();
   const { settings, client, hasAuth } = useSettings();
-  const initialJob = useContext(ReviewNavigation)?.initialJob ?? null;
+  const navigation = useContext(ReviewNavigation);
+  const initialJob = navigation?.initialJob ?? null;
+  const initialQueue = navigation?.initialQueue ?? 'pending';
   return (
     <section aria-labelledby="review-title">
       <h2 id="review-title">{t('review.heading')}</h2>
       {hasAuth ? (
         <Queue
-          key={JSON.stringify([settings, initialJob?.id, initialJob?.from])}
+          key={JSON.stringify([settings, initialJob?.id, initialJob?.from, initialQueue])}
           client={client}
           initialJob={initialJob}
+          initialQueue={initialQueue}
         />
       ) : (
         <p className="warn">{t('home.needSettings')}</p>
@@ -50,17 +57,9 @@ const emptyOutcome = {
   cancelled: 'review.noCancelled',
 } as const;
 
-function isStoppedConversion(job: GuardianJobView) {
-  return job.kind === 'convert' && (job.status === 'failed' || job.status === 'cancelled');
-}
-
 function historyJobs(jobs: GuardianJobView[], view: 'decided' | 'stopped') {
   return jobs
-    .filter((job) =>
-      view === 'stopped'
-        ? isStoppedConversion(job)
-        : job.status === 'approved' || job.status === 'rejected',
-    )
+    .filter((job) => (view === 'stopped' ? isStoppedConversion(job) : isPastDecision(job)))
     .map((job) => ({ job, position: recordedPosition(job.id, job.updatedAt) }))
     .sort((a, b) => compareNewestFirst(a.position, b.position))
     .map(({ job }) => job);
@@ -69,13 +68,15 @@ function historyJobs(jobs: GuardianJobView[], view: 'decided' | 'stopped') {
 function Queue({
   client,
   initialJob,
+  initialQueue,
 }: {
+  initialQueue: ReviewQueue;
   client: ReviewApiClient;
   initialJob: ReviewSelection | null;
 }) {
   const { t } = useI18n();
   const [view, setView] = useState<keyof typeof queueLabels>(
-    initialJob?.from === 'approved' ? 'decided' : initialJob ? 'queued' : 'pending',
+    initialJob?.from === 'approved' ? 'decided' : initialJob ? 'queued' : initialQueue,
   );
   const [outcome, setOutcome] = useState<'all' | keyof typeof emptyOutcome>('all');
   const [searchPending, setSearchPending] = useState(false);
@@ -477,6 +478,16 @@ function JobReview({
             <dd>{job.sourceRef ?? '—'}</dd>
             {(readOnly || isStoppedConversion(job)) && <JobStatusDetails job={job} />}
           </dl>
+          {readOnly && !error && job.catalogStatus && (
+            <div>
+              <p role="status">
+                {t(job.catalogStatus === 'listed' ? 'review.listed' : 'review.notListed')}
+              </p>
+              <button type="button" onClick={() => setRefresh((n) => n + 1)}>
+                {t('review.refreshCatalog')}
+              </button>
+            </div>
+          )}
           {!readOnly && !error && canPrepare(job) && (
             <>
               <p>{t('review.prepareNote')}</p>

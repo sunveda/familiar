@@ -668,6 +668,7 @@ describe('guardian review', () => {
 
   it('reopens approved and rejected decisions without requesting a preview or writing a decision', async () => {
     const actions: string[] = [];
+    let listed = true;
     const refreshedAt = '2026-11-28T14:10:20.123456+09:00';
     const history = [
       { ...job, id: 'approved-job', status: 'approved', previewReady: false },
@@ -682,7 +683,12 @@ describe('guardian review', () => {
           jobs: [job, ...history, { ...job, id: 'future', status: 'queued', previewReady: false }],
         });
       if (url.endsWith('/approved-job'))
-        return json({ ...history[0], updatedAt: refreshedAt, decisionAuditId: 'audit-previous' });
+        return json({
+          ...history[0],
+          updatedAt: refreshedAt,
+          decisionAuditId: 'audit-previous',
+          catalogStatus: listed ? 'listed' : 'not_listed',
+        });
       if (url.endsWith('/rejected-job')) return json(history[1]);
       throw Error(url);
     });
@@ -697,6 +703,12 @@ describe('guardian review', () => {
     await userEvent.click(screen.getByRole('button', { name: 'approved-job' }));
     expect(await screen.findByText(/audit-previous/)).toBeInTheDocument();
     expect(screen.getByText(refreshedAt)).toHaveAttribute('datetime', refreshedAt);
+    expect(screen.getByText(/was in the approved catalog/)).toBeInTheDocument();
+    listed = false;
+    await userEvent.click(screen.getByRole('button', { name: 'Check catalog status again' }));
+    await screen.findByText(/was absent from the approved catalog/);
+    expect(screen.queryByText(/was in the approved catalog/)).toBeNull();
+    expect(screen.getByText(/audit-previous/)).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Back to past decisions' }));
     await screen.findByRole('button', { name: 'approved-job' });
     expect(screen.getByLabelText('Review decision')).toHaveValue('approved');

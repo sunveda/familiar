@@ -61,7 +61,16 @@ export interface TransitionResult {
 
 export type ReceiptAnchor = { id: string; grantedAt: string; ids: readonly string[] };
 
+export interface ReviewSummary {
+  readyToPrepare: number;
+  needsReview: number;
+  stoppedConversions: number;
+  pastDecisions: number;
+  approved: number;
+}
+
 export interface ReviewApiClient {
+  reviewSummary(): Promise<ReviewSummary>;
   health(): Promise<{ ok: boolean; service: string }>;
   consentPolicy(): Promise<ConsentPolicy>;
   grantConsent(version: string, scopes: ConsentScope[], key: string): Promise<ConsentRecordView>;
@@ -183,6 +192,7 @@ export function createReviewApiClient(opts: ClientOptions): ReviewApiClient {
     errorCode = selectedId === undefined ? 'invalid_job_list' : 'invalid_job_details',
   ): GuardianJobView {
     const row = value as Partial<GuardianJobView> | null;
+    const hasCatalog = row != null && typeof row === 'object' && 'catalogStatus' in row;
     const hasDecision = row != null && typeof row === 'object' && 'decisionAuditId' in row;
     if (
       row?.familyId !== scopedFamilyId ||
@@ -209,7 +219,15 @@ export function createReviewApiClient(opts: ClientOptions): ReviewApiClient {
           (row.status !== 'approved' && row.status !== 'rejected') ||
           typeof row.decisionAuditId !== 'string' ||
           !row.decisionAuditId.trim())) ||
-      Object.keys(row).length !== 12 + Number(!!row.canPrepareDemoReview) + Number(hasDecision)
+      (hasCatalog &&
+        (selectedId === undefined ||
+          errorCode !== 'invalid_job_details' ||
+          row.kind !== 'convert' ||
+          row.status !== 'approved' ||
+          (row.catalogStatus !== 'listed' && row.catalogStatus !== 'not_listed') ||
+          (row.catalogStatus === 'listed' && (!hasDecision || !row.sourceRef?.trim())))) ||
+      Object.keys(row).length !==
+        12 + Number(!!row.canPrepareDemoReview) + Number(hasDecision) + Number(hasCatalog)
     )
       throw new ApiError(502, errorCode, null);
     return row as GuardianJobView;
@@ -362,6 +380,30 @@ export function createReviewApiClient(opts: ClientOptions): ReviewApiClient {
   }
 
   return {
+    async reviewSummary() {
+      const { status, body } = await request(
+        'GET',
+        '/v1/families/' + enc(scopedFamilyId) + '/review-summary',
+      );
+      const summary = body as (ReviewSummary & { familyId: string; media: string }) | null;
+      if (
+        status !== 200 ||
+        summary?.familyId !== scopedFamilyId ||
+        summary.media !== 'not_served' ||
+        Object.keys(summary).length !== 7 ||
+        ![
+          summary.readyToPrepare,
+          summary.needsReview,
+          summary.stoppedConversions,
+          summary.pastDecisions,
+          summary.approved,
+        ].every((count) => Number.isSafeInteger(count) && count >= 0) ||
+        summary.approved > summary.pastDecisions
+      )
+        throw new ApiError(502, 'invalid_review_summary', null);
+      const { readyToPrepare, needsReview, stoppedConversions, pastDecisions, approved } = summary;
+      return { readyToPrepare, needsReview, stoppedConversions, pastDecisions, approved };
+    },
     async health() {
       const r = await request('GET', '/health');
       return r.body as { ok: boolean; service: string };
