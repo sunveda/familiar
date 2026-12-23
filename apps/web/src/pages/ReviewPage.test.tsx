@@ -109,7 +109,11 @@ describe('guardian review', () => {
       await userEvent.click(await screen.findByRole('button', { name: 'Back to queue' }));
       expect(screen.getByLabelText('Show jobs')).toHaveFocus();
       expect(screen.queryByRole('button', { name: job.id })).toBeNull();
-      if (moveAway) await userEvent.tab();
+      if (moveAway) {
+        await userEvent.tab();
+        expect(screen.getByRole('button', { name: 'Search all pending reviews' })).toHaveFocus();
+        await userEvent.tab();
+      }
       const refresh = screen.getByRole('button', { name: 'Refresh status' });
       await act(async () => finish(json(queue)));
       const reopened = await screen.findByRole('button', { name: job.id });
@@ -1035,5 +1039,112 @@ describe('recorded job activity', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Show job activity' }));
     expect(await screen.findByRole('listitem')).toHaveTextContent('Review rejected');
     expect(attempts).toBe(2);
+  });
+});
+
+describe('search across pending review pages', () => {
+  it.each(['en', 'ja'] as const)(
+    'searches locally, rechecks a selected job and restores the previous page in %s',
+    async (locale) => {
+      const ja = locale === 'ja';
+      const button = (name: string) => screen.findByRole('button', { name });
+      const first = Array.from({ length: 25 }, (_, i) => ({ ...job, id: 'lesson/' + i }));
+      const wanted = {
+        ...job,
+        id: 'lesson/0',
+        sourceRef: 'library:算数',
+        targetEnrollmentId: 'target-A',
+      };
+      first[0] = wanted;
+      const second = pendingPath + '&cursor=lesson%2F24';
+      const calls: string[] = [];
+      let decided = false;
+      mount(async (url, init) => {
+        calls.push((init?.method ?? 'GET') + ' ' + url);
+        if (url === pendingPath)
+          return json({ familyId: 'family', jobs: first, nextCursor: 'lesson/24' });
+        if (url === second) return json({ familyId: 'family', jobs: [job], nextCursor: null });
+        const done = { ...wanted, status: 'approved', previewReady: false };
+        if (url === queuePath)
+          return json({
+            familyId: 'family',
+            jobs: [decided ? done : wanted, ...first.slice(1), job, { ...done, id: 'closed' }],
+          });
+        if (url === queuePath + '/lesson%2F0') {
+          decided = true;
+          return json(done);
+        }
+        throw Error(url);
+      }, locale);
+      await userEvent.click(await button(ja ? '次のページ' : 'Next reviews'));
+      await button(job.id);
+      await userEvent.click(
+        await button(ja ? 'レビュー待ちをすべて検索' : 'Search all pending reviews'),
+      );
+      const input = await screen.findByRole('searchbox');
+      await userEvent.type(input, ' target-A ');
+      await button(wanted.id);
+      expect(screen.queryByRole('button', { name: job.id })).toBeNull();
+      expect(screen.queryByRole('button', { name: 'closed' })).toBeNull();
+      await userEvent.clear(input);
+      await userEvent.type(input, 'job/a');
+      await button(job.id);
+      expect(screen.queryByRole('button', { name: wanted.id })).toBeNull();
+      await userEvent.clear(input);
+      await userEvent.type(input, '算数');
+      await userEvent.click(await button(wanted.id));
+      await userEvent.click(await button(ja ? '一覧に戻る' : 'Back to queue'));
+      await screen.findByText(
+        ja
+          ? '検索条件に一致するレビュー待ちのジョブはありません。'
+          : 'No pending reviews match this search.',
+      );
+      expect(screen.getByRole('searchbox')).toHaveValue('算数');
+      await userEvent.click(
+        await button(ja ? '検索を閉じて元のページに戻る' : 'Close search and return to page'),
+      );
+      await button(job.id);
+      expect(screen.queryByRole('searchbox')).toBeNull();
+      expect(calls).toEqual(
+        [pendingPath, second, queuePath, queuePath + '/lesson%2F0', queuePath, second].map(
+          (path) => 'GET ' + path,
+        ),
+      );
+    },
+  );
+
+  it('does not show a partial result when a family response is invalid', async () => {
+    mount(async (url) =>
+      url === pendingPath
+        ? json({ familyId: 'family', jobs: [job], nextCursor: null })
+        : json({ familyId: 'family', jobs: [job, { ...job, id: 'outside', familyId: 'other' }] }),
+    );
+    await screen.findByRole('button', { name: job.id });
+    await userEvent.click(screen.getByRole('button', { name: 'Search all pending reviews' }));
+    await screen.findByRole('alert');
+    expect(screen.queryByRole('button', { name: job.id })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'outside' })).toBeNull();
+  });
+
+  it('discards a slow search response after leaving the pending queue', async () => {
+    let finish!: (value: Response) => void;
+    let count = 0;
+    mount(async (url) => {
+      if (url === pendingPath) return json({ familyId: 'family', jobs: [job], nextCursor: null });
+      if (!count++)
+        return new Promise<Response>((resolve) => {
+          finish = resolve;
+        });
+      return json({ familyId: 'family', jobs: [] });
+    });
+    await userEvent.click(
+      await screen.findByRole('button', { name: 'Search all pending reviews' }),
+    );
+    await userEvent.type(screen.getByRole('searchbox'), 'local text');
+    await userEvent.selectOptions(screen.getByLabelText('Show jobs'), 'queued');
+    await screen.findByText('No queued lessons are ready to prepare.');
+    await act(async () => finish(json({ familyId: 'family', jobs: [queued] })));
+    expect(screen.getByRole('searchbox')).toHaveValue('');
+    expect(screen.queryByRole('button', { name: queued.id })).toBeNull();
   });
 });

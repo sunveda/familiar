@@ -1,4 +1,4 @@
-import { act, render, screen, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import type { FetchLike } from '../api/client';
@@ -49,7 +49,7 @@ describe('lesson sources', () => {
     await userEvent.selectOptions(screen.getByLabelText('Source status'), 'queued');
     await userEvent.click(await screen.findByRole('button', { name: 'Stage source ingest_1' }));
     await screen.findByText('No sources with this status.');
-    expect(screen.getByText('Source staged for ingest_1.')).toHaveFocus();
+    await waitFor(() => expect(screen.getByText('Source staged for ingest_1.')).toHaveFocus());
     expect(screen.queryByText(row.sourceRef)).not.toBeInTheDocument();
     expect(
       screen.getByRole('button', { name: 'Choose a parent profile for ingest_1' }),
