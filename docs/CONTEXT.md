@@ -31,6 +31,8 @@ Repo: https://github.com/sunveda/familiar
 
 ## Current status (2026-12-24)
 
+- [Draft PR #120](https://github.com/sunveda/familiar/pull/120) checks links from conversion receipts and approved lessons before showing a job. The source, confirmed target and requester or approval time must still match.
+
 - [Draft PR #119](https://github.com/sunveda/familiar/pull/119) checks the selected job against fresh details and decision receipts. A changed lesson or enrollment blocks the preview or receipt even without a search filter.
 
 - [Draft PR #118](https://github.com/sunveda/familiar/pull/118) adds an exact enrollment filter to guardian job searches. A changed target blocks the preview and actions. A refresh keeps the chosen ID even when no matches remain.

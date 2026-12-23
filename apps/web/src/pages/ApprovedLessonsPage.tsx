@@ -225,6 +225,8 @@ function Catalog({
                         navigation.openJob({
                           id: lesson.jobId,
                           from: 'approved',
+                          sourceRef: lesson.sourceRef,
+                          approvedAt: lesson.approvedAt,
                           catalogAnchors: anchors,
                           ...(searching && { catalogSearch: search }),
                         })
