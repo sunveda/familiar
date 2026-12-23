@@ -178,6 +178,7 @@ export const en = {
   'sources.openReviewJob': 'Open job in Review',
   'review.queued': 'Queued lessons',
   'review.noQueued': 'No queued lessons are ready to prepare.',
+  'review.noQueuedMatch': 'No eligible queued lessons match this search.',
   'review.prepare': 'Prepare demo for review',
   'review.prepareNote':
     'The demo checks current consent before moving this lesson’s details into your review queue.',
@@ -457,6 +458,7 @@ export const ja: Record<MessageKey, string> = {
   'sources.openReviewJob': 'レビューでジョブを開く',
   'review.queued': '変換予約済みの教材',
   'review.noQueued': 'レビュー用に準備できる予約済みの教材はありません。',
+  'review.noQueuedMatch': '検索条件に一致する準備可能な教材はありません。',
   'review.prepare': 'デモ教材をレビュー用に準備する',
   'review.prepareNote': '現在の同意内容を確認して、教材の情報をレビューできる状態にします。',
   'error.invalid_job_list': 'レビュー一覧を確認できませんでした。状態を再取得してください。',
