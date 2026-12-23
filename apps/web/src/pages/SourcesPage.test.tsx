@@ -32,6 +32,36 @@ function mount(fetchImpl: FetchLike, guardian = 'guardian', page = <SourcesPage 
 }
 
 describe('lesson sources', () => {
+  it('refreshes the queued list after staging and keeps the separate receipt', async () => {
+    let writes = 0;
+    const calls: string[] = [];
+    mount(async (url, init) => {
+      calls.push(init?.method + ' ' + url);
+      if (url === firstPagePath || url === firstPagePath + '&status=queued')
+        return json({ familyId: family, jobs: writes ? [] : [row], nextCursor: null });
+      if (url === '/ingest-api/jobs/ingest_1/stage' && init?.method === 'POST') {
+        writes++;
+        return json({ job: { ...row, status: 'staged' } });
+      }
+      throw Error(url);
+    });
+    await screen.findByText(row.sourceRef);
+    await userEvent.selectOptions(screen.getByLabelText('Source status'), 'queued');
+    await userEvent.click(await screen.findByRole('button', { name: 'Stage source ingest_1' }));
+    await screen.findByText('No sources with this status.');
+    expect(screen.getByText('Source staged for ingest_1.')).toHaveFocus();
+    expect(screen.queryByText(row.sourceRef)).not.toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'Choose a parent profile for ingest_1' }),
+    ).toBeEnabled();
+    expect(calls).toEqual([
+      'GET ' + firstPagePath,
+      'GET ' + firstPagePath + '&status=queued',
+      'POST /ingest-api/jobs/ingest_1/stage',
+      'GET ' + firstPagePath + '&status=queued',
+    ]);
+  });
+
   it('recovers a lost registration response with its original key and stages only on request', async () => {
     const keys: string[] = [];
     const stages: string[] = [];
@@ -443,6 +473,7 @@ describe('open a conversion receipt in Review', () => {
   ])(
     'restores the source page in $locale with $result',
     async ({ locale, result, back, newer }) => {
+      const suffix = locale === 'ja' ? '&status=staged' : '';
       const calls: string[] = [];
       const api = queueServer(async (target) => queued(target));
       let reads = 0;
@@ -452,7 +483,13 @@ describe('open a conversion receipt in Review', () => {
           calls.push(init?.method + ' ' + url);
           if (url === firstPagePath)
             return json({ familyId: family, jobs: sources.slice(0, 10), nextCursor: olderAnchor });
-          if (url === olderPagePath) {
+          if (url === firstPagePath + '&status=staged')
+            return json({
+              familyId: family,
+              jobs: sources.slice(0, 10).map((source) => ({ ...source, status: 'staged' })),
+              nextCursor: olderAnchor,
+            });
+          if (url === olderPagePath + suffix) {
             reads++;
             if (reads === 2 && result === 'moved focus')
               await new Promise<void>((resolve) => {
@@ -485,6 +522,10 @@ describe('open a conversion receipt in Review', () => {
         <App />,
       );
       await userEvent.click(screen.getByRole('button', { name: 'Lesson sources' }));
+      if (suffix) {
+        await screen.findByText(sources[0]!.sourceRef);
+        await userEvent.selectOptions(screen.getByLabelText('Source status'), 'staged');
+      }
       await userEvent.click(await screen.findByRole('button', { name: 'Older sources' }));
       await userEvent.type(await openConversion(), 'my-profile');
       await userEvent.click(screen.getByRole('button', { name: 'Queue demo conversion' }));
@@ -506,7 +547,8 @@ describe('open a conversion receipt in Review', () => {
       } else {
         expect((await screen.findByText(staged.sourceRef)).closest('li')).toHaveFocus();
       }
-      expect(calls.slice(before)).toEqual(['GET ' + olderPagePath]);
+      expect(calls.slice(before)).toEqual(['GET ' + olderPagePath + suffix]);
+      if (suffix) expect(screen.getByLabelText('教材の状態')).toHaveValue('staged');
       await userEvent.click(screen.getByRole('button', { name: newer }));
       await screen.findByText(sources[0]!.sourceRef);
       expect(calls.filter((call) => call.startsWith('POST '))).toEqual(['POST ' + queuePath]);

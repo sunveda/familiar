@@ -29,6 +29,34 @@ const anchor = 'lesson &+%2F/音';
 const rows = Array.from({ length: 9 }, (_, i) => row('job-' + i)).concat(row(anchor));
 
 describe('family ingest history', () => {
+  it('checks filtered pages and sends the cursor and status together', async () => {
+    const { client, fetch } = setup(() => ({
+      ...envelope,
+      jobs: [row('queued')],
+      nextCursor: null,
+    }));
+    await expect(client.listPage(anchor, 'failed')).rejects.toMatchObject({
+      status: 502,
+      code: 'invalid_ingest_response',
+    });
+    expect(String(fetch.mock.calls[0]![0])).toContain(
+      '?limit=10&cursor=lesson+%26%2B%252F%2F%E9%9F%B3&status=failed',
+    );
+  });
+
+  it('filters legacy registrations after locating a since-staged anchor', async () => {
+    const jobs = [row('first'), ...rows, { ...row('latest'), status: 'failed' }];
+    const { client } = setup(() => ({ ...envelope, jobs }));
+    const first = await client.listPage(undefined, 'queued');
+    expect(first.jobs).toHaveLength(10);
+    expect(first.nextCursor).toBe('job-0');
+    jobs[1]!.status = 'staged';
+    jobs.push(row('newer'));
+    const last = await client.listPage(first.nextCursor!, 'queued');
+    expect(last.jobs.map((job) => job.id)).toEqual(['first']);
+    expect(last.nextCursor).toBeNull();
+  });
+
   it('requests bounded pages with an opaque cursor and preserves the server order', async () => {
     const { client, fetch } = setup(() =>
       fetch.mock.calls.length === 1

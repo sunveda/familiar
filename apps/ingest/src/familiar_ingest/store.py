@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from itertools import islice
 from threading import Lock
 from typing import Any
 from uuid import uuid4
@@ -78,6 +79,25 @@ class IngestStore:
                 continue
             out.append(dict(job))
         return out
+
+    def page_ingest_jobs(
+        self, family_id: str, limit: int, cursor: str | None, status: str | None = None
+    ) -> tuple[list[Job], str | None] | None:
+        """Return older registrations after the family's anchor, or None for an unknown anchor."""
+        with self._jobs_lock:
+            # Replacing a row during staging leaves its dict insertion position intact.
+            rows = (
+                job for job in reversed(self._jobs.values())
+                if job.get("familyId") == family_id and job.get("kind") == "ingest"
+            )
+            if cursor is not None and not any(job["id"] == cursor for job in rows):
+                return None
+            # The anchor may have left the selected state since the previous read.
+            if status is not None:
+                rows = (job for job in rows if job.get("status") == status)
+            page = [dict(job) for job in islice(rows, limit)]
+            next_cursor = page[-1]["id"] if next(rows, None) is not None else None
+            return page, next_cursor
 
     def get_job(self, job_id: str) -> Job | None:
         job = self._jobs.get(job_id)

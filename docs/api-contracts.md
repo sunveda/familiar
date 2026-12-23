@@ -150,12 +150,16 @@ Example, wrong family: `GET /families/fam_other/jobs` with `x-family-id: fam_dem
 | Method | Path | Success | Errors |
 | --- | --- | --- | --- |
 | GET | `/health` | `200 {"ok":true,"service":"ingest","ml":false,"media":"not_stored"}` (no auth) | |
-| GET | `/families/:familyId/jobs` | `200 {"familyId","jobs":[Job],"media":"not_stored"}` (ingest-kind only) | 401, 403 |
+| GET | `/families/:familyId/jobs` | `200 {"familyId","jobs":[Job],"media":"not_stored"}` (ingest-kind only) | 400, 401, 403 |
 | GET | `/jobs/:id` | `200 Job` (the bare job object, not wrapped) | 401, 403, 404 |
 | POST | `/families/:familyId/jobs` body `{"sourceRef": "..."}` | `201 {"job","media":"not_stored"}` | 400 `invalid_source_ref`, 401, 403 |
 | POST | `/jobs/:id/stage` | `200 {"job","media":"not_stored"}` | 403, 404, 409 `illegal_job_status`, 400 `invalid_source_ref` |
 | POST | `/jobs/:id/fail` body `{"errorCode"?}` (default `staging_failed`) | `200 {"job","media":"not_stored"}` | 403, 404, 409 |
 | POST | `/jobs/:id/convert` body `{"targetEnrollmentId": "..."}` | `200 {"job","intendedAudit"}` (new convert job, `queued`) | 400 `missing_target_enrollment` / `convert_refused` (body may include `intendedAudit`), 409 `illegal_job_status` / `kid_profile_not_target`, 403, 404 |
+
+An unfiltered request without paging returns all registrations in insertion order. Supplying any of `limit`, `cursor` or `status` returns newest first with an extra `nextCursor` field. For example, `GET /families/fam_1/jobs?status=queued&limit=10` returns up to ten matching registrations. URL-encode the last returned ID from `nextCursor` as the next exclusive `cursor` and keep the same status. A null cursor marks the end. A cursor remains valid after its source changes status.
+
+Use each option once. The limit accepts 1–100 in decimal without leading zeros and defaults to 10. Status accepts `queued`, `staged` or `failed`. Invalid options and extra parameters on paged requests return 400 `invalid_ingest_query`. Blank, malformed, unknown and out-of-family cursors return 400 `invalid_ingest_cursor`.
 
 Nuances: POST routes authenticate before routing, so an unauthenticated `POST` to an unknown path is `401`, not `404`. Malformed JSON bodies are not handled by `_read_json` (raises); treat as undefined behavior, fix before any real use. Convert refusal when the enrollment or consent record is missing returns `convert_refused` (400), not `not_found`.
 

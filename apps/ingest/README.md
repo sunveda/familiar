@@ -32,7 +32,7 @@ tests/                             # family scope, fail-closed convert, no media
 | Method | Path | Behavior |
 | --- | --- | --- |
 | `GET` | `/health` | Liveness (`media: not_stored`) |
-| `GET` | `/families/:familyId/jobs` | List ingest jobs for that family |
+| `GET` | `/families/:familyId/jobs` | List family ingest jobs. Add `?status=queued&limit=10` for [filtered pages](../../docs/api-contracts.md#3-ingest-python) |
 | `POST` | `/families/:familyId/jobs` | Queue ingest; body `{ sourceRef }` |
 | `GET` | `/jobs/:id` | Job JSON; stub tenancy (`x-family-id` must match) |
 | `POST` | `/jobs/:id/stage` | `queued` → `staged` (no download) |

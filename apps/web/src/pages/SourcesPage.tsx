@@ -32,6 +32,7 @@ function Sources() {
   }>();
   const navigation = useContext(ReviewNavigation);
   const origin = navigation?.initialJob?.from === 'sources' ? navigation.initialJob : null;
+  const [status, setStatus] = useState<IngestJob['status'] | ''>(origin?.sourceStatus ?? '');
   const [anchors, setAnchors] = useState<string[]>(origin?.sourceAnchors ?? []);
   const returningSource = useRef(origin?.sourceKey);
   const returnTrigger = useRef<Element | null>(null);
@@ -68,7 +69,7 @@ function Sources() {
     let current = true;
     async function read() {
       try {
-        const loaded = await ingest.listPage(anchors.at(-1));
+        const loaded = await ingest.listPage(anchors.at(-1), status || undefined);
         if (!current) return;
         if (loaded.nextCursor !== null && anchors.includes(loaded.nextCursor))
           throw new ApiError(502, 'invalid_ingest_response', null);
@@ -87,7 +88,7 @@ function Sources() {
     return () => {
       current = false;
     };
-  }, [ingest, anchors]);
+  }, [ingest, anchors, status]);
 
   function readPage(nextAnchors: string[], keepReceipt = false) {
     if (returningSource.current) returnTrigger.current = document.activeElement;
@@ -111,11 +112,16 @@ function Sources() {
     try {
       if (target) {
         const job = await ingest.stage(target);
+        setNotice({ job, action: 'staged' });
+        if (status === 'queued') {
+          setPage(undefined);
+          readPage([...anchors], true);
+          return;
+        }
         setPage({
           ...currentPage,
           jobs: currentPage.jobs.map((row) => (row.id === job.id ? job : row)),
         });
-        setNotice({ job, action: 'staged' });
       } else {
         const ref = source.trim();
         if (!attempt.current || attempt.current.source !== ref)
@@ -154,6 +160,7 @@ function Sources() {
                     from: 'sources',
                     sourceKey: sourceIdentity(item),
                     sourceAnchors: anchors,
+                    sourceStatus: status,
                   })
               : undefined
           }
@@ -219,6 +226,24 @@ function Sources() {
       <h3 ref={listHeading} tabIndex={-1}>
         {t('sources.list')}
       </h3>
+      <label>
+        {t('sources.filter')}
+        <select
+          disabled={busy}
+          value={status}
+          onChange={(event) => {
+            setStatus(event.target.value as typeof status);
+            returningSource.current = undefined;
+            setPage(undefined);
+            readPage([]);
+          }}
+        >
+          <option value="">{t('sources.all')}</option>
+          <option value="queued">{t('status.queued')}</option>
+          <option value="staged">{t('status.staged')}</option>
+          <option value="failed">{t('status.failed')}</option>
+        </select>
+      </label>
       <div className="row">
         <button
           type="button"
@@ -248,7 +273,9 @@ function Sources() {
         )}
       </div>
       {currentPage && !currentPage.jobs.length && (
-        <p>{t(anchors.length ? 'sources.noOlder' : 'sources.empty')}</p>
+        <p>
+          {t(anchors.length ? 'sources.noOlder' : status ? 'sources.noMatching' : 'sources.empty')}
+        </p>
       )}
       <ul className="review-list" hidden={!currentPage} inert={!currentPage}>
         {page?.jobs.map((item) => (
