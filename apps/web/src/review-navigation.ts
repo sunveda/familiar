@@ -4,6 +4,7 @@ import type { RecordedPosition } from '../../../packages/shared/src/recorded-pos
 export interface CatalogAnchor {
   cursor: string;
   after: RecordedPosition;
+  jobIds: ReadonlySet<string>;
 }
 
 export type ReviewSelection =

@@ -486,3 +486,45 @@ it('rechecks a deep page in place and clears unavailable lessons before showing 
     [undefined, 'middle', cursor, cursor, cursor, undefined].map((c) => endpoint(familyId, c)),
   );
 });
+
+it('withholds repeated jobs across distant pages even after a decision, retry or refresh', async () => {
+  const page = (prefix: string, lesson: typeof newest) =>
+    Array.from({ length: 25 }, (_, i) => ({
+      ...lesson,
+      jobId: prefix + String(i).padStart(2, '0'),
+    }));
+  const first = page('first-', newest);
+  const second = page('second-', earlier);
+  const last = { ...earlier, jobId: 'last', approvedAt: '2026-11-24T01:00:00Z' };
+  const repeated = { ...last, jobId: 'first-09', sourceRef: 'library:stale' };
+  let reads = 0;
+  mount(async (url) => {
+    if (url === endpoint(familyId)) return response(familyId, first, 'two');
+    if (url === endpoint(familyId, 'two')) return response(familyId, second, 'three');
+    if (url === endpoint(familyId, 'three')) {
+      reads++;
+      return response(familyId, reads % 2 ? [repeated, last] : [last]);
+    }
+    return Response.json({ error: 'job_not_found' }, { status: 404 });
+  });
+  await userEvent.click(screen.getByRole('button', { name: 'Approved lessons' }));
+  for (let i = 0; i < 2; i++)
+    await userEvent.click(await screen.findByRole('button', { name: 'Older lessons' }));
+  async function retry() {
+    await screen.findByRole('alert');
+    expect(screen.queryByRole('table')).toBeNull();
+    expect(screen.queryByText('library:stale')).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Retry this page' }));
+    return screen.findByRole('button', { name: 'View review decision for last' });
+  }
+  await userEvent.click(await retry());
+  await userEvent.click(await screen.findByRole('button', { name: 'Back to approved lessons' }));
+  expect(await retry()).toHaveFocus();
+  await userEvent.click(screen.getByRole('button', { name: 'Refresh this page' }));
+  await retry();
+  expect(reads).toBe(6);
+  await userEvent.click(screen.getByRole('button', { name: 'Newer lessons' }));
+  await screen.findByText('second-00');
+  await userEvent.click(screen.getByRole('button', { name: 'Back to newest lessons' }));
+  await screen.findByText('first-09');
+});

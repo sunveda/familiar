@@ -57,7 +57,10 @@ function Catalog({
         const anchor = anchors.at(-1);
         const page = await client.listApprovedLessonsPage(anchor?.cursor, anchor?.after);
         if (!current) return;
-        if (page.nextCursor !== null && anchors.some((a) => a.cursor === page.nextCursor))
+        if (
+          (page.nextCursor !== null && anchors.some((a) => a.cursor === page.nextCursor)) ||
+          page.lessons.some((lesson) => anchors.some((a) => a.jobIds.has(lesson.jobId)))
+        )
           throw new ApiError(502, 'invalid_approved_lessons', null);
         setResult(page);
       } catch (error) {
@@ -86,7 +89,11 @@ function Catalog({
   const last = page?.lessons.at(-1);
   const older =
     page?.nextCursor && last
-      ? { cursor: page.nextCursor, after: recordedPosition(last.jobId, last.approvedAt) }
+      ? {
+          cursor: page.nextCursor,
+          after: recordedPosition(last.jobId, last.approvedAt),
+          jobIds: new Set(page.lessons.map((lesson) => lesson.jobId)),
+        }
       : undefined;
 
   return (
