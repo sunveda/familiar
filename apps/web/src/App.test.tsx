@@ -1,6 +1,6 @@
 import { saveSettings } from './api/settings';
 import { describe, expect, it } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { App } from './App';
 import { I18nProvider } from './i18n';
@@ -174,6 +174,58 @@ describe('family progress', () => {
     expect(status).not.toHaveTextContent('decreased');
     expect(reads).toBe(3);
   });
+  it('shows local receipt time, clears the comparison and restores keyboard focus without a read', async () => {
+    start();
+    let reads = 0;
+    setup(async () => Response.json({ ...summary, approved: ++reads === 1 ? 4 : 2 }));
+    await choose('Check family progress');
+    await choose('Refresh');
+    await screen.findByText('Eligible approved lessons (2)');
+    const time = screen.getByText(/Received on this device/).querySelector('time')!;
+    const stamp = time.dateTime;
+    expect(new Date(stamp).toISOString()).toBe(stamp);
+    await userEvent.selectOptions(screen.getByLabelText('Language'), 'ja');
+    expect(screen.getByText(/この端末での受信日時/).querySelector('time')).toHaveAttribute(
+      'datetime',
+      stamp,
+    );
+    await choose('進捗表示を閉じる');
+    expect(screen.getByRole('button', { name: '家族の進捗を確認' })).toHaveFocus();
+    expect(screen.queryByText(/この端末での受信日時/)).toBeNull();
+    expect(screen.queryByText(/承認済み教材（2件）/)).toBeNull();
+    expect(reads).toBe(2);
+    await choose('家族の進捗を確認');
+    await screen.findByText('現在の承認済み教材（2件）');
+    expect(screen.getByRole('status')).toBeEmptyDOMElement();
+  });
+  it.each([200, 503])(
+    'cannot restore a cleared check when a late response arrives (%s)',
+    async (status) => {
+      start();
+      let finish!: (r: Response) => void;
+      let reads = 0;
+      setup(async () =>
+        ++reads === 2
+          ? new Promise<Response>((resolve) => {
+              finish = resolve;
+            })
+          : Response.json({ ...summary, approved: reads === 1 ? 4 : 1 }),
+      );
+      await choose('Check family progress');
+      await choose('Refresh');
+      await choose('Hide summary');
+      expect(screen.getByRole('button', { name: 'Check family progress' })).toHaveFocus();
+      await choose('Check family progress');
+      await screen.findByText('Eligible approved lessons (1)');
+      await act(async () => {
+        finish(Response.json(summary, { status }));
+      });
+      expect(screen.getByText('Eligible approved lessons (1)')).toBeVisible();
+      expect(screen.queryByRole('alert')).toBeNull();
+      expect(screen.getByRole('status')).toBeEmptyDOMElement();
+      expect(reads).toBe(3);
+    },
+  );
   it('clears previous counts before refreshing and retries without disclosing response data', async () => {
     start();
     let reads = 0;
