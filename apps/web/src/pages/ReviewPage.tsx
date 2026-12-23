@@ -175,6 +175,7 @@ function Queue({
         key={selected}
         client={client}
         id={selected}
+        listed={page?.jobs.find((row) => row.id === selected)}
         enrollment={enrollment}
         readOnly={readOnly}
         nextReview={
@@ -417,9 +418,24 @@ function canPrepare(job: GuardianJobView) {
   );
 }
 
+// Status, permissions and receipts can change. A different lesson requires a fresh selection.
+function checkSelection(selected: GuardianJobView, current: GuardianJobView) {
+  if (
+    selected.id !== current.id ||
+    selected.familyId !== current.familyId ||
+    selected.kind !== current.kind ||
+    selected.sourceRef !== current.sourceRef ||
+    selected.targetEnrollmentId !== current.targetEnrollmentId ||
+    selected.requestedByGuardianId !== current.requestedByGuardianId ||
+    selected.createdAt !== current.createdAt
+  )
+    throw new ApiError(502, 'review_selection_changed', null);
+}
+
 function JobReview({
   client,
   id,
+  listed,
   enrollment,
   readOnly,
   nextReview,
@@ -429,6 +445,7 @@ function JobReview({
 }: {
   client: ReviewApiClient;
   id: string;
+  listed: GuardianJobView | undefined;
   enrollment: string;
   readOnly: boolean;
   nextReview: { label: string; open: () => void } | undefined;
@@ -438,6 +455,8 @@ function JobReview({
 }) {
   const { t } = useI18n();
   const [job, setJob] = useState<GuardianJobView>();
+  // Direct links have no queue row. Keep the first validated read across subsequent refreshes.
+  const selection = useRef(listed);
   const [previewState, setPreviewState] = useState<'checking' | 'demo' | 'unavailable'>('checking');
   const [error, setError] = useState<{ cause: unknown }>();
   const [refresh, setRefresh] = useState(0);
@@ -463,6 +482,8 @@ function JobReview({
       if (!current) return;
       if (enrollment && updated.targetEnrollmentId !== enrollment)
         throw new ApiError(502, 'enrollment_filter_mismatch', null);
+      if (selection.current) checkSelection(selection.current, updated);
+      else selection.current = updated;
       setJob(updated);
       setAudit(updated.decisionAuditId);
       if (
@@ -510,6 +531,7 @@ function JobReview({
       keys.set(choice, key);
       const result =
         choice === 'approve' ? await client.approveJob(id, key) : await client.rejectJob(id, key);
+      checkSelection(job, result.job);
       setJob(result.job);
       setAudit(result.intendedAudit.id);
     } catch (cause) {
