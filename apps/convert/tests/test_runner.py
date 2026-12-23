@@ -199,6 +199,26 @@ class GateBeforeBackendTests(unittest.TestCase):
         store._consents["cns_1"]["id"] = "cns_other"  # noqa: SLF001
         self._assert_refused(store)
 
+    def test_incomplete_receipt_or_replaced_target_after_queue(self) -> None:
+        for change in ("missing_revocation", "scope_map", "target_changed"):
+            with self.subTest(change=change):
+                store = _queued_store()
+                if change == "target_changed":
+                    store._enrollments["enr_1"]["id"] = "enr_changed"
+                else:
+                    consent = _consent()
+                    if change == "missing_revocation":
+                        del consent["revokedAt"]
+                    else:
+                        consent["scopes"] = {"inference_on_family_content": True}
+                    store.put_consent(consent)
+                self._assert_refused(store)
+
+    def test_consent_subject_changed_after_queue(self) -> None:
+        store = _queued_store()
+        store.put_consent(_consent(guardianId="grd_other"))
+        self._assert_refused(store)
+
     def test_missing_inference_scope(self) -> None:
         store = _queued_store()
         store.put_consent(_consent(scopes=["voice_enrollment", "face_enrollment"]))
@@ -271,6 +291,29 @@ class GateBeforeBackendTests(unittest.TestCase):
         self.assertFalse(result["ok"])
         self.assertEqual(backend.calls, [("voice", "cvt_1")])
         self.assertEqual(store.get_job("cvt_1")["status"], "cancelled")
+
+    def test_changed_signer_during_dispatch_prevents_review(self) -> None:
+        for stage in ("voice", "face"):
+            with self.subTest(stage=stage):
+                store = _queued_store()
+
+                class ChangeSigner(MockBackend):
+                    def voice_stage(self, ctx: StageContext) -> StageResult:
+                        result = super().voice_stage(ctx)
+                        if stage == "voice":
+                            store.put_consent(_consent(guardianId="different"))
+                        return result
+
+                    def face_stage(self, ctx: StageContext) -> StageResult:
+                        result = super().face_stage(ctx)
+                        store.put_consent(_consent(guardianId="different"))
+                        return result
+
+                backend = ChangeSigner()
+                result = run_convert_job(store, "cvt_1", backend, family_id="fam_1", at=AT)
+                self.assertEqual(result["errorCode"], "convert_refused")
+                self.assertEqual(store.get_job("cvt_1")["status"], "cancelled")
+                self.assertEqual(backend.calls[-1], (stage, "cvt_1"))
 
     def test_revocation_during_face_discards_results_before_review(self) -> None:
         store = _queued_store()

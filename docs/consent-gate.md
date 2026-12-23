@@ -27,12 +27,12 @@ Adding a refuse/allow case without both test runners is how the implementations 
 A convert job may run only if **all** of these hold:
 
 1. Job kind is `convert` (TS; Python function is convert-only)
-2. `job.targetEnrollmentId` matches the enrollment id
-3. Job, enrollment, and consent share the same `familyId`
-4. Enrollment is bound to that `ConsentRecord` (`enrollment.consentRecordId === consent.id`)
-5. Consent is unrevoked (`revokedAt === null`)
+2. The requester and explicit target carry nonblank identifiers. The selected target matches the ID inside the loaded enrollment
+3. Job, enrollment, and consent share the same nonblank `familyId`
+4. Enrollment is bound to that `ConsentRecord` by its nonblank receipt ID and by a nonblank guardian ID identifying the same subject on both records. Identifiers are compared exactly and each must contain a character outside the Unicode separator, control and format categories.
+5. The stored consent explicitly records `revokedAt: null`. A missing field cannot establish active consent
 6. Enrollment status is `active` (not `pending`, `revoked`, or `deleted`)
-7. Consent scopes include `inference_on_family_content`
+7. Consent scopes are a list of strings including the exact `inference_on_family_content` grant
 
 Otherwise fail closed. Missing data is a refusal, not a skip.
 
