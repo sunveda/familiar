@@ -31,7 +31,7 @@ import {
 import { queueStagedSource, type IngestLookup } from './queue-staged-source';
 import { prepareDemoReview } from './prepare-demo-review';
 import { jobActivity } from './job-activity';
-import { readApprovedLessons } from './approved-lessons';
+import { eligibleLessons, readApprovedLessons } from './approved-lessons';
 import { consentHistory } from './consent-history';
 import { demoConsentPolicy, grantFromRequest } from './grant';
 import { activateSyntheticEnrollment } from './synthetic-activation';
@@ -126,7 +126,7 @@ export function createRouter(
 
     const familyRead =
       method === 'GET' &&
-      /^\/v1\/families\/([^/]+)\/(?:approved-lessons|jobs\/([^/]+)(?:\/(activity|preview))?)\/?$/.exec(
+      /^\/v1\/families\/([^/]+)\/(?:approved-lessons|jobs\/([^/]+)(?:\/(activity|preview))?|(?<summary>review-summary))\/?$/.exec(
         url,
       );
     const queueRead = method === 'GET' ? /^\/v1\/(families)\/([^/]+)\/(jobs)\/?$/.exec(url) : null;
@@ -148,6 +148,27 @@ export function createRouter(
       }
       if (!assertSameFamily(ctx, familyId).ok) {
         json(res, 403, { error: 'wrong_family' });
+        return;
+      }
+      if (familyRead.groups?.summary) {
+        if (new URLSearchParams(req.url?.slice(url.length)).size) {
+          json(res, 400, { error: 'invalid_summary_query' });
+          return;
+        }
+        let readyToPrepare = 0;
+        let needsReview = 0;
+        for (const job of store.listJobs(ctx.familyId)) {
+          if (job.status === 'needs_review') needsReview++;
+          if (job.status === 'queued' && toJobView(job, store).canPrepareDemoReview)
+            readyToPrepare++;
+        }
+        json(res, 200, {
+          familyId: ctx.familyId,
+          readyToPrepare,
+          needsReview,
+          approved: eligibleLessons(store, ctx.familyId).size,
+          media: 'not_served',
+        });
         return;
       }
       if (jobId !== undefined && familyRead[3] !== 'activity') {

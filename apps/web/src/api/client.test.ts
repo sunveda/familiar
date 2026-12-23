@@ -443,3 +443,30 @@ describe('guardian job activity', () => {
     });
   });
 });
+
+it.each([
+  { media: 'served' },
+  { approved: -1 },
+  { readyToPrepare: 1.1 },
+  { needsReview: 2 ** 53 },
+  { approved: '2' },
+  { familyId: 'foreign' },
+  { lessons: [] },
+])('rejects invalid or oversharing progress summaries %j', async (extra) => {
+  const client = createReviewApiClient({
+    auth,
+    baseUrl: '/api',
+    fetch: mockFetch(200, {
+      familyId: auth.familyId,
+      media: 'not_served',
+      readyToPrepare: 0,
+      needsReview: 1,
+      approved: 0,
+      ...extra,
+    }),
+  });
+  await expect(client.reviewSummary()).rejects.toMatchObject({
+    code: 'invalid_review_summary',
+    status: 502,
+  });
+});

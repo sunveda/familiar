@@ -118,6 +118,10 @@ Choose **Back to lesson source** to reopen the same page of family sources. The 
 
 After an interrupted request, choose **Refresh status**. If the lesson is awaiting review, continue with the existing demo approval or rejection controls. If it is still queued and preparation is available, try again. Withdrawing consent or revoking the enrollment cancels unfinished lessons. The original job ID lets the guardian follow the change without queuing a second conversion.
 
+### Check family review progress
+
+On **Home**, choose **Check family progress** to see how many queued demo lessons can be prepared, jobs await review and approved lessons remain eligible. Each count opens its current list. **Refresh** clears the old counts and checks again. Home only requests the summary when you ask. Leaving the page discards it. A decision, consent withdrawal or enrollment change can affect the next read.
+
 ### Inspect approved lessons
 
 In the loopback demo, use **Review** to approve a prepared synthetic lesson. Open **Approved lessons** to see its source reference, job ID and approval time. The newest approval appears first, and each row displays its recorded time with the original offset and precision. Rejected lessons and lessons still awaiting review stay in their respective review lists. The catalog shows up to 25 lessons per page. Choose **Older lessons** for the next page and **Newer lessons** to go back. Each page checks current eligibility. On older pages, choose **Refresh this page** to recheck the current lessons without losing your place. The list clears while the request runs. You can refresh even an empty page. Choose **Back to newest lessons** to start again at the latest approvals, including when a saved page is unavailable. A withdrawn consent or revoked enrollment removes a lesson from the catalog while preserving its past review decision.

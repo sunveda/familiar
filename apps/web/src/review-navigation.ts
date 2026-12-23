@@ -21,6 +21,8 @@ export type ReviewSelection =
 /** Selection stays in the current guardian session. Its origin determines the review controls. */
 export const ReviewNavigation = createContext<{
   initialJob: ReviewSelection | null;
+  initialQueue: 'queued' | 'pending';
+  openList: (list: 'queued' | 'pending' | 'approved') => void;
   openJob: (selection: ReviewSelection) => void;
   backToApproved: () => void;
   backToSources: () => void;

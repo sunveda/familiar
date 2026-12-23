@@ -31,6 +31,8 @@ Repo: https://github.com/sunveda/familiar
 
 ## Current status (2026-12-24)
 
+- [Draft PR #114](https://github.com/sunveda/familiar/pull/114) adds an on-demand family review summary. Guardians can open each list from Home. Counts include only current eligible approvals.
+
 - [Draft PR #113](https://github.com/sunveda/familiar/pull/113) lets guardians search all currently eligible approved lessons locally, then return to the same catalog page.
 
 - [Draft PR #112](https://github.com/sunveda/familiar/pull/112) keeps the original lesson, requester, enrollment, guardian and consent receipt fixed through both mock stages and handoff to review.

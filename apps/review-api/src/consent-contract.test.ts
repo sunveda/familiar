@@ -95,6 +95,15 @@ test('the published guardian API contract describes the running HTTP service', a
       assert.ok(validate(value), ajv.errorsText(validate.errors));
       return value;
     }
+    await t.test('summary returns counts without exposing lesson metadata', async () => {
+      const path = '/families/{familyId}/review-summary';
+      const url = '/families/' + encodeURIComponent(own.familyId) + '/review-summary';
+      await check(path, url, 200);
+      await check(path, url, 401, {});
+      await check(path, '/families/other/review-summary', 403);
+      await check(path, '/families/%GG/review-summary', 400);
+      await check(path, url + '?limit=1', 400);
+    });
     await t.test('the catalog publishes separate complete and paged response schemas', async () => {
       const path = '/families/{familyId}/approved-lessons';
       const url = '/families/' + encodeURIComponent(own.familyId) + '/approved-lessons';

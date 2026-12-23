@@ -61,7 +61,14 @@ export interface TransitionResult {
 
 export type ReceiptAnchor = { id: string; grantedAt: string; ids: readonly string[] };
 
+export interface ReviewSummary {
+  readyToPrepare: number;
+  needsReview: number;
+  approved: number;
+}
+
 export interface ReviewApiClient {
+  reviewSummary(): Promise<ReviewSummary>;
   health(): Promise<{ ok: boolean; service: string }>;
   consentPolicy(): Promise<ConsentPolicy>;
   grantConsent(version: string, scopes: ConsentScope[], key: string): Promise<ConsentRecordView>;
@@ -362,6 +369,25 @@ export function createReviewApiClient(opts: ClientOptions): ReviewApiClient {
   }
 
   return {
+    async reviewSummary() {
+      const { status, body } = await request(
+        'GET',
+        '/v1/families/' + enc(scopedFamilyId) + '/review-summary',
+      );
+      const summary = body as (ReviewSummary & { familyId: string; media: string }) | null;
+      if (
+        status !== 200 ||
+        summary?.familyId !== scopedFamilyId ||
+        summary.media !== 'not_served' ||
+        Object.keys(summary).length !== 5 ||
+        ![summary.readyToPrepare, summary.needsReview, summary.approved].every(
+          (count) => Number.isSafeInteger(count) && count >= 0,
+        )
+      )
+        throw new ApiError(502, 'invalid_review_summary', null);
+      const { readyToPrepare, needsReview, approved } = summary;
+      return { readyToPrepare, needsReview, approved };
+    },
     async health() {
       const r = await request('GET', '/health');
       return r.body as { ok: boolean; service: string };

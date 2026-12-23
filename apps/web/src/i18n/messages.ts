@@ -180,6 +180,15 @@ export const en = {
   'home.heading': 'Welcome',
   'home.body':
     'Reference client for the Familiar review API. Only guardians with explicit consent can have a parent voice and face applied to family content. The server enforces every consent rule; this app only shows what the server allows.',
+  'home.progress': 'Family lesson progress',
+  'home.check': 'Check family progress',
+  'home.checking': 'Checking family progress…',
+  'home.ready': 'Ready to prepare ({count})',
+  'home.pending': 'Awaiting review ({count})',
+  'home.approved': 'Eligible approved lessons ({count})',
+  'home.progressHint':
+    'Open a list to check its current status. Counts can change after a decision or consent withdrawal.',
+  'home.progressError': 'Could not check family progress. Check your settings and try again.',
   'home.needSettings': 'Set a family id and guardian id in Dev settings first.',
   'sources.backToSource': 'Back to lesson source',
   'sources.openReviewJob': 'Open job in Review',
@@ -470,6 +479,15 @@ export const ja: Record<MessageKey, string> = {
   'home.heading': 'ようこそ',
   'home.body':
     'Familiar レビューAPIのリファレンスクライアントです。明示的な同意を得た保護者のみ、家族のコンテンツに親の声と顔を適用できます。同意ルールはすべてサーバーが強制し、このアプリはサーバーが許可した内容を表示するだけです。',
+  'home.progress': '家族の教材の進捗',
+  'home.check': '家族の進捗を確認',
+  'home.checking': '家族の進捗を確認中…',
+  'home.ready': 'レビューの準備が可能（{count}件）',
+  'home.pending': 'レビュー待ち（{count}件）',
+  'home.approved': '現在の承認済み教材（{count}件）',
+  'home.progressHint':
+    '一覧を開くと最新の状況を確認できます。レビュー結果や同意の撤回により件数が変わることがあります。',
+  'home.progressError': '家族の進捗を確認できません。設定を確認してもう一度お試しください。',
   'home.needSettings': 'まず開発設定で家族IDと保護者IDを設定してください。',
   'sources.backToSource': '元の教材ソースに戻る',
   'sources.openReviewJob': 'レビューでジョブを開く',

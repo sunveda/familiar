@@ -226,6 +226,8 @@ Remaining work:
 
 ### Read the approved lesson catalog
 
+`GET /v1/families/{familyId}/review-summary` accepts the same local guardian headers and no query parameters. A private, uncached response contains `familyId`, `readyToPrepare` (currently eligible queued demo conversions), `needsReview` (the pending queue), `approved` (the current eligible catalog) and `media: "not_served"`. Counts cover all pages. The summary omits source references, identifiers for individual jobs, audit details and media. The counts confer no permission to act. Opening a queue reads current data and all action checks still apply.
+
 `GET /v1/families/{familyId}/approved-lessons` returns the currently eligible lesson metadata for the authenticated family. Each item contains `jobId`, `sourceRef` and `approvedAt`, ordered by most recent approval. With no query, the complete response contains only `familyId`, `lessons` and `media: "not_served"`. The service checks the recorded approval, current linked enrollment and consent on every call. It returns an empty list when no lesson qualifies. Guardian review history retains the original decision when a lesson later loses eligibility.
 
 The catalog preserves the recorded `approvedAt` string, including its UTC offset and fractional seconds. It orders approvals by the instant they represent, newest first. For the 2016 leap second, the order is `2017-01-01T00:00:00Z`, then `2016-12-31T23:59:60Z`, then `2016-12-31T23:59:59.9999Z`. The timestamps `2017-01-01T05:29:60+05:30` and `2016-12-31T23:59:60Z` represent the same leap second. When approval instants are equal, job IDs sort in ascending order.

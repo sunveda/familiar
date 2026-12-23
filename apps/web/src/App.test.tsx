@@ -1,3 +1,4 @@
+import { saveSettings } from './api/settings';
 import { describe, expect, it } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -78,5 +79,85 @@ describe('app shell', () => {
   it('asks for ids on Home until configured', () => {
     setup();
     expect(screen.getByText(/Set a family id/)).toBeInTheDocument();
+  });
+});
+
+describe('family progress', () => {
+  const summary = {
+    familyId: 'A / B',
+    media: 'not_served',
+    readyToPrepare: 2,
+    needsReview: 31,
+    approved: 4,
+  };
+  const path = '/api/v1/families/A%20%2F%20B';
+  const start = () =>
+    saveSettings({ baseUrl: '/api', familyId: summary.familyId, guardianId: 'guardian' });
+  const choose = async (name: string) =>
+    userEvent.click(await screen.findByRole('button', { name }));
+  it('does not offer the check without a guardian session', () => {
+    setup();
+    expect(screen.queryByRole('button', { name: 'Check family progress' })).toBeNull();
+  });
+  it.each([
+    ['Ready to prepare (2)', '/jobs', 'No queued lessons are ready to prepare.'],
+    [
+      'Awaiting review (31)',
+      '/jobs?status=needs_review&limit=25',
+      'No jobs are waiting for review.',
+    ],
+    ['Eligible approved lessons (4)', '/approved-lessons?limit=25', 'No approved lessons.'],
+  ])('loads counts on demand and reads the live list for %s', async (label, endpoint, empty) => {
+    start();
+    const calls: string[] = [];
+    setup(async (url, init) => {
+      calls.push(init?.method + ' ' + url);
+      if (url === path + '/review-summary') return Response.json(summary);
+      if (url.includes('/approved-lessons'))
+        return Response.json({
+          familyId: summary.familyId,
+          media: 'not_served',
+          lessons: [],
+          nextCursor: null,
+        });
+      return Response.json({
+        familyId: summary.familyId,
+        jobs: [],
+        ...(url.includes('?') && { nextCursor: null }),
+      });
+    });
+    expect(calls).toEqual([]);
+    await choose('Check family progress');
+    await choose(label);
+    await screen.findByText(empty);
+    expect(calls).toEqual(['GET ' + path + '/review-summary', 'GET ' + path + endpoint]);
+    await choose('Home');
+    expect(screen.queryByRole('button', { name: label })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Check family progress' })).toBeInTheDocument();
+  });
+  it('clears previous counts before refreshing and retries without disclosing response data', async () => {
+    start();
+    let reads = 0;
+    let finish!: (r: Response) => void;
+    setup(async () => {
+      if (++reads === 2)
+        return new Promise((resolve) => {
+          finish = resolve;
+        });
+      return Response.json({ ...summary, approved: reads === 1 ? 4 : 0 });
+    });
+    await choose('Check family progress');
+    await screen.findByText('Eligible approved lessons (4)');
+    await choose('Refresh');
+    expect(screen.queryByText('Eligible approved lessons (4)')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Refresh' })).toBeDisabled();
+    finish(Response.json({ ...summary, familyId: 'private-id' }));
+    await screen.findByRole('alert');
+    expect(screen.queryByText(/private-id/)).toBeNull();
+    await choose('Refresh');
+    await screen.findByText('Eligible approved lessons (0)');
+    await userEvent.selectOptions(screen.getByLabelText('Language'), 'ja');
+    expect(screen.getByText('現在の承認済み教材（0件）')).toBeInTheDocument();
+    expect(reads).toBe(3);
   });
 });

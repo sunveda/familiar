@@ -26,7 +26,7 @@ function isGuardianApproval(event: AuditEvent): event is AuditEvent & { subjectR
 }
 
 /** Family-facing metadata requires both a guardian's recorded decision and current consent. */
-export function approvedLessons(store: ReviewStore, familyId: string, after?: RecordedPosition) {
+export function eligibleLessons(store: ReviewStore, familyId: string) {
   const lessons = new Map<string, ApprovedLesson>();
   for (const event of store.listAuditsByFamily(familyId)) {
     if (!isGuardianApproval(event)) continue;
@@ -44,7 +44,11 @@ export function approvedLessons(store: ReviewStore, familyId: string, after?: Re
       continue;
     lessons.set(job.id, { jobId: job.id, sourceRef: job.sourceRef, approvedAt: event.at });
   }
-  const ordered = [...lessons.values()]
+  return lessons;
+}
+
+export function approvedLessons(store: ReviewStore, familyId: string, after?: RecordedPosition) {
+  const ordered = [...eligibleLessons(store, familyId).values()]
     .map((lesson) => ({
       lesson,
       ...recordedPosition(lesson.jobId, lesson.approvedAt),

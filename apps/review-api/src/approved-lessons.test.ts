@@ -396,3 +396,23 @@ test('catalog pages validate scoped cursors and limits after authorization, with
   await failure('limit=bad', 403, 'wrong_family', 'another-family');
   await failure('cursor=', 401, 'missing_guardian', family, {});
 });
+
+test('summary covers all pages, ignores other families and excludes unverified approvals', async (t) => {
+  const store = fixture();
+  for (let i = 0; i < 31; i++) store.putJob(review('pending-' + i));
+  store.putJob(review('private', { familyId: 'other' }));
+  store.putJob(review('approved', { status: 'approved' }));
+  store.putJob(review('unbound', { status: 'queued' }));
+  const base = await serve(t, store);
+  const res = await fetch(base + '/v1/families/' + encodeURIComponent(family) + '/review-summary', {
+    headers: { 'x-family-id': family, 'x-guardian-id': owner },
+  });
+  assert.equal(res.headers.get('cache-control'), 'private, no-store');
+  assert.deepEqual(await res.json(), {
+    familyId: family,
+    media: 'not_served',
+    readyToPrepare: 0,
+    needsReview: 31,
+    approved: 0,
+  });
+});
