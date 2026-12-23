@@ -37,6 +37,14 @@ Stub headers (**not production auth** — production auth is blocked): **both** 
 
 In-memory store only. `AuditEvent`s append to the shared in-memory `AuditLog` (process lifetime, family-isolated `listByFamily`). Not durable; never log biometrics. See [docs/audit.md](../../docs/audit.md).
 
+### Consent at decision time
+
+When a staged source enters this local queue, the store remembers the selected enrollment's guardian and consent receipt alongside the original job. Preparing and approving that lesson require the same source, family, requester, target, signer and receipt, plus current conversion permission. Another guardian in the family can still review the lesson.
+
+A changed selection or invalid grant during approval cancels the pending job and returns HTTP 403 with `convert_refused`. The store records the refusal without issuing an approval receipt. Refresh the job to see its cancelled status. A guardian can still reject a pending job. Normal withdrawal and enrollment removal already cancel unfinished jobs.
+
+A retry with an existing decision key returns the historical receipt. The approved catalog independently rechecks eligibility and the original selection before showing the lesson. Seeded metadata-only examples have no queue receipt and retain their separate review flow. The original binding lasts only for the life of this in-memory service.
+
 ## Run (after `npm install` at repo root)
 
 ```bash
