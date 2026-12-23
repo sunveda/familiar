@@ -31,6 +31,8 @@ Repo: https://github.com/sunveda/familiar
 
 ## Current status (2026-12-24)
 
+- [Draft PR #116](https://github.com/sunveda/familiar/pull/116) adds inclusive UTC filters for the last status update in past decisions and stopped conversions. Date, outcome and text filters stay in this tab.
+
 - [Draft PR #115](https://github.com/sunveda/familiar/pull/115) lets guardians narrow approved lesson searches by inclusive UTC approval dates. The filters stay on this device and clear when search closes.
 
 - [Draft PR #114](https://github.com/sunveda/familiar/pull/114) adds an on-demand family review summary. Guardians can open each list from Home. The summary shows local receipt time. Hiding it clears the comparison and ignores late responses. Past decisions stay visible after consent changes. The eligible lesson count reflects current consent. Stopped conversions open their read-only history. Refresh announces count changes and resets the comparison after a failed read. Opening an approved decision now checks current catalog membership separately.

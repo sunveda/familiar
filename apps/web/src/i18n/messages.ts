@@ -12,8 +12,8 @@ export const en = {
   'approved.searchLabel': 'Job ID or source reference',
   'approved.from': 'Approved from (UTC)',
   'approved.through': 'Approved through (UTC)',
-  'approved.clearDates': 'Clear dates',
-  'approved.invalidRange':
+  'dates.clear': 'Clear dates',
+  'dates.invalidRange':
     'Start date must be on or before the end date. Use years from 0001 through 9999.',
   'approved.matches': 'Matching lessons: {shown} of {total}',
   'approved.noMatch': 'No approved lessons match your search.',
@@ -250,6 +250,8 @@ export const en = {
   'review.noCancelled': 'No cancelled conversions.',
   'review.noStopped': 'No failed or cancelled conversions.',
   'review.backStopped': 'Back to stopped conversions',
+  'review.updatedFrom': 'Updated from (UTC)',
+  'review.updatedThrough': 'Updated through (UTC)',
   'review.updated': 'Last status update',
   'review.cancellationReason': 'Cancellation reason',
   'review.consent_revoked': 'Consent was withdrawn.',
@@ -331,8 +333,8 @@ export const ja: Record<MessageKey, string> = {
   'approved.searchLabel': 'ジョブIDまたは教材の参照元',
   'approved.from': '承認日（開始・UTC）',
   'approved.through': '承認日（終了・UTC）',
-  'approved.clearDates': '日付をクリア',
-  'approved.invalidRange':
+  'dates.clear': '日付をクリア',
+  'dates.invalidRange':
     '開始日は終了日以前にしてください。年は0001年から9999年の範囲で指定してください。',
   'approved.matches': '全{total}件中{shown}件が一致しました',
   'approved.noMatch': '検索条件に一致する承認済みの教材はありません。',
@@ -564,6 +566,8 @@ export const ja: Record<MessageKey, string> = {
   'review.noCancelled': '取り消しになった変換はありません。',
   'review.noStopped': '失敗または取り消しになった変換はありません。',
   'review.backStopped': '失敗・取り消しになった変換の一覧に戻る',
+  'review.updatedFrom': '最終更新日（開始・UTC）',
+  'review.updatedThrough': '最終更新日（終了・UTC）',
   'review.updated': '状態の最終更新日時',
   'review.cancellationReason': '取り消しの理由',
   'review.consent_revoked': '同意が撤回されました。',

@@ -1,3 +1,4 @@
+import { DateFields, utcWindow } from './DateFields';
 import { useContext, useEffect, useRef, useState, type RefObject } from 'react';
 import { recordedPosition } from '../../../../packages/shared/src/recorded-position';
 import { ApiError, type ReviewApiClient } from '../api/client';
@@ -46,7 +47,6 @@ function Catalog({
   );
   const searching = search !== null;
   const searchInput = useRef<HTMLInputElement>(null);
-  const fromInput = useRef<HTMLInputElement>(null);
   function updateSearch(fields: Partial<CatalogSearch>) {
     returnToLesson.current = undefined;
     if (search) setSearch({ ...search, ...fields });
@@ -105,19 +105,12 @@ function Catalog({
     (result.error.code === 'network_error' || result.error.status >= 500);
   const page = result && 'lessons' in result ? result : undefined;
   const query = search?.query.trim();
-  const from = search?.from ? Date.parse(search.from + 'T00:00:00Z') / 60000 : -Infinity;
-  const until = search?.through
-    ? Date.parse(search.through + 'T00:00:00Z') / 60000 + 1440
-    : Infinity;
-  const invalidRange = !(from < until);
+  const range = utcWindow(search);
+  const invalidRange = range.invalid;
   const visible = searching
     ? page?.lessons.filter(({ jobId, sourceRef, approvedAt }) => {
-        if (invalidRange || (query && !jobId.includes(query) && !sourceRef.includes(query)))
-          return false;
-        if (!search.from && !search.through) return true;
-        // Match the catalog's ordering for offsets, leap seconds and sub-millisecond timestamps.
-        const { utcMinute } = recordedPosition(jobId, approvedAt);
-        return from <= utcMinute && utcMinute < until;
+        if (query && !jobId.includes(query) && !sourceRef.includes(query)) return false;
+        return range.includes(jobId, approvedAt);
       })
     : page?.lessons;
   const last = page?.lessons.at(-1);
@@ -180,49 +173,12 @@ function Catalog({
               onChange={(event) => updateSearch({ query: event.target.value })}
             />
           </label>
-          <div className="row">
-            <label>
-              {t('approved.from')}
-              <input
-                ref={fromInput}
-                type="date"
-                max="9999-12-31"
-                autoComplete="off"
-                value={search.from}
-                aria-invalid={invalidRange}
-                aria-describedby={invalidRange ? 'approved-range-error' : undefined}
-                onChange={(event) => updateSearch({ from: event.target.value })}
-              />
-            </label>
-            <label>
-              {t('approved.through')}
-              <input
-                type="date"
-                max="9999-12-31"
-                autoComplete="off"
-                value={search.through}
-                aria-invalid={invalidRange}
-                aria-describedby={invalidRange ? 'approved-range-error' : undefined}
-                onChange={(event) => updateSearch({ through: event.target.value })}
-              />
-            </label>
-          </div>
-          {(search.from || search.through) && (
-            <button
-              type="button"
-              onClick={() => {
-                updateSearch({ from: '', through: '' });
-                fromInput.current?.focus();
-              }}
-            >
-              {t('approved.clearDates')}
-            </button>
-          )}
-          {invalidRange && (
-            <p className="err" role="alert" id="approved-range-error">
-              {t('approved.invalidRange')}
-            </p>
-          )}
+          <DateFields
+            kind="approved"
+            dates={search}
+            invalidRange={invalidRange}
+            update={updateSearch}
+          />
         </>
       )}
       {searching && page && !!visible?.length && (
