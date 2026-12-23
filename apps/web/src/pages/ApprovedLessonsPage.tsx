@@ -94,11 +94,11 @@ function Catalog({
       <p>{t('approved.description')}</p>
       <div className="row">
         <button type="button" disabled={!result} onClick={() => showPage([])}>
-          {t('consent.refresh')}
+          {t(anchors.length ? 'approved.newest' : 'consent.refresh')}
         </button>
-        {canRetryPage && (
+        {anchors.length > 0 && (page || canRetryPage) && (
           <button type="button" onClick={() => showPage([...anchors])}>
-            {t('approved.retryPage')}
+            {t(canRetryPage ? 'approved.retryPage' : 'approved.refreshPage')}
           </button>
         )}
         {anchors.length > 0 && (

@@ -296,7 +296,7 @@ it.each([
   },
 );
 
-it('replaces pages and resumes at the newest approval on refresh after eligibility changes', async () => {
+it('replaces pages and returns directly to the newest approval after eligibility changes', async () => {
   const firstAnchor = 'anchor /+%日本';
   const secondAnchor = 'later/anchor';
   const first = Array.from({ length: 25 }, (_, i) => ({
@@ -342,7 +342,7 @@ it('replaces pages and resumes at the newest approval on refresh after eligibili
   await userEvent.click(screen.getByRole('button', { name: '新しい教材' }));
   await screen.findByText(earlier.jobId);
   expect(screen.queryByText('middle-00')).not.toBeInTheDocument();
-  await userEvent.click(screen.getByRole('button', { name: '再読み込み' }));
+  await userEvent.click(screen.getByRole('button', { name: '最新の承認済み教材に戻る' }));
   await screen.findByText(newest.jobId);
   expect(screen.queryByRole('button', { name: '新しい教材' })).not.toBeInTheDocument();
   expect(requests).toEqual(
@@ -382,9 +382,12 @@ it.each(['connection failure', 'incomplete page'])(
     expect(screen.getByRole('heading', { name: '承認済みの教材' })).toHaveFocus();
     await userEvent.click(screen.getByRole('button', { name: '新しい教材' }));
     await userEvent.click(await screen.findByRole('button', { name: '以前の教材' }));
-    await screen.findByRole('alert');
+    expect(await screen.findByRole('alert')).toHaveTextContent('最新の承認済み教材に戻る');
+    expect(
+      screen.queryByRole('button', { name: 'このページを再読み込み' }),
+    ).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'このページを再試行' })).not.toBeInTheDocument();
-    await userEvent.click(screen.getByRole('button', { name: '再読み込み' }));
+    await userEvent.click(screen.getByRole('button', { name: '最新の承認済み教材に戻る' }));
     await screen.findByText('new-00');
     expect(calls).toEqual(
       [undefined, cursor, cursor, undefined, cursor, undefined].map((anchor) =>
@@ -432,4 +435,54 @@ it('rechecks the last approval position when retrying an older page and returnin
   await retryInvalidPage();
   expect(await screen.findByRole('button', decision)).toHaveFocus();
   expect(responses).toHaveLength(0);
+});
+
+it('rechecks a deep page in place and clears unavailable lessons before showing fresh results', async () => {
+  const calls: string[] = [];
+  const fullPage = (prefix: string, lesson: typeof newest) =>
+    Array.from({ length: 25 }, (_, i) => ({
+      ...lesson,
+      jobId: prefix + String(i).padStart(2, '0'),
+    }));
+  const third = { ...earlier, jobId: 'third', approvedAt: '2026-11-25T08:00:00Z' };
+  const cursor = 'third /日本+%';
+  let refresh!: (response: Response) => void;
+  mount(async (url) => {
+    calls.push(String(url));
+    if (url === endpoint(familyId))
+      return calls.length === 1
+        ? response(familyId, fullPage('first-', newest), 'middle')
+        : response(familyId, [{ ...newest, jobId: 'new approval' }]);
+    if (url === endpoint(familyId, 'middle'))
+      return response(familyId, fullPage('second-', earlier), cursor);
+    if (url !== endpoint(familyId, cursor)) throw new Error('Unexpected request');
+    if (calls.length === 3) return response(familyId, [third]);
+    if (calls.length === 4)
+      return new Promise((resolve) => {
+        refresh = resolve;
+      });
+    return response(familyId, [{ ...third, jobId: 'replacement' }]);
+  });
+  await userEvent.click(screen.getByRole('button', { name: 'Approved lessons' }));
+  await screen.findByText('first-00');
+  expect(screen.queryByRole('button', { name: 'Refresh this page' })).toBeNull();
+  for (let i = 0; i < 2; i++)
+    await userEvent.click(await screen.findByRole('button', { name: 'Older lessons' }));
+  await screen.findByText('third');
+  await userEvent.click(screen.getByRole('button', { name: 'Refresh this page' }));
+  expect(screen.queryByRole('table')).toBeNull();
+  expect(screen.getByRole('heading', { name: 'Approved lessons' })).toHaveFocus();
+  expect(screen.getByRole('button', { name: 'Back to newest lessons' })).toBeDisabled();
+  await act(async () => refresh(response(familyId, [])));
+  await screen.findByText('No approved lessons on this page.');
+  await userEvent.selectOptions(screen.getByLabelText('Language'), 'ja');
+  await userEvent.click(screen.getByRole('button', { name: 'このページを再読み込み' }));
+  await screen.findByText('replacement');
+  expect(screen.queryByText('third')).toBeNull();
+  await userEvent.click(screen.getByRole('button', { name: '最新の承認済み教材に戻る' }));
+  await screen.findByText('new approval');
+  expect(screen.queryByRole('button', { name: '新しい教材' })).toBeNull();
+  expect(calls).toEqual(
+    [undefined, 'middle', cursor, cursor, cursor, undefined].map((c) => endpoint(familyId, c)),
+  );
 });
