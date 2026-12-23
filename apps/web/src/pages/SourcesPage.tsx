@@ -241,7 +241,7 @@ function Sources() {
             {t('sources.older')}
           </button>
         )}
-        {!currentPage && error && anchors.length > 0 && (
+        {(anchors.length > 1 || (!currentPage && error && anchors.length > 0)) && (
           <button type="button" disabled={busy} onClick={() => readPage([])}>
             {t('sources.newest')}
           </button>

@@ -49,6 +49,8 @@ See [docs/CONTEXT.md](docs/CONTEXT.md) for current work and blockers. Specialist
 
 Developers can run the guardian review API locally with a synthetic job, submit a decision and retry it after a lost response. [Run the demo](apps/review-api/README.md)
 
+In the [web client](docs/web-client.md), guardians browsing older lesson sources can jump back to the newest family registrations from page three onward.
+
 This README is the product source of truth. Implementation stubs and design notes live alongside it; they must not weaken the safety rails above.
 
 ## Docs

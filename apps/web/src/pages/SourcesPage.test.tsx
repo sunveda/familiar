@@ -131,6 +131,49 @@ function visibleSources() {
 }
 
 describe('source history pages', () => {
+  it('jumps directly from page three to refreshed family sources and resets the page history', async () => {
+    const rows = Array.from({ length: 21 }, (_, i) => ({
+      ...row,
+      id: 'item-' + i,
+      sourceRef: 'library:lesson-' + i,
+    }));
+    const reads: string[] = [];
+    mount(async (url, init) => {
+      expect(init?.method).toBe('GET');
+      reads.push(url);
+      const cursor = new URL(url, 'http://local').searchParams.get('cursor');
+      const start = cursor === null ? 0 : rows.findIndex((item) => item.id === cursor) + 1;
+      const jobs = rows.slice(start, start + 10);
+      return json({
+        familyId: family,
+        jobs,
+        nextCursor: rows.length > start + 10 ? jobs[9]!.id : null,
+      });
+    });
+    const newest = { name: 'Back to newest sources' };
+    await userEvent.click(await screen.findByRole('button', { name: 'Older sources' }));
+    await screen.findByText('library:lesson-10');
+    expect(screen.queryByRole('button', newest)).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Older sources' }));
+    await screen.findByText('library:lesson-20');
+    rows.unshift({ ...row, id: 'fresh', sourceRef: 'library:lesson-new' });
+    await userEvent.click(screen.getByRole('button', newest));
+    await screen.findByText('library:lesson-new');
+    expect(screen.getByRole('heading', { name: 'Family sources' })).toHaveFocus();
+    expect(screen.queryByRole('button', newest)).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Newer sources' })).not.toBeInTheDocument();
+    expect(visibleSources()).toEqual(rows.slice(0, 10).map((item) => item.sourceRef));
+    await userEvent.click(screen.getByRole('button', { name: 'Older sources' }));
+    await screen.findByText('library:lesson-9');
+    expect(reads).toEqual([
+      firstPagePath,
+      firstPagePath + '&cursor=item-9',
+      firstPagePath + '&cursor=item-19',
+      firstPagePath,
+      firstPagePath + '&cursor=item-8',
+    ]);
+  });
+
   it('stages in place on an older page and registers the next lesson on the newest page', async () => {
     const rows = sources.map((item) => ({ ...item }));
     const older = rows[10]!;
