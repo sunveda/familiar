@@ -31,6 +31,8 @@ Repo: https://github.com/sunveda/familiar
 
 ## Current status (2026-12-24)
 
+- [Draft PR #117](https://github.com/sunveda/familiar/pull/117) lets guardians open the next pending lesson on the page or in the filtered results after a recorded decision. Each lesson gets a fresh status and preview check.
+
 - [Draft PR #116](https://github.com/sunveda/familiar/pull/116) adds inclusive UTC filters for the last status update in past decisions and stopped conversions. Date, outcome and text filters stay in this tab.
 
 - [Draft PR #115](https://github.com/sunveda/familiar/pull/115) lets guardians narrow approved lesson searches by inclusive UTC approval dates. The filters stay on this device and clear when search closes.

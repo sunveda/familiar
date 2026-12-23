@@ -138,7 +138,27 @@ function Queue({
   }, [client, selected, view, anchors, paged, searchPending]);
 
   const readOnly = view === 'decided' || view === 'stopped';
+  const range = utcWindow(readOnly ? dates : null);
+  const query = jobSearch.trim();
+  const reasonQuery = query.toLowerCase();
+  const visible = page?.jobs.filter((job) => {
+    if (view === 'queued' && !canPrepare(job)) return false;
+    if (view === 'pending' && job.status !== 'needs_review') return false;
+    const reason = view === 'stopped' ? cancellationReasonKey(job) : null;
+    return (
+      (outcome === 'all' || job.status === outcome) &&
+      range.includes(job.id, job.updatedAt) &&
+      (job.id.includes(query) ||
+        job.sourceRef?.includes(query) ||
+        job.targetEnrollmentId?.includes(query) ||
+        (reason && t(reason).toLowerCase().includes(reasonQuery)))
+    );
+  });
   if (selected !== null) {
+    // Only offer the next visible pending entry, never a job outside this page or search.
+    const index =
+      view === 'pending' ? (visible?.findIndex((job) => job.id === selected) ?? -1) : -1;
+    const next = index >= 0 ? visible?.[index + 1] : undefined;
     const backToCatalog = initialJob?.from === 'approved' ? navigation?.backToApproved : undefined;
     return (
       <JobReview
@@ -146,6 +166,14 @@ function Queue({
         client={client}
         id={selected}
         readOnly={readOnly}
+        nextReview={
+          next
+            ? {
+                label: t(searchPending ? 'review.nextMatch' : 'review.nextOnPage', { id: next.id }),
+                open: () => setSelected(next.id),
+              }
+            : undefined
+        }
         backToSources={
           initialJob?.from === 'sources' && initialJob.id === selected
             ? navigation?.backToSources
@@ -177,22 +205,6 @@ function Queue({
     cause instanceof ApiError &&
     (cause.status === 0 || [408, 429, 500, 502, 503, 504].includes(cause.status));
   const nextCursor = page?.nextCursor;
-  const range = utcWindow(readOnly ? dates : null);
-  const query = jobSearch.trim();
-  const reasonQuery = query.toLowerCase();
-  const visible = page?.jobs.filter((job) => {
-    if (view === 'queued' && !canPrepare(job)) return false;
-    if (view === 'pending' && job.status !== 'needs_review') return false;
-    const reason = view === 'stopped' ? cancellationReasonKey(job) : null;
-    return (
-      (outcome === 'all' || job.status === outcome) &&
-      range.includes(job.id, job.updatedAt) &&
-      (job.id.includes(query) ||
-        job.sourceRef?.includes(query) ||
-        job.targetEnrollmentId?.includes(query) ||
-        (reason && t(reason).toLowerCase().includes(reasonQuery)))
-    );
-  });
   function emptyLabel() {
     if (searchPending && query) return 'review.noPendingMatch' as const;
     if (paged && anchors.length) return 'review.emptyPage' as const;
@@ -377,6 +389,7 @@ function JobReview({
   client,
   id,
   readOnly,
+  nextReview,
   backLabel,
   backToSources,
   back,
@@ -384,6 +397,7 @@ function JobReview({
   client: ReviewApiClient;
   id: string;
   readOnly: boolean;
+  nextReview: { label: string; open: () => void } | undefined;
   backLabel: 'approved.back' | (typeof queueLabels)[keyof typeof queueLabels]['back'];
   back: () => void;
   backToSources?: () => void;
@@ -513,6 +527,11 @@ function JobReview({
             </>
           )}
           {audit && <p role="status">{t('review.recorded', { id: audit })}</p>}
+          {nextReview && !readOnly && !busy && !error && audit && isPastDecision(job) && (
+            <button type="button" onClick={nextReview.open}>
+              {nextReview.label}
+            </button>
+          )}
           {!busy && !error && <JobActivity key={job.status} client={client} jobId={id} />}
         </>
       )}

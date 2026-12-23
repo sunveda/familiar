@@ -267,6 +267,8 @@ export const en = {
   'error.invalid_job_cursor':
     'This review page is unavailable. Return to a previous page or refresh the queue.',
   'review.next': 'Next reviews',
+  'review.nextMatch': 'Open next match ({id})',
+  'review.nextOnPage': 'Open next review on this page ({id})',
   'review.emptyPage': 'No jobs on this page are waiting for review.',
   'review.empty': 'No jobs are waiting for review.',
   'review.refresh': 'Refresh status',
@@ -583,6 +585,8 @@ export const ja: Record<MessageKey, string> = {
   'error.invalid_job_cursor':
     'このレビューページは利用できません。前のページに戻るか、一覧の状態を再取得してください。',
   'review.next': '次のページ',
+  'review.nextMatch': '次の検索結果を開く（{id}）',
+  'review.nextOnPage': 'このページの次のレビューを開く（{id}）',
   'review.emptyPage': 'このページには確認待ちのジョブがありません。',
   'review.empty': 'レビュー待ちのジョブはありません。',
   'review.refresh': '状態を再取得',

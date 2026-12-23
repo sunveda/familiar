@@ -646,6 +646,121 @@ describe('guardian review', () => {
     expect(reads).toEqual([pendingPath, queuePath, queuePath + '/job%2Fa']);
   });
 
+  it.each(['en', 'ja'] as const)(
+    'opens the next search match only after an explicit decision and a new read in %s',
+    async (locale) => {
+      const ja = locale === 'ja';
+      const next = { ...job, id: 'lesson/next' };
+      const other = { ...job, id: 'other', sourceRef: 'library:other' };
+      const calls: string[] = [];
+      let decided = false;
+      mount(async (url, init) => {
+        calls.push((init?.method ?? 'GET') + ' ' + url);
+        if (url === pendingPath) return json({ familyId: 'family', jobs: [job], nextCursor: null });
+        if (url === queuePath)
+          return json({ familyId: 'family', jobs: decided ? [other, next] : [job, other, next] });
+        if (url.endsWith('/job%2Fa')) return json(job);
+        if (url.endsWith('/job%2Fa/preview'))
+          return json({ error: 'not_implemented', media: 'not_served', jobId: job.id }, 501);
+        if (url.endsWith('/job%2Fa/reject') && init?.method === 'POST') {
+          decided = true;
+          return json({
+            job: { ...job, status: 'rejected', previewReady: false },
+            intendedAudit: rejectionAudit('audit-42'),
+          });
+        }
+        if (url.endsWith('/lesson%2Fnext'))
+          return json({
+            ...next,
+            status: 'cancelled',
+            previewReady: false,
+            errorCode: 'consent_revoked',
+          });
+        throw Error('unexpected read');
+      }, locale);
+      const button = (name: string) => screen.findByRole('button', { name });
+      const advance = ja ? '次の検索結果を開く（lesson/next）' : 'Open next match (lesson/next)';
+      await userEvent.click(
+        await button(ja ? 'レビュー待ちをすべて検索' : 'Search all pending reviews'),
+      );
+      await userEvent.type(await screen.findByRole('searchbox'), 'library:sample');
+      await userEvent.click(await button(job.id));
+      await userEvent.click(await button(ja ? 'デモジョブを却下' : 'Reject demo job'));
+      expect(screen.queryByRole('button', { name: advance })).toBeNull();
+      await userEvent.click(await button(ja ? '判断を確定' : 'Confirm decision'));
+      const forward = await button(advance);
+      expect(calls.some((url) => url.includes('lesson%2Fnext'))).toBe(false);
+      await userEvent.click(forward);
+      expect(await screen.findByRole('heading', { name: next.id })).toHaveFocus();
+      await screen.findByText(ja ? '取り消し済み' : 'Cancelled');
+      expect(screen.queryByText(/audit-42/)).toBeNull();
+      expect(
+        screen.queryByRole('button', { name: ja ? 'デモジョブを却下' : 'Reject demo job' }),
+      ).toBeNull();
+      expect(calls.filter((url) => url.includes('lesson%2Fnext'))).toEqual([
+        'GET ' + queuePath + '/lesson%2Fnext',
+      ]);
+      expect(calls.filter((url) => url.startsWith('POST'))).toEqual([
+        'POST /api/jobs/job%2Fa/reject',
+      ]);
+      await userEvent.click(await button(ja ? '一覧に戻る' : 'Back to queue'));
+      expect(await button(next.id)).toHaveFocus();
+      expect(screen.getByRole('searchbox')).toHaveValue('library:sample');
+      expect(screen.queryByRole('button', { name: other.id })).toBeNull();
+    },
+  );
+
+  it.each([true, false])(
+    'requires a verified receipt before continuing on the same page (verified %s)',
+    async (verified) => {
+      const next = { ...job, id: 'another' };
+      const writes: string[] = [];
+      mount(async (url, init) => {
+        if (url === pendingPath)
+          return json({ familyId: 'family', jobs: [job, next], nextCursor: null });
+        if (url === queuePath + '/job%2Fa') return json(job);
+        if (url === queuePath + '/another') return json(next);
+        if (url.endsWith('/preview'))
+          return json(
+            {
+              error: 'not_implemented',
+              media: 'not_served',
+              jobId: url.includes('/another/') ? next.id : job.id,
+            },
+            501,
+          );
+        if (init?.method === 'POST' && url.endsWith('/reject')) {
+          writes.push(url);
+          return json({
+            job: { ...job, status: 'rejected', previewReady: false },
+            intendedAudit: {
+              ...rejectionAudit('audit-42'),
+              subjectRef: verified ? job.id : next.id,
+            },
+          });
+        }
+        throw Error(url);
+      });
+      const click = async (name: string) =>
+        userEvent.click(await screen.findByRole('button', { name }));
+      await click(job.id);
+      await click('Reject demo job');
+      await click('Confirm decision');
+      const advance = 'Open next review on this page (another)';
+      if (verified) {
+        await click(advance);
+        await screen.findByRole('button', { name: 'Approve demo job' });
+        expect(screen.queryByRole('button', { name: 'Confirm decision' })).toBeNull();
+        expect(screen.queryByText(/audit-42/)).toBeNull();
+        expect(screen.getByRole('heading', { name: next.id })).toHaveFocus();
+      } else {
+        await screen.findByRole('alert');
+        expect(screen.queryByRole('button', { name: advance })).toBeNull();
+      }
+      expect(writes).toEqual(['/api/jobs/job%2Fa/reject']);
+    },
+  );
+
   it('opens a pending job, cancels and records only the confirmed choice', async () => {
     const posts: RequestInit[] = [];
     mount(async (url, init) => {
