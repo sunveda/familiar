@@ -1,3 +1,4 @@
+import { DateFields, utcWindow, type DateRange } from './DateFields';
 import { useContext, useEffect, useRef, useState } from 'react';
 import {
   compareNewestFirst,
@@ -81,6 +82,7 @@ function Queue({
   const [outcome, setOutcome] = useState<'all' | keyof typeof emptyOutcome>('all');
   const [searchPending, setSearchPending] = useState(false);
   const paged = view === 'pending' && !searchPending;
+  const [dates, setDates] = useState<DateRange>({ from: '', through: '' });
   const [jobSearch, setJobSearch] = useState('');
   const [anchors, setAnchors] = useState<QueueAnchor[]>([]);
   const [page, setPage] = useState<{ jobs: GuardianJobView[]; nextCursor: string | null }>();
@@ -175,6 +177,7 @@ function Queue({
     cause instanceof ApiError &&
     (cause.status === 0 || [408, 429, 500, 502, 503, 504].includes(cause.status));
   const nextCursor = page?.nextCursor;
+  const range = utcWindow(readOnly ? dates : null);
   const query = jobSearch.trim();
   const reasonQuery = query.toLowerCase();
   const visible = page?.jobs.filter((job) => {
@@ -183,6 +186,7 @@ function Queue({
     const reason = view === 'stopped' ? cancellationReasonKey(job) : null;
     return (
       (outcome === 'all' || job.status === outcome) &&
+      range.includes(job.id, job.updatedAt) &&
       (job.id.includes(query) ||
         job.sourceRef?.includes(query) ||
         job.targetEnrollmentId?.includes(query) ||
@@ -193,7 +197,7 @@ function Queue({
     if (searchPending && query) return 'review.noPendingMatch' as const;
     if (paged && anchors.length) return 'review.emptyPage' as const;
     if (view === 'queued' && query) return 'review.noQueuedMatch' as const;
-    if (readOnly && query) return 'review.noSearchResults' as const;
+    if (readOnly && (query || range.active)) return 'review.noSearchResults' as const;
     if (readOnly && outcome !== 'all') return emptyOutcome[outcome];
     return queueLabels[view].empty;
   }
@@ -210,6 +214,7 @@ function Queue({
             setError(undefined);
             setAnchors([]);
             setOutcome('all');
+            setDates({ from: '', through: '' });
             setSearchPending(false);
             setJobSearch('');
             setView(event.target.value as typeof view);
@@ -270,13 +275,24 @@ function Queue({
           />
         </label>
       )}
+      {readOnly && (
+        <DateFields
+          kind="updated"
+          dates={dates}
+          invalidRange={range.invalid}
+          update={(fields) => {
+            returningJob.current = null;
+            setDates((current) => ({ ...current, ...fields }));
+          }}
+        />
+      )}
       {error ? (
         <p className="err" role="alert">
           {errorMessage(error.cause, t)}
         </p>
       ) : !visible ? (
         <p role="status">{t('review.loading')}</p>
-      ) : !visible.length ? (
+      ) : range.invalid ? null : !visible.length ? (
         <p role="status">{t(emptyLabel())}</p>
       ) : (
         <ul className="review-list">

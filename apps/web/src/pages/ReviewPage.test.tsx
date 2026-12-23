@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { act, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { ReviewPage } from './ReviewPage';
 import { I18nProvider } from '../i18n';
@@ -48,6 +48,71 @@ function mount(fetchImpl: FetchLike, locale: 'en' | 'ja' = 'en') {
 }
 
 describe('guardian review', () => {
+  it.each([
+    ['decided', 'approved', 'rejected', 'Review decision', 'Back to past decisions'],
+    ['stopped', 'failed', 'cancelled', 'Conversion outcome', 'Back to stopped conversions'],
+  ] as const)(
+    'filters %s history locally by inclusive UTC update date',
+    async (view, first, second, label, back) => {
+      const recent = {
+        ...job,
+        previewReady: false,
+        status: first,
+        id: 'recent',
+        updatedAt: '2026-11-30T00:00:00Z',
+      };
+      const selected = { ...recent, id: 'offset', updatedAt: '2026-11-30T08:59:59.999999+09:00' };
+      const rows = [
+        recent,
+        selected,
+        { ...selected, status: second, id: 'other' },
+        { ...selected, id: 'older', updatedAt: '2026-11-28T23:59:59Z' },
+      ];
+      const reads: string[] = [];
+      mount(async (url) => {
+        reads.push(url);
+        if (url === pendingPath) return json({ familyId: 'family', jobs: [], nextCursor: null });
+        if (url === queuePath) return json({ familyId: 'family', jobs: rows });
+        if (url === queuePath + '/offset') return json(selected);
+        throw Error('Unexpected read');
+      });
+      const change = (which: string, value: string) =>
+        fireEvent.change(screen.getByLabelText(which), { target: { value } });
+      await userEvent.selectOptions(screen.getByLabelText('Show jobs'), view);
+      await screen.findByRole('button', { name: 'recent' });
+      const calls = reads.length;
+      change('Updated from (UTC)', '2026-11-29');
+      expect(screen.queryByText('older')).toBeNull();
+      change('Updated through (UTC)', '2026-11-29');
+      expect(screen.queryByText('recent')).toBeNull();
+      expect(screen.getByText('other')).toBeVisible();
+      await userEvent.selectOptions(screen.getByLabelText(label), first);
+      expect(screen.queryByText('other')).toBeNull();
+      await userEvent.type(screen.getByRole('searchbox'), 'off');
+      change('Updated from (UTC)', '2026-11-30');
+      expect(screen.getByRole('alert')).toHaveTextContent('Start date');
+      expect(screen.queryByText('offset')).toBeNull();
+      change('Updated from (UTC)', '2026-11-29');
+      expect(reads).toHaveLength(calls);
+      await userEvent.click(screen.getByRole('button', { name: 'offset' }));
+      await userEvent.click(await screen.findByRole('button', { name: back }));
+      expect(await screen.findByRole('button', { name: 'offset' })).toHaveFocus();
+      expect(screen.getByLabelText('Updated through (UTC)')).toHaveValue('2026-11-29');
+      await userEvent.click(screen.getByRole('button', { name: 'Clear dates' }));
+      expect(screen.getByLabelText('Updated from (UTC)')).toHaveFocus();
+      expect(screen.getByRole('searchbox')).toHaveValue('off');
+      expect(screen.getByLabelText(label)).toHaveValue(first);
+      change('Updated through (UTC)', '2026-11-28');
+      expect(screen.getByText('No jobs match this search and outcome.')).toBeVisible();
+      await userEvent.selectOptions(
+        screen.getByLabelText('Show jobs'),
+        view === 'stopped' ? 'decided' : 'stopped',
+      );
+      expect(screen.getByLabelText('Updated through (UTC)')).toHaveValue('');
+      await userEvent.selectOptions(screen.getByLabelText('Show jobs'), 'pending');
+      expect(screen.queryByLabelText('Updated through (UTC)')).toBeNull();
+    },
+  );
   it('keeps the pending page on return, and can go back or refresh after the queue changes', async () => {
     const first = Array.from({ length: 25 }, (_, i) => ({ ...job, id: 'review/' + i }));
     const cursor = first[24]!.id;
