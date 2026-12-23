@@ -240,6 +240,9 @@ export const en = {
   'activity.review_approved': 'Review approved',
   'activity.review_rejected': 'Review rejected',
   'activity.eventId': 'Event ID',
+  'activity.matched': 'Matches decision receipt',
+  'activity.unmatched':
+    'Could not match the decision receipt to a single activity entry. Retry to check again. Your decision is unchanged.',
   'error.invalid_job_activity': 'The service returned an unexpected activity record.',
   'review.show': 'Show jobs',
   'review.decided': 'Past decisions',
@@ -564,6 +567,9 @@ export const ja: Record<MessageKey, string> = {
   'activity.review_approved': 'レビューで承認',
   'activity.review_rejected': 'レビューで却下',
   'activity.eventId': 'イベントID',
+  'activity.matched': '判断の記録と一致',
+  'activity.unmatched':
+    '判断の記録を照合できません。履歴を再取得して確認してください。判断の内容は変わりません。',
   'error.invalid_job_activity': 'サービスから想定外の履歴が返されました。',
   'review.show': '表示するジョブ',
   'review.decided': '過去の判断',

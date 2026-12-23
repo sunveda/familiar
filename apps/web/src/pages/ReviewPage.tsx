@@ -606,7 +606,22 @@ function JobReview({
               {nextReview.label}
             </button>
           )}
-          {!busy && !error && <JobActivity key={job.status} client={client} jobId={id} />}
+          {!busy && !error && (
+            <JobActivity
+              key={job.status}
+              client={client}
+              jobId={id}
+              receipt={
+                audit && (job.status === 'approved' || job.status === 'rejected')
+                  ? {
+                      id: audit,
+                      at: job.updatedAt,
+                      kind: job.status === 'approved' ? 'review_approved' : 'review_rejected',
+                    }
+                  : undefined
+              }
+            />
+          )}
         </>
       )}
       {error ? (

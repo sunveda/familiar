@@ -165,3 +165,5 @@ In **Review**, choose **Stopped conversions** to see failed and cancelled conver
 Open a job in **Review**, including one in **Past decisions** or **Approved lessons**. Choose **Show job activity** to read the conversion and review events recorded for that job in this family. Each entry shows its event ID, kind and time, in the order the local service recorded it. To try this with the seeded demo, approve or reject `demo-job`, reopen it from **Past decisions**, and inspect the recorded decision.
 
 An empty list means the service has no qualifying events for that job. If the read fails, choose **Retry activity**. An older review service may report that activity is unavailable. **Hide job activity** closes the list. Opening it again reads the current records.
+
+When the job has a decision receipt, **Matches decision receipt** identifies the entry with its exact audit ID, decision and recorded timestamp. A reused ID, competing decision at that time or missing match shows a warning and offers **Retry activity**. Every returned entry stays in recorded order. Retrying only reads activity. It leaves the decision, consent and catalog eligibility unchanged.
