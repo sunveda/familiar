@@ -48,6 +48,50 @@ function mount(fetchImpl: FetchLike, locale: 'en' | 'ja' = 'en') {
 }
 
 describe('guardian review', () => {
+  it.each(['en', 'ja'] as const)(
+    'narrows pending reviews to an exact enrollment and keeps a vanished selection in %s',
+    async (locale) => {
+      const ja = locale === 'ja';
+      const label = ja ? '対象の登録ID（完全一致）' : 'Exact enrollment ID';
+      const near = { ...job, id: 'similar', targetEnrollmentId: 'enrollment-10' };
+      let reads = 0;
+      const calls: string[] = [];
+      mount(async (url, init) => {
+        calls.push((init?.method ?? 'GET') + ' ' + url);
+        if (url === pendingPath) return json({ familyId: 'family', jobs: [job], nextCursor: null });
+        if (url === queuePath)
+          return json({ familyId: 'family', jobs: ++reads === 1 ? [job, near] : [near] });
+        if (url === queuePath + '/job%2Fa')
+          return json({ ...job, targetEnrollmentId: near.targetEnrollmentId });
+        throw Error(url);
+      }, locale);
+      const click = async (name: string) =>
+        userEvent.click(await screen.findByRole('button', { name }));
+      const enrollment = () => screen.getByRole('combobox', { name: label });
+      await click(ja ? 'レビュー待ちをすべて検索' : 'Search all pending reviews');
+      await screen.findByRole('button', { name: 'similar' });
+      await userEvent.selectOptions(enrollment(), 'enrollment-1');
+      expect(screen.queryByRole('button', { name: 'similar' })).toBeNull();
+      await click(job.id);
+      await screen.findByRole('alert');
+      expect(screen.queryByText(near.targetEnrollmentId)).toBeNull();
+      expect(calls.filter((c) => c.includes('/job%2Fa'))).toEqual([
+        'GET ' + queuePath + '/job%2Fa',
+      ]);
+      await click(ja ? '一覧に戻る' : 'Back to queue');
+      await screen.findByText(
+        ja
+          ? '検索条件に一致するレビュー待ちのジョブはありません。'
+          : 'No pending reviews match this search.',
+      );
+      expect(enrollment()).toHaveValue('enrollment-1');
+      await userEvent.selectOptions(enrollment(), '');
+      await screen.findByRole('button', { name: 'similar' });
+      expect(reads).toBe(2);
+      expect(calls.every((c) => c.startsWith('GET ') && !c.includes('enrollment'))).toBe(true);
+    },
+  );
+
   it.each([
     ['decided', 'approved', 'rejected', 'Review decision', 'Back to past decisions'],
     ['stopped', 'failed', 'cancelled', 'Conversion outcome', 'Back to stopped conversions'],
@@ -66,6 +110,7 @@ describe('guardian review', () => {
         recent,
         selected,
         { ...selected, status: second, id: 'other' },
+        { ...selected, id: 'other-profile', targetEnrollmentId: 'enrollment-10' },
         { ...selected, id: 'older', updatedAt: '2026-11-28T23:59:59Z' },
       ];
       const reads: string[] = [];
@@ -86,6 +131,8 @@ describe('guardian review', () => {
       change('Updated through (UTC)', '2026-11-29');
       expect(screen.queryByText('recent')).toBeNull();
       expect(screen.getByText('other')).toBeVisible();
+      await userEvent.selectOptions(screen.getByLabelText('Exact enrollment ID'), 'enrollment-1');
+      expect(screen.queryByText('other-profile')).toBeNull();
       await userEvent.selectOptions(screen.getByLabelText(label), first);
       expect(screen.queryByText('other')).toBeNull();
       await userEvent.type(screen.getByRole('searchbox'), 'off');
@@ -97,6 +144,7 @@ describe('guardian review', () => {
       await userEvent.click(screen.getByRole('button', { name: 'offset' }));
       await userEvent.click(await screen.findByRole('button', { name: back }));
       expect(await screen.findByRole('button', { name: 'offset' })).toHaveFocus();
+      expect(screen.getByLabelText('Exact enrollment ID')).toHaveValue('enrollment-1');
       expect(screen.getByLabelText('Updated through (UTC)')).toHaveValue('2026-11-29');
       await userEvent.click(screen.getByRole('button', { name: 'Clear dates' }));
       expect(screen.getByLabelText('Updated from (UTC)')).toHaveFocus();
@@ -652,13 +700,17 @@ describe('guardian review', () => {
       const ja = locale === 'ja';
       const next = { ...job, id: 'lesson/next' };
       const other = { ...job, id: 'other', sourceRef: 'library:other' };
+      const near = { ...job, id: 'near', targetEnrollmentId: 'enrollment-10' };
       const calls: string[] = [];
       let decided = false;
       mount(async (url, init) => {
         calls.push((init?.method ?? 'GET') + ' ' + url);
         if (url === pendingPath) return json({ familyId: 'family', jobs: [job], nextCursor: null });
         if (url === queuePath)
-          return json({ familyId: 'family', jobs: decided ? [other, next] : [job, other, next] });
+          return json({
+            familyId: 'family',
+            jobs: decided ? [other, near, next] : [job, other, near, next],
+          });
         if (url.endsWith('/job%2Fa')) return json(job);
         if (url.endsWith('/job%2Fa/preview'))
           return json({ error: 'not_implemented', media: 'not_served', jobId: job.id }, 501);
@@ -684,6 +736,9 @@ describe('guardian review', () => {
         await button(ja ? 'レビュー待ちをすべて検索' : 'Search all pending reviews'),
       );
       await userEvent.type(await screen.findByRole('searchbox'), 'library:sample');
+      const exactLabel = ja ? '対象の登録ID（完全一致）' : 'Exact enrollment ID';
+      await userEvent.selectOptions(await screen.findByLabelText(exactLabel), 'enrollment-1');
+      expect(screen.queryByRole('button', { name: near.id })).toBeNull();
       await userEvent.click(await button(job.id));
       await userEvent.click(await button(ja ? 'デモジョブを却下' : 'Reject demo job'));
       expect(screen.queryByRole('button', { name: advance })).toBeNull();
@@ -706,6 +761,7 @@ describe('guardian review', () => {
       await userEvent.click(await button(ja ? '一覧に戻る' : 'Back to queue'));
       expect(await button(next.id)).toHaveFocus();
       expect(screen.getByRole('searchbox')).toHaveValue('library:sample');
+      expect(screen.getByLabelText(exactLabel)).toHaveValue('enrollment-1');
       expect(screen.queryByRole('button', { name: other.id })).toBeNull();
     },
   );

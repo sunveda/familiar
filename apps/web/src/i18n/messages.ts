@@ -208,6 +208,10 @@ export const en = {
   'review.queued': 'Queued lessons',
   'review.noQueued': 'No queued lessons are ready to prepare.',
   'review.searchPending': 'Search all pending reviews',
+  'review.exactEnrollment': 'Exact enrollment ID',
+  'review.allEnrollments': 'All enrollments',
+  'error.enrollment_filter_mismatch':
+    'This job no longer matches the selected enrollment. Return to the list to check again.',
   'review.closeSearch': 'Close search and return to page',
   'review.noPendingMatch': 'No pending reviews match this search.',
   'review.noQueuedMatch': 'No eligible queued lessons match this search.',
@@ -528,6 +532,10 @@ export const ja: Record<MessageKey, string> = {
   'review.queued': '変換予約済みの教材',
   'review.noQueued': 'レビュー用に準備できる予約済みの教材はありません。',
   'review.searchPending': 'レビュー待ちをすべて検索',
+  'review.exactEnrollment': '対象の登録ID（完全一致）',
+  'review.allEnrollments': 'すべての登録',
+  'error.enrollment_filter_mismatch':
+    'このジョブは選択した登録と一致しません。一覧に戻って再確認してください。',
   'review.closeSearch': '検索を閉じて元のページに戻る',
   'review.noPendingMatch': '検索条件に一致するレビュー待ちのジョブはありません。',
   'review.noQueuedMatch': '検索条件に一致する準備可能な教材はありません。',
