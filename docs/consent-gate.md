@@ -51,6 +51,12 @@ Ingest staging does **not** queue convert. After an ingest job is `staged`, conv
 
 The Python convert service checks its current enrollment and consent records on queue, start, before each mock backend stage and before publishing to guardian review. If consent is withdrawn during the last stage, it discards the stage results and records one refusal. The worker observes cancellation before dispatching the next stage. These checks see changes in the same process-local store. Propagation from the separate guardian service still needs shared persistence or delivery.
 
+### Queued job identity
+
+In the Python worker, the store remembers the family, requester, target enrollment, enrolled guardian, receipt ID and lesson reference at queue time. The requester may still select another consenting guardian in the same family. This check compares the original choice with the current records after the normal eligibility check. It leaves the shared eligibility rules unchanged.
+
+A new receipt or replacement lesson needs a fresh job. Reusing a job ID cannot overwrite the original choice. Copies of job metadata without that private in-memory record cannot run. Changes before dispatch or review cancel the job and produce a refusal under the original requester, without publishing receipt IDs or partial stage results. This compares identifiers only. Production workers will need durable, immutable source versions and receipt records.
+
 ## Abuse / rate-limit hooks
 
 Convert may take a **disabled / no-op** abuse hook after the consent gate. Real detection is not implemented. A hook must not allow a job the consent gate refused. Fail-closed consent always wins.

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from threading import RLock
-from typing import Any
+from typing import Any, NamedTuple
 
 from familiar_convert.audit import AuditLog
 
@@ -12,6 +12,17 @@ Enrollment = dict[str, Any]
 Consent = dict[str, Any]
 KidProfile = dict[str, Any]
 AuditEvent = dict[str, Any]
+
+
+class QueuedSelection(NamedTuple):
+    """Original request and receipt identifiers. Never included in public job records."""
+
+    family_id: str
+    requester_id: str
+    enrollment_id: str
+    subject_id: str
+    receipt_id: str
+    source_ref: str | None
 
 
 class ConvertStore:
@@ -27,6 +38,7 @@ class ConvertStore:
     ) -> None:
         self.lock = RLock()
         self._jobs: dict[str, Job] = {}
+        self._selections: dict[str, QueuedSelection] = {}
         self._enrollments: dict[str, Enrollment] = {}
         self._consents: dict[str, Consent] = {}
         self._kid_profiles: dict[str, KidProfile] = {}
@@ -43,8 +55,12 @@ class ConvertStore:
             self._kid_profiles[str(kid["id"])] = dict(kid)
 
     def next_id(self, prefix: str) -> str:
-        self._seq += 1
-        return f"{prefix}_{self._seq}"
+        with self.lock:
+            while True:
+                self._seq += 1
+                key = f"{prefix}_{self._seq}"
+                if key not in self._jobs:
+                    return key
 
     def list_jobs(self, family_id: str, *, kind: str | None = None) -> list[Job]:
         out: list[Job] = []
@@ -59,6 +75,18 @@ class ConvertStore:
     def get_job(self, job_id: str) -> Job | None:
         job = self._jobs.get(job_id)
         return dict(job) if job else None
+
+    def insert_queued_job(self, job: Job, selection: QueuedSelection) -> bool:
+        with self.lock:
+            key = job["id"]
+            if key in self._jobs or key in self._selections:
+                return False
+            self._jobs[key] = dict(job)
+            self._selections[key] = selection
+            return True
+
+    def queued_selection(self, job_id: str) -> QueuedSelection | None:
+        return self._selections.get(job_id)
 
     def put_job(self, job: Job) -> None:
         with self.lock:

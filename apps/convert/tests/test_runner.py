@@ -163,6 +163,83 @@ class GateBeforeBackendTests(unittest.TestCase):
         self.assertEqual(job["errorCode"], "convert_refused")
         self.assertEqual(store.list_audits_by_job("cvt_1")[-1]["kind"], "convert_refused")
 
+    def test_replacement_records_cannot_inherit_the_queued_choice(self) -> None:
+        for change in ("receipt", "subject", "enrollment", "requester", "lesson"):
+            with self.subTest(change=change):
+                store = _queued_store()
+                job = store.get_job("cvt_1")
+                if change == "receipt":
+                    store.put_consent(_consent(id="cns_new"))
+                    store.put_enrollment(_enrollment(consentRecordId="cns_new"))
+                elif change == "subject":
+                    store.put_consent(_consent(guardianId="grd_new"))
+                    store.put_enrollment(_enrollment(guardianId="grd_new"))
+                elif change == "enrollment":
+                    store.put_enrollment(_enrollment(id="enr_new"))
+                    job["targetEnrollmentId"] = "enr_new"
+                elif change == "requester":
+                    job["requestedByGuardianId"] = "grd_new"
+                else:
+                    job["sourceRef"] = "library:other"
+                store.put_job(job)
+                self._assert_refused(store)
+                event = store.list_audits_by_job("cvt_1")[-1]
+                self.assertEqual(event["actorGuardianId"], "grd_a")
+                self.assertEqual(event["metadata"]["targetEnrollmentId"], "enr_1")
+                self.assertEqual(event["metadata"]["reason"], "selection_changed")
+
+    def test_generated_id_skips_seeded_job_and_keeps_receipt_private(self) -> None:
+        store = _queued_store()
+        seed = {**store.get_job("cvt_1"), "id": "convert_1"}
+        store.put_job(seed)
+        result = queue_convert_job_in_store(
+            store, family_id="fam_1", guardian_id="grd_a", target_enrollment_id="enr_1",
+        )
+        self.assertEqual(result["value"]["job"]["id"], "convert_2")
+        self.assertEqual(store.get_job("convert_1"), seed)
+        self.assertNotIn("cns_1", str(result))
+        self.assertNotIn("cns_1", str(store.list_jobs("fam_1")))
+
+    def test_existing_id_cannot_replace_the_original_job(self) -> None:
+        store = _queued_store()
+        before = store.get_job("cvt_1")
+        repeated = queue_convert_job_in_store(
+            store, family_id="fam_1", guardian_id="grd_a", target_enrollment_id="enr_1",
+            source_ref="library:other", job_id="cvt_1",
+        )
+        self.assertFalse(repeated["ok"])
+        self.assertEqual(store.get_job("cvt_1"), before)
+        self.assertTrue(run_convert_job(store, "cvt_1", MockBackend(), family_id="fam_1")["ok"])
+
+    def test_a_job_copy_without_queue_evidence_does_not_run(self) -> None:
+        original = _queued_store()
+        store = create_memory_store(jobs=[original.get_job("cvt_1")],
+                                    enrollments=[_enrollment()], consents=[_consent()])
+        self._assert_refused(store)
+
+    def test_changed_selection_stops_the_next_stage_or_review(self) -> None:
+        for stage in ("voice", "face"):
+            with self.subTest(stage=stage):
+                store = _queued_store()
+
+                class ChangeSelection(MockBackend):
+                    def _run(self, ctx: StageContext) -> StageResult:
+                        result = super()._run(ctx)
+                        if ctx.stage == stage:
+                            store.put_consent(_consent(id="cns_new"))
+                            store.put_enrollment(_enrollment(consentRecordId="cns_new"))
+                        return result
+
+                backend = ChangeSelection()
+                result = run_convert_job(store, "cvt_1", backend, family_id="fam_1")
+                self.assertEqual(result.get("errorCode"), "convert_refused")
+                self.assertNotIn("value", result)
+                self.assertEqual(len(backend.calls), 1 if stage == "voice" else 2)
+                self.assertEqual(store.get_job("cvt_1")["status"], "cancelled")
+                refusals = [a for a in store.list_audits_by_job("cvt_1") if a["kind"] == "convert_refused"]
+                self.assertEqual(len(refusals), 1)
+                self.assertNotIn("cns_new", str(refusals))
+
     def test_revoked_consent(self) -> None:
         store = _queued_store()
         store.put_consent(_consent(revokedAt=AT))
