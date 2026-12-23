@@ -31,6 +31,8 @@ Repo: https://github.com/sunveda/familiar
 
 ## Current status (2026-12-23)
 
+- [Draft PR #111](https://github.com/sunveda/familiar/pull/111) binds staged lessons to the original consent and guardian. Approval rechecks the selection. A different lesson or replacement receipt cannot inherit the earlier approval.
+
 - [Draft PR #110](https://github.com/sunveda/familiar/pull/110) brings [#48](https://github.com/sunveda/familiar/pull/48) into the current queue, ingest handoff and locked worker transitions. The consent signer must be the enrolled guardian. Another guardian in the family can still request that enrollment.
 
 - [Draft PR #109](https://github.com/sunveda/familiar/pull/109) lets guardians search all pending reviews locally. Opening a result reads its current status. Closing search reloads the original queue page.

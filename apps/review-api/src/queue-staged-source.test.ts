@@ -300,3 +300,77 @@ for (const [reason, changed] of [
     );
   });
 }
+
+async function stagedReview(t: TestContext) {
+  const { queue, base, store } = await setup(t, async () => source);
+  const { jobId } = await (await queue('ready-for-approval')).json();
+  const headers = { 'x-family-id': 'family', 'x-guardian-id': 'reviewing-guardian' };
+  const prepare = () =>
+    fetch(base + '/families/family/jobs/' + jobId + '/prepare-demo-review', {
+      method: 'POST',
+      headers,
+    });
+  const approve = (family = 'family') =>
+    fetch(base + '/jobs/' + jobId + '/approve', {
+      method: 'POST',
+      headers: { ...headers, 'x-family-id': family, 'idempotency-key': 'approval' },
+    });
+  const catalog = async () =>
+    (await (await fetch(base + '/v1/families/family/approved-lessons', { headers })).json())
+      .lessons;
+  return { store, jobId, prepare, approve, catalog };
+}
+
+for (const change of ['signer', 'receipt', 'parent', 'source', 'permissions'] as const) {
+  test(`approval refuses a queued lesson after a change to its ${change}`, async (t) => {
+    const { store, jobId, prepare, approve, catalog } = await stagedReview(t);
+    assert.equal((await prepare()).status, 200);
+    const job = store.getJob(jobId)!;
+    if (change === 'signer') store.putConsent({ ...consent, guardianId: 'requesting-parent' });
+    if (change === 'receipt') {
+      store.putConsent({ ...consent, id: 'replacement' });
+      store.putEnrollment({ ...enrollment, consentRecordId: 'replacement' });
+    }
+    if (change === 'parent') {
+      store.putConsent({ ...consent, guardianId: 'other-parent' });
+      store.putEnrollment({ ...enrollment, guardianId: 'other-parent' });
+    }
+    if (change === 'source') store.putJob({ ...job, sourceRef: 'library:changed' });
+    if (change === 'permissions') store.putConsent({ ...consent, scopes: [] });
+    assert.equal((await approve('foreign')).status, 403);
+    assert.equal(store.getJob(jobId)?.status, 'needs_review');
+    const denied = await approve();
+    assert.equal(denied.status, 403);
+    assert.deepEqual(await denied.json(), { error: 'convert_refused', jobId });
+    assert.equal(store.getJob(jobId)?.status, 'cancelled');
+    assert.equal(store.reviewReceipts.size, 0);
+    assert.deepEqual(await catalog(), []);
+    store.putEnrollment(enrollment);
+    store.putConsent(consent);
+    assert.equal((await approve()).status, 409);
+    assert.deepEqual(
+      store.listAuditsByJob(jobId).map((event) => event.kind),
+      ['convert_queued', 'convert_refused'],
+    );
+  });
+}
+
+test('a decision receipt cannot publish a different lesson or a replacement consent', async (t) => {
+  const { store, jobId, prepare, approve, catalog } = await stagedReview(t);
+  assert.equal((await prepare()).status, 200);
+  const receipt = await (await approve()).json();
+  assert.equal(receipt.job.status, 'approved');
+  assert.equal((await catalog()).length, 1);
+  const approved = store.getJob(jobId)!;
+  store.putJob({ ...approved, sourceRef: 'library:changed' });
+  assert.deepEqual(await catalog(), []);
+  store.putJob(approved);
+  store.putConsent({ ...consent, id: 'replacement' });
+  store.putEnrollment({ ...enrollment, consentRecordId: 'replacement' });
+  assert.deepEqual(await (await approve()).json(), receipt);
+  assert.deepEqual(await catalog(), []);
+  assert.equal(
+    store.listAuditsByJob(jobId).filter((event) => event.kind === 'review_approved').length,
+    1,
+  );
+});

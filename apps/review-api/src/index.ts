@@ -60,6 +60,7 @@ function statusForFlowError(code: string): number {
       return 404;
     case 'artifact_cleanup_failed':
       return 503;
+    case 'convert_refused':
     case 'wrong_family':
       return 403;
     case 'missing_guardian':

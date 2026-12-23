@@ -712,6 +712,37 @@ describe('guardian review', () => {
     ).toBe(true);
   });
 
+  it('requires a fresh read after a consent refusal during approval', async () => {
+    let approvals = 0;
+    let previews = 0;
+    mount(async (url, init) => {
+      if (url === pendingPath) return json({ familyId: 'family', jobs: [job], nextCursor: null });
+      if (url.endsWith('/preview')) {
+        previews++;
+        return json({ error: 'not_implemented', media: 'not_served', jobId: job.id }, 501);
+      }
+      if (init?.method === 'POST') {
+        approvals++;
+        return json({ error: 'convert_refused', jobId: job.id }, 403);
+      }
+      return json(
+        approvals
+          ? { ...job, status: 'cancelled', previewReady: false, errorCode: 'convert_refused' }
+          : job,
+      );
+    });
+    await userEvent.click(await screen.findByRole('button', { name: 'job/a' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Approve demo job' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Confirm decision' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('current consent');
+    expect(screen.queryByRole('button', { name: 'Approve demo job' })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Refresh status' }));
+    expect(await screen.findByText('Cancelled')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Approve demo job' })).not.toBeInTheDocument();
+    expect(approvals).toBe(1);
+    expect(previews).toBe(1);
+  });
+
   it('requires refreshing after a lost response and shows a remotely approved job', async () => {
     let posted = 0;
     mount(async (url, init) => {

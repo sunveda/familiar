@@ -36,6 +36,11 @@ type SyntheticStorage = { syntheticSamples: EnrollmentArtifactStore; auditLog: A
  * In-memory stub store. Not production persistence.
  * Audit events go through the shared process-lifetime AuditLog.
  */
+interface LessonBinding {
+  readonly guardianId: GuardianId;
+  readonly consentId: ConsentRecordId;
+}
+
 export interface ReviewStore {
   readonly artifacts: CleanupAdapter | undefined;
   readonly syntheticSamples: Pick<EnrollmentArtifactStore, 'put'> | undefined;
@@ -56,6 +61,7 @@ export interface ReviewStore {
   auditLog: AuditLog;
   readonly conversionReceipts: ReadonlyMap<string, ConversionReceipt>;
   recordQueuedLesson(key: string, receipt: ConversionReceipt, job: Job): void;
+  queuedBinding(jobId: JobId): LessonBinding | undefined;
   isQueuedLesson(job: Job): boolean;
   reviewReceipts: Map<string, ReviewReceipt>;
 }
@@ -78,7 +84,7 @@ export function createMemoryStore(
   const consents = new Map<ConsentRecordId, ConsentRecord>();
   const recorded: AuditEvent[] = [];
   const conversionReceipts = new Map<string, ConversionReceipt>();
-  const originalLessons = new Map<JobId, Job>();
+  const originalLessons = new Map<JobId, { job: Job; binding: LessonBinding }>();
 
   for (const job of seed.jobs ?? []) {
     jobs.set(job.id, job);
@@ -96,12 +102,23 @@ export function createMemoryStore(
     auditLog,
     conversionReceipts,
     recordQueuedLesson(key, receipt, job) {
+      const profile = enrollments.get(receipt.targetEnrollmentId);
+      if (!profile) throw new Error('Missing enrollment for queued lesson');
       jobs.set(job.id, job);
-      originalLessons.set(job.id, { ...job });
+      originalLessons.set(job.id, {
+        job: { ...job },
+        binding: Object.freeze({
+          guardianId: profile.guardianId,
+          consentId: profile.consentRecordId,
+        }),
+      });
       conversionReceipts.set(key, receipt);
     },
+    queuedBinding(jobId) {
+      return originalLessons.get(jobId)?.binding;
+    },
     isQueuedLesson(job) {
-      const original = originalLessons.get(job.id);
+      const original = originalLessons.get(job.id)?.job;
       return (
         job.kind === 'convert' &&
         original !== undefined &&

@@ -20,7 +20,7 @@ import {
   type Job,
 } from '../../../packages/shared/src/index';
 
-import { currentLessonConsent } from './prepare-demo-review';
+import { currentLessonConsent, refuseChangedLesson } from './prepare-demo-review';
 import type { ReviewStore } from './store';
 
 export type GuardianJobView = Job & {
@@ -37,6 +37,7 @@ export type FlowErrorCode =
   | 'already_deleted'
   | 'wrong_family'
   | 'consent_revoked'
+  | 'convert_refused'
   | 'consent_not_bound'
   | 'missing_enrollment_scopes'
   | 'missing_required_field'
@@ -124,6 +125,12 @@ export function approveJob(
     return fail('illegal_job_status');
   }
 
+  // The local queue records its original selection. A review may stay open
+  // while the active profile or consent is replaced.
+  if (store.queuedBinding(job.id) && !currentLessonConsent(store, job)) {
+    refuseChangedLesson(store, job, actorGuardianId, at);
+    return fail('convert_refused');
+  }
   const next: Job = { ...job, status: 'approved', updatedAt: at };
   store.putJob(next);
   const event = intendedAudit('review_approved', next, actorGuardianId, at, {
