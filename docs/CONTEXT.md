@@ -31,7 +31,7 @@ Repo: https://github.com/sunveda/familiar
 
 ## Current status (2026-12-24)
 
-- [Draft PR #114](https://github.com/sunveda/familiar/pull/114) adds an on-demand family review summary. Guardians can open each list from Home. Past decisions stay visible after consent changes. The eligible lesson count reflects current consent. Stopped conversions open their read-only history.
+- [Draft PR #114](https://github.com/sunveda/familiar/pull/114) adds an on-demand family review summary. Guardians can open each list from Home. Past decisions stay visible after consent changes. The eligible lesson count reflects current consent. Stopped conversions open their read-only history. Refresh announces count changes in English or Japanese and resets the comparison after a failed read.
 
 - [Draft PR #113](https://github.com/sunveda/familiar/pull/113) lets guardians search all currently eligible approved lessons locally, then return to the same catalog page.
 

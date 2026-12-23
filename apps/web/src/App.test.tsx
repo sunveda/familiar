@@ -139,6 +139,41 @@ describe('family progress', () => {
     expect(screen.queryByRole('button', { name: label })).toBeNull();
     expect(screen.getByRole('button', { name: 'Check family progress' })).toBeInTheDocument();
   });
+  it('announces only changed counts since the last check and translates without another request', async () => {
+    start();
+    let reads = 0;
+    setup(async () =>
+      Response.json(
+        ++reads === 1
+          ? summary
+          : {
+              ...summary,
+              approved: 0,
+              needsReview: 32,
+              stoppedConversions: 6,
+            },
+      ),
+    );
+    await choose('Check family progress');
+    await screen.findByText('Eligible approved lessons (4)');
+    expect(screen.getByRole('status')).toBeEmptyDOMElement();
+    await choose('Refresh');
+    await screen.findByText('Eligible approved lessons (0)');
+    const status = screen.getByRole('status');
+    expect(status).toHaveTextContent('Awaiting review (32) increased by 1.');
+    expect(status).toHaveTextContent('Eligible approved lessons (0) decreased by 4.');
+    expect(status).toHaveTextContent('Stopped conversions (6) increased by 3.');
+    expect(status).not.toHaveTextContent(/Past decisions|Ready to prepare/);
+    await userEvent.selectOptions(screen.getByLabelText('Language'), 'ja');
+    expect(status).toHaveTextContent('現在の承認済み教材（0件）は4件減りました。');
+    expect(status).toHaveTextContent('レビュー待ち（32件）は1件増えました。');
+    expect(reads).toBe(2);
+    await userEvent.selectOptions(screen.getByRole('combobox'), 'en');
+    await choose('Refresh');
+    expect(status).toHaveTextContent('All five counts are unchanged since the last check.');
+    expect(status).not.toHaveTextContent('decreased');
+    expect(reads).toBe(3);
+  });
   it('clears previous counts before refreshing and retries without disclosing response data', async () => {
     start();
     let reads = 0;
@@ -160,6 +195,7 @@ describe('family progress', () => {
     expect(screen.queryByText(/private-id/)).toBeNull();
     await choose('Refresh');
     await screen.findByText('Eligible approved lessons (0)');
+    expect(screen.getByRole('status')).toBeEmptyDOMElement();
     await userEvent.selectOptions(screen.getByLabelText('Language'), 'ja');
     expect(screen.getByText('現在の承認済み教材（0件）')).toBeInTheDocument();
     expect(screen.getByText('失敗・取り消しになった変換（3件）')).toBeInTheDocument();

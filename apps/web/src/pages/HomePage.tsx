@@ -17,27 +17,62 @@ export function HomePage() {
   );
 }
 
+const progressLists = [
+  ['readyToPrepare', 'home.ready', 'queued'],
+  ['needsReview', 'home.pending', 'pending'],
+  ['approved', 'home.approved', 'approved'],
+  ['pastDecisions', 'home.decided', 'decided'],
+  ['stoppedConversions', 'home.stopped', 'stopped'],
+] as const;
+
+type Progress = { current: ReviewSummary; previous?: ReviewSummary };
+
 function FamilyProgress() {
   const { t } = useI18n();
   const { client } = useSettings();
   const navigation = useContext(ReviewNavigation);
-  const [state, setState] = useState<ReviewSummary | 'idle' | 'loading' | 'error'>('idle');
+  const [state, setState] = useState<Progress | 'idle' | 'loading' | 'error'>('idle');
   async function check() {
     setState('loading');
     try {
-      setState(await client.reviewSummary());
+      const current = await client.reviewSummary();
+      setState(typeof state === 'object' ? { current, previous: state.current } : { current });
     } catch {
       setState('error');
     }
   }
   if (!navigation) return null;
+  const previous = typeof state === 'object' && state.previous;
+  const changes =
+    typeof state === 'object' && previous
+      ? progressLists.flatMap(([key, label]) => {
+          const difference = state.current[key] - previous[key];
+          return difference === 0
+            ? []
+            : [
+                t(difference > 0 ? 'home.more' : 'home.fewer', {
+                  label: t(label, { count: state.current[key] }),
+                  amount: Math.abs(difference),
+                }),
+              ];
+        })
+      : null;
   return (
     <section aria-labelledby="family-progress">
       <h3 id="family-progress">{t('home.progress')}</h3>
       <button type="button" onClick={() => void check()} disabled={state === 'loading'}>
         {t(state === 'idle' ? 'home.check' : 'consent.refresh')}
       </button>
-      {state === 'loading' && <p role="status">{t('home.checking')}</p>}
+      <div role="status">
+        {state === 'loading' && <p>{t('home.checking')}</p>}
+        {changes && (
+          <p>
+            {changes.length
+              ? t('home.changed', { changes: changes.join(' ') })
+              : t('home.unchanged')}
+          </p>
+        )}
+      </div>
       {state === 'error' && (
         <p role="alert" className="err">
           {t('home.progressError')}
@@ -46,22 +81,12 @@ function FamilyProgress() {
       {typeof state === 'object' && (
         <>
           <p className="muted">{t('home.progressHint')}</p>
-          <div aria-live="polite" className="row">
-            <button type="button" onClick={() => navigation.openList('queued')}>
-              {t('home.ready', { count: state.readyToPrepare })}
-            </button>
-            <button type="button" onClick={() => navigation.openList('pending')}>
-              {t('home.pending', { count: state.needsReview })}
-            </button>
-            <button type="button" onClick={() => navigation.openList('approved')}>
-              {t('home.approved', { count: state.approved })}
-            </button>
-            <button type="button" onClick={() => navigation.openList('decided')}>
-              {t('home.decided', { count: state.pastDecisions })}
-            </button>
-            <button type="button" onClick={() => navigation.openList('stopped')}>
-              {t('home.stopped', { count: state.stoppedConversions })}
-            </button>
+          <div className="row" aria-live={changes ? 'off' : 'polite'}>
+            {progressLists.map(([key, label, list]) => (
+              <button key={key} type="button" onClick={() => navigation.openList(list)}>
+                {t(label, { count: state.current[key] })}
+              </button>
+            ))}
           </div>
         </>
       )}
