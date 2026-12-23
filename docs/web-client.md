@@ -44,6 +44,12 @@ The **Show jobs** selector switches between **Awaiting review**, **Queued lesson
 
 In **Past decisions** and **Stopped conversions**, use **Updated from (UTC)** and **Updated through (UTC)** to filter by the last status update. Both dates are inclusive. Enter just one date for an open-ended range. An offset timestamp may fall on another day in UTC. A reversed range hides results until corrected. These filters run in this tab and work together with the outcome and search text. Returning from a job reloads the list and keeps your filters. **Clear dates** preserves the other filters. Switching lists clears all three.
 
+### Check a changed job
+
+Opening a queue row or the next review checks the family, job ID, kind, lesson source, enrollment, requesting guardian and creation time against fresh details. A status change is expected. If the details describe a different job, the browser withholds the preview and controls. A direct link uses the first successful read for later checks.
+
+If a decision response describes a different job, the browser hides the receipt and next button. The request may already have reached the service. Return to the list and check the current status before deciding again.
+
 ### Find jobs for one enrollment
 
 Use **Exact enrollment ID** in **Search all pending reviews**, **Queued lessons**, **Past decisions** or **Stopped conversions**. The selector uses complete IDs from the current family list. Selecting `enrollment-1` excludes `enrollment-10` even when both match the text search. Date, outcome and text filters still apply. Jobs with no target appear only under **All enrollments**.

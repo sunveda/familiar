@@ -48,6 +48,28 @@ function mount(fetchImpl: FetchLike, locale: 'en' | 'ja' = 'en') {
 }
 
 describe('guardian review', () => {
+  it.each([
+    { sourceRef: 'library:other' },
+    { targetEnrollmentId: 'different' },
+    { requestedByGuardianId: 'another' },
+    { createdAt: '2026-11-28T01:00:01Z' },
+  ])('withholds a replaced job on an unfiltered page and retry (%j)', async (changed) => {
+    const reads: string[] = [];
+    mount(async (url) => {
+      reads.push(url);
+      if (url === pendingPath) return json({ familyId: 'family', jobs: [job], nextCursor: null });
+      if (url.endsWith('/job%2Fa')) return json({ ...job, ...changed });
+      throw Error('Unexpected request');
+    });
+    await userEvent.click(await screen.findByRole('button', { name: job.id }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('different job');
+    await userEvent.click(screen.getByRole('button', { name: 'Refresh status' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('different job');
+    expect(screen.queryByText('library:other')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Approve demo job' })).toBeNull();
+    expect(reads).toEqual([pendingPath, queuePath + '/job%2Fa', queuePath + '/job%2Fa']);
+  });
+
   it.each(['en', 'ja'] as const)(
     'narrows pending reviews to an exact enrollment and keeps a vanished selection in %s',
     async (locale) => {
@@ -766,16 +788,21 @@ describe('guardian review', () => {
     },
   );
 
-  it.each([true, false])(
-    'requires a verified receipt before continuing on the same page (verified %s)',
-    async (verified) => {
+  it.each(['valid', 'wrong subject', 'changed receipt', 'changed next job'])(
+    'checks the receipt and the next page entry before continuing (%s)',
+    async (scenario) => {
       const next = { ...job, id: 'another' };
       const writes: string[] = [];
+      const previews: string[] = [];
       mount(async (url, init) => {
         if (url === pendingPath)
           return json({ familyId: 'family', jobs: [job, next], nextCursor: null });
         if (url === queuePath + '/job%2Fa') return json(job);
-        if (url === queuePath + '/another') return json(next);
+        if (url === queuePath + '/another')
+          return json(
+            scenario === 'changed next job' ? { ...next, sourceRef: 'library:other' } : next,
+          );
+        if (url.endsWith('/preview')) previews.push(url);
         if (url.endsWith('/preview'))
           return json(
             {
@@ -788,10 +815,15 @@ describe('guardian review', () => {
         if (init?.method === 'POST' && url.endsWith('/reject')) {
           writes.push(url);
           return json({
-            job: { ...job, status: 'rejected', previewReady: false },
+            job: {
+              ...job,
+              status: 'rejected',
+              previewReady: false,
+              ...(scenario === 'changed receipt' && { sourceRef: 'library:other' }),
+            },
             intendedAudit: {
               ...rejectionAudit('audit-42'),
-              subjectRef: verified ? job.id : next.id,
+              subjectRef: scenario === 'wrong subject' ? next.id : job.id,
             },
           });
         }
@@ -803,14 +835,18 @@ describe('guardian review', () => {
       await click('Reject demo job');
       await click('Confirm decision');
       const advance = 'Open next review on this page (another)';
-      if (verified) {
+      if (scenario === 'valid') {
         await click(advance);
         await screen.findByRole('button', { name: 'Approve demo job' });
         expect(screen.queryByRole('button', { name: 'Confirm decision' })).toBeNull();
         expect(screen.queryByText(/audit-42/)).toBeNull();
         expect(screen.getByRole('heading', { name: next.id })).toHaveFocus();
       } else {
+        if (scenario === 'changed next job') await click(advance);
         await screen.findByRole('alert');
+        expect(previews).toHaveLength(1);
+        expect(screen.queryByText('library:other')).toBeNull();
+        expect(screen.queryByText(/audit-42/)).toBeNull();
         expect(screen.queryByRole('button', { name: advance })).toBeNull();
       }
       expect(writes).toEqual(['/api/jobs/job%2Fa/reject']);
