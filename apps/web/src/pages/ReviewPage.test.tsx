@@ -1275,6 +1275,57 @@ describe('recorded job activity', () => {
   const receipt = (events: unknown[]) => json({ familyId: 'family', jobId: job.id, events });
   const audit = { id: 'audit-1', kind: 'convert_refused', at: '2026-11-30T00:05:00Z' };
   it.each(['en', 'ja'] as const)(
+    'explains a missing receipt and rechecks the decision without writing in %s',
+    async (locale) => {
+      const ja = locale === 'ja';
+      const decided = { ...job, status: ja ? 'rejected' : 'approved', previewReady: false };
+      let reads = 0;
+      const requests: string[] = [];
+      mount(async (url, init) => {
+        requests.push((init?.method ?? 'GET') + ' ' + url);
+        if (url === pendingPath) return json({ familyId: 'family', jobs: [], nextCursor: null });
+        if (url === queuePath) return json({ familyId: 'family', jobs: [decided] });
+        if (url.endsWith('/job%2Fa')) {
+          reads++;
+          return json({
+            ...decided,
+            ...(!ja && { catalogStatus: 'not_listed' }),
+            ...(reads === 3 && { decisionAuditId: 'verified-receipt' }),
+          });
+        }
+        throw Error(url);
+      }, locale);
+      await userEvent.selectOptions(
+        screen.getByLabelText(ja ? '表示するジョブ' : 'Show jobs'),
+        'decided',
+      );
+      await userEvent.click(await screen.findByRole('button', { name: job.id }));
+      const missing = ja ? /判断の記録を確認できません/ : /No verified receipt is available/;
+      for (let i = 0; i < 2; i++) {
+        expect(await screen.findByText(missing)).toBeVisible();
+        expect(
+          screen.queryByText(/original approval stays|承認の記録は履歴に残ります/),
+        ).not.toBeInTheDocument();
+        expect(screen.queryByText(/Audit ID|監査ID/)).not.toBeInTheDocument();
+        await userEvent.click(
+          screen.getByRole('button', {
+            name: ja ? '判断の記録を再確認' : 'Check decision receipt again',
+          }),
+        );
+      }
+      expect(await screen.findByText(/verified-receipt/)).toBeVisible();
+      expect(screen.queryByText(missing)).not.toBeInTheDocument();
+      expect(reads).toBe(3);
+      expect(
+        requests.every(
+          (path) =>
+            path.startsWith('GET ') && !path.endsWith('/preview') && !path.endsWith('/activity'),
+        ),
+      ).toBe(true);
+    },
+  );
+
+  it.each(['en', 'ja'] as const)(
     'matches one decision receipt and warns on conflicting history in %s',
     async (locale) => {
       const ja = locale === 'ja';

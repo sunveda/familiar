@@ -31,7 +31,7 @@ Repo: https://github.com/sunveda/familiar
 
 ## Current status (2026-12-24)
 
-- [Draft PR #122](https://github.com/sunveda/familiar/pull/122) checks the recorded guardian and status change before showing a decision ID. A conflicting decision at the same recorded time withholds the receipt and lesson. Activity history remains available.
+- [Draft PR #122](https://github.com/sunveda/familiar/pull/122) checks the recorded guardian and status change before showing a decision ID. Conflicting outcomes at the same time withhold the receipt and lesson. Guardians can recheck a missing receipt without resending a decision.
 
 - [Draft PR #121](https://github.com/sunveda/familiar/pull/121) matches a guardian decision receipt to one activity entry. A missing or ambiguous record offers a read-only retry. The local demo still serves no media.
 
