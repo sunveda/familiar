@@ -114,7 +114,10 @@ describe('guardian consent receipt history', () => {
         if (!path.searchParams.has('cursor'))
           return json({ consents: [receipt], nextCursor: receipt.id });
         expect(path.searchParams.get('cursor')).toBe(receipt.id);
-        return json({ consents: [{ ...receipt, id: 'older' }], nextCursor: null });
+        return json({
+          consents: [{ ...receipt, id: 'older', grantedAt: '2025-12-31T23:59:59Z' }],
+          nextCursor: null,
+        });
       }
       const target = '/api/v1/consents/' + encodeURIComponent(receipt.id);
       if (path.pathname === target)
@@ -178,6 +181,12 @@ describe('guardian consent receipt history', () => {
   });
 
   it.each([
+    ['reversed equal-time IDs', [{ ...receipt, id: 'z' }, receipt], null],
+    [
+      'newer grant after an older one',
+      [receipt, { ...receipt, id: 'z', grantedAt: '2026-01-02T00:00:00Z' }],
+      null,
+    ],
     ['duplicate receipt', [receipt, receipt], null],
     ['oversized page', Array.from({ length: 11 }, (_, n) => ({ ...receipt, id: String(n) })), null],
     ['unknown boundary', [receipt], 'not-the-last-receipt'],
@@ -212,7 +221,7 @@ describe('guardian consent receipt history', () => {
     let repaired = false;
     mount(async (url) => {
       if (!url.includes('cursor=')) return json({ consents: [receipt], nextCursor: receipt.id });
-      const older = { ...receipt, id: 'older-receipt' };
+      const older = { ...receipt, id: 'older-receipt', grantedAt: '2025-12-31T23:59:59Z' };
       return json({ consents: repaired ? [older] : [receipt, older], nextCursor: null });
     });
     await userEvent.click(await screen.findByRole('button', { name: 'Older receipts' }));
@@ -224,6 +233,55 @@ describe('guardian consent receipt history', () => {
     repaired = true;
     await userEvent.click(screen.getByRole('button', { name: 'Refresh' }));
     expect(await screen.findByRole('button', { name: 'older-receipt' })).toBeVisible();
+  });
+
+  it('withholds a receipt repeated from two pages back even when its recorded date changes', async () => {
+    const a = { ...receipt, id: 'a' };
+    const b = { ...receipt, id: 'b' };
+    const c = { ...receipt, id: 'c' };
+    const d = { ...receipt, id: 'd' };
+    let repaired = false;
+    mount(async (url) => {
+      const cursor = new URL(url, 'http://localhost').searchParams.get('cursor');
+      if (!cursor) return json({ consents: [a, b], nextCursor: b.id });
+      if (cursor === b.id) return json({ consents: [c], nextCursor: c.id });
+      const stale = { ...a, grantedAt: '2025-12-31T23:59:59Z' };
+      return json({ consents: repaired ? [d] : [d, stale], nextCursor: null });
+    });
+    await userEvent.click(await screen.findByRole('button', { name: 'Older receipts' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Older receipts' }));
+    await screen.findByRole('alert');
+    expect(screen.queryByRole('listitem')).toBeNull();
+    repaired = true;
+    await userEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+    await screen.findByRole('button', { name: 'd' });
+    await userEvent.click(screen.getByRole('button', { name: 'Newer receipts' }));
+    await screen.findByRole('button', { name: 'c' });
+    await userEvent.click(screen.getByRole('button', { name: 'Older receipts' }));
+    await screen.findByRole('button', { name: 'd' });
+  });
+
+  it('checks exact grant time across pages after refresh and details', async () => {
+    const anchor = { ...receipt, id: 'b', grantedAt: '2026-01-01T09:00:00.000001+09:00' };
+    let older = { ...receipt, id: 'c', grantedAt: '2026-01-01T00:00:00.000002Z' };
+    mount(async (url) => {
+      const path = new URL(url, 'http://localhost');
+      if (path.pathname.endsWith('/enrollments')) return json({ enrollments: [] });
+      if (path.pathname.endsWith('/c')) return json({ consent: older });
+      if (!path.searchParams.has('cursor'))
+        return json({ consents: [anchor], nextCursor: anchor.id });
+      return json({ consents: [older], nextCursor: null });
+    });
+    await userEvent.click(await screen.findByRole('button', { name: 'Older receipts' }));
+    await screen.findByRole('alert');
+    older = { ...older, grantedAt: '2026-01-01T00:00:00.0000010Z' };
+    await userEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'c' }));
+    await screen.findByText('Guardian preview');
+    older = { ...older, id: 'a' };
+    await userEvent.click(screen.getByRole('button', { name: 'Back to receipts' }));
+    await screen.findByRole('alert');
+    expect(screen.queryByRole('listitem')).toBeNull();
   });
 
   it('refuses an active receipt returned for the withdrawn filter', async () => {
@@ -439,7 +497,7 @@ describe('granting explicit demo consent', () => {
     'restores the filtered page only before a grant attempt (submitted %s)',
     async (submit) => {
       const withdrawn = { ...receipt, revokedAt: '2026-02-01T00:00:00Z' };
-      const older = { ...withdrawn, id: 'older-withdrawn' };
+      const older = { ...withdrawn, id: 'older-withdrawn', grantedAt: '2025-12-31T23:59:59Z' };
       let writes = 0;
       mount(async (url, init) => {
         if (url.endsWith('/consent-policy')) return json(policy);

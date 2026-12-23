@@ -59,11 +59,13 @@ export interface TransitionResult {
   note?: string;
 }
 
+export type ReceiptAnchor = { id: string; grantedAt: string; ids: readonly string[] };
+
 export interface ReviewApiClient {
   health(): Promise<{ ok: boolean; service: string }>;
   consentPolicy(): Promise<ConsentPolicy>;
   grantConsent(version: string, scopes: ConsentScope[], key: string): Promise<ConsentRecordView>;
-  listReceipts(cursor: string | null, status?: ReceiptStatus): Promise<ConsentPage>;
+  listReceipts(anchors: readonly ReceiptAnchor[], status?: ReceiptStatus): Promise<ConsentPage>;
   receiptDetails(
     id: string,
   ): Promise<{ consent: ConsentRecordView; enrollments: EnrollmentView[] }>;
@@ -407,7 +409,9 @@ export function createReviewApiClient(opts: ClientOptions): ReviewApiClient {
         throw new ApiError(502, 'invalid_grant_receipt', null);
       return receipt;
     },
-    async listReceipts(cursor, status) {
+    async listReceipts(anchors, status) {
+      const last = anchors.at(-1);
+      const cursor = last?.id ?? null;
       const params = new URLSearchParams({ limit: String(receiptPageSize) });
       if (status) params.set('status', status);
       if (cursor !== null) params.set('cursor', cursor);
@@ -416,16 +420,20 @@ export function createReviewApiClient(opts: ClientOptions): ReviewApiClient {
       if (!Array.isArray(page?.consents) || page.consents.length > receiptPageSize)
         throw new ApiError(502, 'invalid_receipt_list', null);
 
-      const ids = new Set<string>();
+      const ids = new Set(anchors.flatMap((anchor) => anchor.ids));
+      let previous = last && recordedPosition(last.id, last.grantedAt);
       for (const row of page.consents) {
         if (
           !validReceipt(row) ||
           !row.id.trim() ||
-          row.id === cursor ||
           ids.has(row.id) ||
           (status && (row.revokedAt === null) !== (status === 'active'))
         )
           throw new ApiError(502, 'invalid_receipt_list', null);
+        const position = recordedPosition(row.id, row.grantedAt);
+        if (previous && compareNewestFirst(previous, position) >= 0)
+          throw new ApiError(502, 'invalid_receipt_list', null);
+        previous = position;
         ids.add(row.id);
       }
       if (
