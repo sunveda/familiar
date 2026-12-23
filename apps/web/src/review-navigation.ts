@@ -1,4 +1,5 @@
 import { createContext } from 'react';
+import type { IngestJob } from './api/ingest';
 import type { RecordedPosition } from '../../../packages/shared/src/recorded-position';
 
 export interface CatalogAnchor {
@@ -8,7 +9,13 @@ export interface CatalogAnchor {
 }
 
 export type ReviewSelection =
-  | { id: string; from: 'sources'; sourceKey: string; sourceAnchors: string[] }
+  | {
+      id: string;
+      from: 'sources';
+      sourceKey: string;
+      sourceAnchors: string[];
+      sourceStatus?: IngestJob['status'] | '';
+    }
   | { id: string; from: 'approved'; catalogAnchors: CatalogAnchor[] };
 
 /** Selection stays in the current guardian session. Its origin determines the review controls. */

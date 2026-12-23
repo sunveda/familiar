@@ -94,7 +94,9 @@ After an uncertain response, choose **Refresh** to reload the current page. Whil
 
 ### Browse a family's source history
 
-Open **Lesson sources** to see the ten most recent family registrations. Choose **Older sources** to continue and **Newer sources** to return a page. From page three onward, choose **Back to newest sources** to fetch the latest family registrations in one step. The list heading receives focus. Staging updates the lesson where it appears. Registering a new source returns you to the newest page and shows the confirmed job ID. If a later registration pushes that source beyond the first ten, its receipt still offers the next action for that source.
+Open **Lesson sources** to see the ten most recent family registrations. Choose **Older sources** to continue and **Newer sources** to return a page. From page three onward, choose **Back to newest sources** to fetch the latest family registrations in one step. The list heading receives focus. With all statuses selected, staging updates the lesson in place. Registering a new source returns you to the newest page and shows the confirmed job ID. If a later registration pushes that source beyond the first ten, its receipt still offers the next action for that source.
+
+Choose **Source status** to see only **Queued**, **Staged** or **Failed** registrations across the family history. Changing the filter starts at the newest matches. Returning from Review keeps the same filter and page. Staging a queued source refreshes the filtered page and leaves the confirmed receipt above the list, where you can still choose a parent profile. Choose **All statuses** to clear the filter.
 
 **Refresh** retries the page you were reading. If the ingest service restarted and no longer recognizes that page, choose **Back to newest sources** to load the current history. The newer ingest service supplies ten rows per request. With an older service, the client reads the family list and displays it locally in the same newest-first pages. [Ingest paging API in PR #69](https://github.com/sunveda/familiar/pull/69).
 

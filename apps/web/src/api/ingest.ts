@@ -63,9 +63,13 @@ export function createIngestClient(options: ClientOptions) {
     async list(): Promise<IngestJob[]> {
       return (await readList(familyPath)).jobs;
     },
-    async listPage(cursor?: string): Promise<{ jobs: IngestJob[]; nextCursor: string | null }> {
+    async listPage(
+      cursor?: string,
+      status?: IngestJob['status'],
+    ): Promise<{ jobs: IngestJob[]; nextCursor: string | null }> {
       const params = new URLSearchParams({ limit: String(pageSize) });
       if (cursor !== undefined) params.set('cursor', cursor);
+      if (status) params.set('status', status);
       const { body, jobs } = await readList(familyPath + '?' + params);
       const ids = new Set(jobs.map((row) => row.id));
       if (ids.size !== jobs.length || jobs.some((row) => !row.id.trim()))
@@ -75,6 +79,7 @@ export function createIngestClient(options: ClientOptions) {
         const { nextCursor } = body;
         if (
           jobs.length > pageSize ||
+          (status && jobs.some((row) => row.status !== status)) ||
           (cursor !== undefined && ids.has(cursor)) ||
           (nextCursor !== null &&
             (typeof nextCursor !== 'string' ||
@@ -92,9 +97,12 @@ export function createIngestClient(options: ClientOptions) {
       if (end < 0 || (cursor !== undefined && !cursor.trim())) {
         throw new ApiError(400, 'invalid_ingest_cursor', { error: 'invalid_ingest_cursor' });
       }
-      const start = Math.max(0, end - pageSize);
-      const page = jobs.slice(start, end).reverse();
-      return { jobs: page, nextCursor: start > 0 ? jobs[start]!.id : null };
+      const eligible = jobs.slice(0, end).filter((row) => !status || row.status === status);
+      const page = eligible.slice(-pageSize).reverse();
+      return {
+        jobs: page,
+        nextCursor: eligible.length > pageSize ? page[page.length - 1]!.id : null,
+      };
     },
     async register(sourceRef: string, key: string) {
       const body = receipt(
