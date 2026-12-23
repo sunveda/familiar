@@ -268,26 +268,35 @@ test('preparation authenticates, scopes the family, requires an empty body and c
   }
 });
 
-test('a consent change between queueing and preparation cancels the job and a retry cannot revive it', async (t) => {
-  const { queue, base, store } = await setup(t, async () => source);
-  const { jobId } = await (await queue('changed-consent')).json();
-  store.putConsent({ ...consent, scopes: [] });
-  const headers = { 'x-family-id': 'family', 'x-guardian-id': 'requesting-parent' };
-  const view = await (await fetch(base + '/jobs/' + jobId, { headers })).json();
-  assert.equal(Object.hasOwn(view, 'canPrepareDemoReview'), false);
-  const prepare = () =>
-    fetch(base + '/families/family/jobs/' + jobId + '/prepare-demo-review', {
-      method: 'POST',
-      headers,
-    });
-  const refused = await prepare();
-  assert.equal(refused.status, 403);
-  assert.deepEqual(await refused.json(), { error: 'convert_refused' });
-  assert.equal(store.getJob(jobId)?.status, 'cancelled');
-  store.putConsent(consent);
-  assert.equal((await prepare()).status, 409);
-  assert.deepEqual(
-    store.listAuditsByJob(jobId).map((event) => event.kind),
-    ['convert_queued', 'convert_refused'],
-  );
-});
+for (const [reason, changed] of [
+  ['permissions removed', { ...consent, scopes: [] }],
+  ['requester replaces signer', { ...consent, guardianId: 'requesting-parent' }],
+  [
+    'invalid scope',
+    { ...consent, scopes: [...consent.scopes, 1] as unknown as ConsentRecord['scopes'] },
+  ],
+] satisfies [string, ConsentRecord][]) {
+  test(`preparation cancels a queued job with changed consent (${reason}) and retries cannot revive it`, async (t) => {
+    const { queue, base, store } = await setup(t, async () => source);
+    const { jobId } = await (await queue('changed-consent')).json();
+    store.putConsent(changed);
+    const headers = { 'x-family-id': 'family', 'x-guardian-id': 'requesting-parent' };
+    const view = await (await fetch(base + '/jobs/' + jobId, { headers })).json();
+    assert.equal(Object.hasOwn(view, 'canPrepareDemoReview'), false);
+    const prepare = () =>
+      fetch(base + '/families/family/jobs/' + jobId + '/prepare-demo-review', {
+        method: 'POST',
+        headers,
+      });
+    const refused = await prepare();
+    assert.equal(refused.status, 403);
+    assert.deepEqual(await refused.json(), { error: 'convert_refused' });
+    assert.equal(store.getJob(jobId)?.status, 'cancelled');
+    store.putConsent(consent);
+    assert.equal((await prepare()).status, 409);
+    assert.deepEqual(
+      store.listAuditsByJob(jobId).map((event) => event.kind),
+      ['convert_queued', 'convert_refused'],
+    );
+  });
+}
