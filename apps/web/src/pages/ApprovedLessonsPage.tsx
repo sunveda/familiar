@@ -41,9 +41,17 @@ function Catalog({
   const [anchors, setAnchors] = useState<CatalogAnchor[]>(() =>
     origin?.from === 'approved' ? origin.catalogAnchors : [],
   );
+  const [search, setSearch] = useState<string | null>(
+    origin?.from === 'approved' ? (origin.catalogSearch ?? null) : null,
+  );
+  const searching = search !== null;
+  const searchInput = useRef<HTMLInputElement>(null);
   const [result, setResult] = useState<ApprovedLessonPage | { error: unknown }>();
   const returnToLesson = useRef(origin?.from === 'approved' ? origin.id : undefined);
   const decisionButton = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (searching && returnToLesson.current === undefined) searchInput.current?.focus();
+  }, [searching]);
   useEffect(() => {
     if (!result || 'error' in result || returnToLesson.current === undefined) return;
     returnToLesson.current = undefined;
@@ -54,6 +62,11 @@ function Catalog({
     let current = true;
     async function read() {
       try {
+        if (searching) {
+          const lessons = await client.listApprovedLessons();
+          if (current) setResult({ lessons, nextCursor: null });
+          return;
+        }
         const anchor = anchors.at(-1);
         const page = await client.listApprovedLessonsPage(anchor?.cursor, anchor?.after);
         if (!current) return;
@@ -71,7 +84,7 @@ function Catalog({
     return () => {
       current = false;
     };
-  }, [client, anchors]);
+  }, [client, anchors, searching]);
 
   function showPage(nextAnchors: CatalogAnchor[]) {
     if (nextAnchors.at(-1) !== anchors.at(-1)) returnToLesson.current = undefined;
@@ -86,6 +99,12 @@ function Catalog({
     result.error instanceof ApiError &&
     (result.error.code === 'network_error' || result.error.status >= 500);
   const page = result && 'lessons' in result ? result : undefined;
+  const query = search?.trim();
+  const visible = query
+    ? page?.lessons.filter(
+        ({ jobId, sourceRef }) => jobId.includes(query) || sourceRef.includes(query),
+      )
+    : page?.lessons;
   const last = page?.lessons.at(-1);
   const older =
     page?.nextCursor && last
@@ -100,15 +119,30 @@ function Catalog({
     <>
       <p>{t('approved.description')}</p>
       <div className="row">
-        <button type="button" disabled={!result} onClick={() => showPage([])}>
-          {t(anchors.length ? 'approved.newest' : 'consent.refresh')}
+        <button
+          type="button"
+          disabled={!result}
+          onClick={() => showPage(searching ? [...anchors] : [])}
+        >
+          {t(!searching && anchors.length ? 'approved.newest' : 'consent.refresh')}
         </button>
-        {anchors.length > 0 && (page || canRetryPage) && (
+        <button
+          type="button"
+          onClick={() => {
+            returnToLesson.current = undefined;
+            setResult(undefined);
+            setSearch(searching ? null : '');
+            if (searching) heading.current?.focus();
+          }}
+        >
+          {t(searching ? 'review.closeSearch' : 'approved.searchAll')}
+        </button>
+        {!searching && anchors.length > 0 && (page || canRetryPage) && (
           <button type="button" onClick={() => showPage([...anchors])}>
             {t(canRetryPage ? 'approved.retryPage' : 'approved.refreshPage')}
           </button>
         )}
-        {anchors.length > 0 && (
+        {!searching && anchors.length > 0 && (
           <button type="button" disabled={!result} onClick={() => showPage(anchors.slice(0, -1))}>
             {t('approved.newer')}
           </button>
@@ -119,6 +153,26 @@ function Catalog({
           </button>
         )}
       </div>
+      {searching && (
+        <label>
+          {t('approved.searchLabel')}
+          <input
+            type="search"
+            autoComplete="off"
+            ref={searchInput}
+            value={search}
+            onChange={(event) => {
+              returnToLesson.current = undefined;
+              setSearch(event.target.value);
+            }}
+          />
+        </label>
+      )}
+      {searching && page && !!visible?.length && (
+        <p role="status">
+          {t('approved.matches', { shown: visible.length, total: page.lessons.length })}
+        </p>
+      )}
       {!result ? (
         <p role="status">{t('approved.loading')}</p>
       ) : 'error' in result ? (
@@ -126,7 +180,11 @@ function Catalog({
           {errorMessage(result.error, t)}
         </p>
       ) : !result.lessons.length ? (
-        <p role="status">{t(anchors.length ? 'approved.emptyPage' : 'approved.empty')}</p>
+        <p role="status">
+          {t(!searching && anchors.length ? 'approved.emptyPage' : 'approved.empty')}
+        </p>
+      ) : !visible?.length ? (
+        <p role="status">{t('approved.noMatch')}</p>
       ) : (
         <table className="approved-lessons" aria-labelledby="approved-title">
           <thead>
@@ -137,7 +195,7 @@ function Catalog({
             </tr>
           </thead>
           <tbody>
-            {result.lessons.map((lesson) => (
+            {visible.map((lesson) => (
               <tr key={lesson.jobId}>
                 <td>{lesson.sourceRef}</td>
                 <td>
@@ -155,6 +213,7 @@ function Catalog({
                           id: lesson.jobId,
                           from: 'approved',
                           catalogAnchors: anchors,
+                          ...(searching && { catalogSearch: search }),
                         })
                       }
                     >

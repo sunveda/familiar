@@ -29,7 +29,9 @@ Repo: https://github.com/sunveda/familiar
 - **Auth:** stub tenancy only (`docs/auth-tenancy.md`). Production IdP / OIDC / JWT **blocked**
 - Safety rails required: consent records, enrollment scope, fail-closed family checks — see README + CONTRIBUTING
 
-## Current status (2026-12-23)
+## Current status (2026-12-24)
+
+- [Draft PR #113](https://github.com/sunveda/familiar/pull/113) lets guardians search all currently eligible approved lessons locally, then return to the same catalog page.
 
 - [Draft PR #112](https://github.com/sunveda/familiar/pull/112) keeps the original lesson, requester, enrollment, guardian and consent receipt fixed through both mock stages and handoff to review.
 - [Draft PR #111](https://github.com/sunveda/familiar/pull/111) binds staged lessons to the original consent and guardian. Approval rechecks the selection. A different lesson or replacement receipt cannot inherit the earlier approval.

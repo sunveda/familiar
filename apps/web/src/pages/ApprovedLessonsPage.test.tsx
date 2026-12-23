@@ -64,6 +64,7 @@ it('shows approved metadata in order and clears unavailable approvals during a r
   const refresh = main.getByRole('button', { name: 'Refresh' });
   expect(main.getAllByRole('button')).toEqual([
     refresh,
+    main.getByRole('button', { name: 'Search all approved lessons' }),
     main.getByRole('button', { name: 'View review decision for ' + newest.jobId }),
     main.getByRole('button', { name: 'View review decision for ' + earlier.jobId }),
   ]);
@@ -527,4 +528,102 @@ it('withholds repeated jobs across distant pages even after a decision, retry or
   await screen.findByText('second-00');
   await userEvent.click(screen.getByRole('button', { name: 'Back to newest lessons' }));
   await screen.findByText('first-09');
+});
+
+const allLessons = endpoint(familyId).split('?')[0];
+const catalog = (lessons: (typeof newest)[]) =>
+  Response.json({ familyId, lessons, media: 'not_served' });
+const clickButton = async (name: string) =>
+  userEvent.click(await screen.findByRole('button', { name }));
+
+it('searches every eligible lesson locally from an older page and rechecks that page on close', async () => {
+  const first = Array.from({ length: 25 }, (_, i) => ({
+    ...newest,
+    jobId: 'first-' + String(i).padStart(2, '0'),
+  }));
+  const calls: string[] = [];
+  let olderReads = 0;
+  mount(async (url, init) => {
+    calls.push(init?.method + ' ' + url);
+    if (url === endpoint(familyId)) return response(familyId, first, 'older');
+    if (url === endpoint(familyId, 'older'))
+      return response(familyId, ++olderReads === 1 ? [earlier] : []);
+    if (url === allLessons) return catalog([...first, earlier]);
+    throw new Error('Unexpected request');
+  });
+  await clickButton('Approved lessons');
+  await clickButton('Older lessons');
+  await screen.findByText(earlier.sourceRef);
+  await clickButton('Search all approved lessons');
+  const input = screen.getByRole('searchbox', { name: 'Job ID or source reference' });
+  expect(input).toHaveFocus();
+  await screen.findByText('Matching lessons: 26 of 26');
+  await userEvent.type(input, ' first-09 ');
+  expect(screen.getByText('first-09')).toBeInTheDocument();
+  expect(screen.getByText('Matching lessons: 1 of 26')).toBeInTheDocument();
+  await userEvent.clear(input);
+  await userEvent.type(input, 'invalid/lesson');
+  expect(screen.getByText(earlier.jobId)).toBeInTheDocument();
+  expect(screen.queryByText('first-09')).toBeNull();
+  await userEvent.type(input, 'private-query');
+  expect(screen.getByText('No approved lessons match your search.')).toBeInTheDocument();
+  expect(screen.queryByRole('table')).toBeNull();
+  expect(JSON.stringify(localStorage)).not.toContain('private-query');
+  await clickButton('Close search and return to page');
+  await screen.findByRole('button', { name: 'Refresh this page' });
+  expect(screen.queryByRole('searchbox')).toBeNull();
+  expect(screen.queryByRole('table')).toBeNull();
+  expect(calls).toEqual(
+    [endpoint(familyId), endpoint(familyId, 'older'), allLessons, endpoint(familyId, 'older')].map(
+      (url) => 'GET ' + url,
+    ),
+  );
+});
+
+it('restores the search and focus on return and drops newly ineligible results', async () => {
+  let reads = 0;
+  mount(async (url) => {
+    if (url === endpoint(familyId)) return response(familyId, [newest]);
+    if (url === allLessons) return catalog(++reads === 3 ? [newest] : [newest, earlier]);
+    return Response.json({ error: 'job_not_found' }, { status: 404 });
+  });
+  await clickButton('Approved lessons');
+  await clickButton('Search all approved lessons');
+  await userEvent.type(screen.getByRole('searchbox'), 'older');
+  const name = 'View review decision for older';
+  for (const attempt of [1, 2]) {
+    await clickButton(name);
+    await clickButton('Back to approved lessons');
+    expect(screen.getByRole('searchbox')).toHaveValue('older');
+    if (attempt === 1) expect(await screen.findByRole('button', { name })).toHaveFocus();
+  }
+  await screen.findByText('No approved lessons match your search.');
+  expect(screen.queryByRole('table')).toBeNull();
+  expect(reads).toBe(3);
+});
+
+it('clears matches on refresh, rejects another family and ignores a late search after closing', async () => {
+  let finish!: (response: Response) => void;
+  let reads = 0;
+  mount(async (url) => {
+    if (url === endpoint(familyId)) return response(familyId, [newest]);
+    if (++reads === 1) return catalog([earlier]);
+    if (reads === 2)
+      return Response.json({ familyId: 'another', lessons: [earlier], media: 'not_served' });
+    return new Promise((resolve) => {
+      finish = resolve;
+    });
+  });
+  await clickButton('Approved lessons');
+  await clickButton('Search all approved lessons');
+  await screen.findByText(earlier.jobId);
+  await clickButton('Refresh');
+  await screen.findByRole('alert');
+  expect(screen.queryByRole('table')).toBeNull();
+  await clickButton('Refresh');
+  await clickButton('Close search and return to page');
+  await screen.findByText(newest.jobId);
+  await act(async () => finish(catalog([earlier])));
+  expect(screen.queryByText(earlier.jobId)).toBeNull();
+  expect(screen.getByText(newest.jobId)).toBeInTheDocument();
 });
