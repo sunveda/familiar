@@ -31,6 +31,8 @@ Repo: https://github.com/sunveda/familiar
 
 ## Current status (2026-12-23)
 
+- [Draft PR #104](https://github.com/sunveda/familiar/pull/104) lets guardians refresh an older approved lessons page in place. The catalog hides previous results during the eligibility check and offers a separate return to the newest approvals.
+
 - [Draft PR #103](https://github.com/sunveda/familiar/pull/103) lets guardians return directly from the third or any older page to a refreshed list of the newest family sources. The first page becomes the new starting point for browsing.
 
 - Guardians who open a conversion job from a lesson source receipt can return to the original page of family sources. The list refreshes and focuses the matching source when available.
