@@ -31,6 +31,8 @@ Repo: https://github.com/sunveda/familiar
 
 ## Current status (2026-12-24)
 
+- [Draft PR #121](https://github.com/sunveda/familiar/pull/121) matches a guardian decision receipt to one activity entry. A missing or ambiguous record offers a read-only retry. The local demo still serves no media.
+
 - [Draft PR #120](https://github.com/sunveda/familiar/pull/120) checks links from conversion receipts and approved lessons before showing a job. The source, confirmed target and requester or approval time must still match.
 
 - [Draft PR #119](https://github.com/sunveda/familiar/pull/119) checks the selected job against fresh details and decision receipts. A changed lesson or enrollment blocks the preview or receipt even without a search filter.

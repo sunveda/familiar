@@ -1274,6 +1274,68 @@ describe('recorded job activity', () => {
   const activityPath = '/api/v1/families/family/jobs/job%2Fa/activity';
   const receipt = (events: unknown[]) => json({ familyId: 'family', jobId: job.id, events });
   const audit = { id: 'audit-1', kind: 'convert_refused', at: '2026-11-30T00:05:00Z' };
+  it.each(['en', 'ja'] as const)(
+    'matches one decision receipt and warns on conflicting history in %s',
+    async (locale) => {
+      const ja = locale === 'ja';
+      const status = ja ? 'rejected' : 'approved';
+      const decided = { ...job, status, previewReady: false };
+      const event = {
+        id: 'decision-6',
+        kind: ja ? 'review_rejected' : 'review_approved',
+        at: job.updatedAt,
+      };
+      const history = [
+        [],
+        [{ ...event, id: 'other' }],
+        [{ ...event, at: '2026-11-28T02:00:01Z' }],
+        [{ ...event, kind: ja ? 'review_approved' : 'review_rejected' }],
+        [event, event],
+        [event, { ...audit, id: event.id }],
+        [event, { ...event, id: 'other' }],
+        [audit, event],
+      ];
+      const requests: string[] = [];
+      mount(async (url, init) => {
+        requests.push(init?.method + ' ' + url);
+        if (url === pendingPath) return json({ familyId: 'family', jobs: [], nextCursor: null });
+        if (url === queuePath) return json({ familyId: 'family', jobs: [decided] });
+        if (url.endsWith('/job%2Fa')) return json({ ...decided, decisionAuditId: event.id });
+        if (url === activityPath) return receipt(history.shift()!);
+        throw Error(url);
+      }, locale);
+      await userEvent.selectOptions(
+        screen.getByLabelText(ja ? '表示するジョブ' : 'Show jobs'),
+        'decided',
+      );
+      await userEvent.click(await screen.findByRole('button', { name: job.id }));
+      const show = await screen.findByRole('button', {
+        name: ja ? 'ジョブの履歴を表示' : 'Show job activity',
+      });
+      const initial = requests.length;
+      const matched = ja ? '判断の記録と一致' : 'Matches decision receipt';
+      await userEvent.click(show);
+      const area = within(
+        screen.getByRole('region', { name: ja ? 'ジョブの記録' : 'Recorded job activity' }),
+      );
+      for (let attempt = 0; attempt < 7; attempt++) {
+        expect(await area.findByRole('alert')).toHaveTextContent(
+          ja ? '判断の記録を照合できません' : 'Could not match the decision receipt',
+        );
+        expect(area.queryByText(matched)).toBeNull();
+        if (attempt === 4) expect(area.getAllByRole('listitem')).toHaveLength(2);
+        await userEvent.click(
+          area.getByRole('button', { name: ja ? '履歴を再取得' : 'Retry activity' }),
+        );
+      }
+      const mark = await area.findByText(matched);
+      expect(mark.closest('li')).toHaveTextContent(event.id);
+      expect(area.getAllByRole('listitem')[0]).toHaveTextContent(audit.id);
+      expect(area.queryByRole('alert')).toBeNull();
+      expect(requests.slice(initial)).toEqual(Array(8).fill('GET ' + activityPath));
+    },
+  );
+
   it('loads historical activity on demand, tolerates an unavailable endpoint and retries only the activity read', async () => {
     const actions: string[] = [];
     let attempts = 0;
