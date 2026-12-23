@@ -16,7 +16,7 @@ export type ReviewSelection =
       sourceAnchors: string[];
       sourceStatus?: IngestJob['status'] | '';
     }
-  | { id: string; from: 'approved'; catalogAnchors: CatalogAnchor[] };
+  | { id: string; from: 'approved'; catalogAnchors: CatalogAnchor[]; catalogSearch?: string };
 
 /** Selection stays in the current guardian session. Its origin determines the review controls. */
 export const ReviewNavigation = createContext<{
