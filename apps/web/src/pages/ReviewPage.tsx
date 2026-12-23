@@ -3,7 +3,10 @@ import {
   compareNewestFirst,
   recordedPosition,
 } from '../../../../packages/shared/src/recorded-position';
-import { isStoppedConversion } from '../../../../packages/shared/src/stopped-conversion';
+import {
+  isPastDecision,
+  isStoppedConversion,
+} from '../../../../packages/shared/src/review-history';
 import { ApiError, type ReviewApiClient } from '../api/client';
 import type { GuardianJobView } from '../api/types';
 import { errorMessage } from '../errors';
@@ -56,11 +59,7 @@ const emptyOutcome = {
 
 function historyJobs(jobs: GuardianJobView[], view: 'decided' | 'stopped') {
   return jobs
-    .filter((job) =>
-      view === 'stopped'
-        ? isStoppedConversion(job)
-        : job.status === 'approved' || job.status === 'rejected',
-    )
+    .filter((job) => (view === 'stopped' ? isStoppedConversion(job) : isPastDecision(job)))
     .map((job) => ({ job, position: recordedPosition(job.id, job.updatedAt) }))
     .sort((a, b) => compareNewestFirst(a.position, b.position))
     .map(({ job }) => job);

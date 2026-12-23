@@ -18,7 +18,7 @@ export type ReviewSelection =
     }
   | { id: string; from: 'approved'; catalogAnchors: CatalogAnchor[]; catalogSearch?: string };
 
-export type ReviewQueue = 'pending' | 'queued' | 'stopped';
+export type ReviewQueue = 'pending' | 'queued' | 'stopped' | 'decided';
 
 /** Selection stays in the current guardian session. Its origin determines the review controls. */
 export const ReviewNavigation = createContext<{

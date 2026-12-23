@@ -207,7 +207,12 @@ test('a staged conversion reaches guardian review once and keeps its explicit de
   const prepare = () =>
     fetch(jobsUrl + '/' + jobId + '/prepare-demo-review', { method: 'POST', headers });
   const jobUrl = base + '/jobs/' + jobId;
-  async function checkCounts(readyToPrepare: number, needsReview: number, approved: number) {
+  async function checkCounts(
+    readyToPrepare: number,
+    needsReview: number,
+    approved: number,
+    pastDecisions: number,
+  ) {
     const response = await fetch(base + '/v1/families/family/review-summary', { headers });
     assert.equal(response.status, 200);
     assert.deepEqual(await response.json(), {
@@ -216,10 +221,11 @@ test('a staged conversion reaches guardian review once and keeps its explicit de
       readyToPrepare,
       needsReview,
       stoppedConversions: 0,
+      pastDecisions,
       approved,
     });
   }
-  await checkCounts(1, 0, 0);
+  await checkCounts(1, 0, 0, 0);
   const queued = await (await fetch(jobUrl, { headers })).json();
   assert.equal(queued.canPrepareDemoReview, true);
   const queuedList = await (await fetch(jobsUrl + '?status=queued', { headers })).json();
@@ -243,16 +249,16 @@ test('a staged conversion reaches guardian review once and keeps its explicit de
   assert.equal(store.listJobs('family').length, 1);
   const ready = await (await fetch(jobsUrl + '?status=needs_review', { headers })).json();
   assert.deepEqual(ready.jobs, [first.job]);
-  await checkCounts(0, 1, 0);
+  await checkCounts(0, 1, 0, 0);
   assert.equal((await fetch(jobUrl + '/preview', { headers })).status, 501);
   for (const event of store.listAuditsByJob(jobId)) assert.notEqual(event.kind, 'review_approved');
   const approved = await fetch(jobUrl + '/approve', { method: 'POST', headers });
   assert.equal(approved.status, 200);
   assert.equal((await prepare()).status, 409);
   assert.equal(store.getJob(jobId)?.status, 'approved');
-  await checkCounts(0, 0, 1);
+  await checkCounts(0, 0, 1, 1);
   store.putEnrollment({ ...enrollment, status: 'revoked', revokedAt: enrollment.createdAt });
-  await checkCounts(0, 0, 0);
+  await checkCounts(0, 0, 0, 1);
 });
 
 test('preparation authenticates, scopes the family, requires an empty body and checks queue provenance', async (t) => {

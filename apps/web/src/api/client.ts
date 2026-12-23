@@ -65,6 +65,7 @@ export interface ReviewSummary {
   readyToPrepare: number;
   needsReview: number;
   stoppedConversions: number;
+  pastDecisions: number;
   approved: number;
 }
 
@@ -380,17 +381,19 @@ export function createReviewApiClient(opts: ClientOptions): ReviewApiClient {
         status !== 200 ||
         summary?.familyId !== scopedFamilyId ||
         summary.media !== 'not_served' ||
-        Object.keys(summary).length !== 6 ||
+        Object.keys(summary).length !== 7 ||
         ![
           summary.readyToPrepare,
           summary.needsReview,
           summary.stoppedConversions,
+          summary.pastDecisions,
           summary.approved,
-        ].every((count) => Number.isSafeInteger(count) && count >= 0)
+        ].every((count) => Number.isSafeInteger(count) && count >= 0) ||
+        summary.approved > summary.pastDecisions
       )
         throw new ApiError(502, 'invalid_review_summary', null);
-      const { readyToPrepare, needsReview, stoppedConversions, approved } = summary;
-      return { readyToPrepare, needsReview, stoppedConversions, approved };
+      const { readyToPrepare, needsReview, stoppedConversions, pastDecisions, approved } = summary;
+      return { readyToPrepare, needsReview, stoppedConversions, pastDecisions, approved };
     },
     async health() {
       const r = await request('GET', '/health');

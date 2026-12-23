@@ -6,7 +6,7 @@
  * blocked — not an IdP/OIDC/JWT verifier. Family isolation: assertSameFamily.
  */
 
-import { isStoppedConversion } from '../../../packages/shared/src/stopped-conversion';
+import { isPastDecision, isStoppedConversion } from '../../../packages/shared/src/review-history';
 import guardianContract from '../../../api/openapi.json';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 
@@ -159,7 +159,9 @@ export function createRouter(
         let readyToPrepare = 0;
         let needsReview = 0;
         let stoppedConversions = 0;
+        let pastDecisions = 0;
         for (const job of store.listJobs(ctx.familyId)) {
+          if (isPastDecision(job)) pastDecisions++;
           if (isStoppedConversion(job)) stoppedConversions++;
           if (job.status === 'needs_review') needsReview++;
           if (job.status === 'queued' && toJobView(job, store).canPrepareDemoReview)
@@ -170,6 +172,7 @@ export function createRouter(
           readyToPrepare,
           needsReview,
           stoppedConversions,
+          pastDecisions,
           approved: eligibleLessons(store, ctx.familyId).size,
           media: 'not_served',
         });

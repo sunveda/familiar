@@ -56,6 +56,9 @@ function FamilyProgress() {
             <button type="button" onClick={() => navigation.openList('approved')}>
               {t('home.approved', { count: state.approved })}
             </button>
+            <button type="button" onClick={() => navigation.openList('decided')}>
+              {t('home.decided', { count: state.pastDecisions })}
+            </button>
             <button type="button" onClick={() => navigation.openList('stopped')}>
               {t('home.stopped', { count: state.stoppedConversions })}
             </button>

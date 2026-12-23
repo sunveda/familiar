@@ -2769,6 +2769,11 @@
             "minimum": 0,
             "description": "Jobs in the pending review queue."
           },
+          "pastDecisions": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Approved and rejected jobs in history, including approvals no longer eligible for the catalog."
+          },
           "stoppedConversions": {
             "type": "integer",
             "minimum": 0,
@@ -2787,6 +2792,7 @@
           "familyId",
           "readyToPrepare",
           "needsReview",
+          "pastDecisions",
           "stoppedConversions",
           "approved",
           "media"
