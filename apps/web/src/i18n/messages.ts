@@ -10,6 +10,11 @@ export const en = {
   'nav.approved': 'Approved lessons',
   'approved.searchAll': 'Search all approved lessons',
   'approved.searchLabel': 'Job ID or source reference',
+  'approved.from': 'Approved from (UTC)',
+  'approved.through': 'Approved through (UTC)',
+  'approved.clearDates': 'Clear dates',
+  'approved.invalidRange':
+    'Start date must be on or before the end date. Use years from 0001 through 9999.',
   'approved.matches': 'Matching lessons: {shown} of {total}',
   'approved.noMatch': 'No approved lessons match your search.',
   'approved.description': 'This catalog shows lesson details only. Playback is unavailable.',
@@ -324,6 +329,11 @@ export const ja: Record<MessageKey, string> = {
   'nav.approved': '承認済みの教材',
   'approved.searchAll': '承認済みの教材をすべて検索',
   'approved.searchLabel': 'ジョブIDまたは教材の参照元',
+  'approved.from': '承認日（開始・UTC）',
+  'approved.through': '承認日（終了・UTC）',
+  'approved.clearDates': '日付をクリア',
+  'approved.invalidRange':
+    '開始日は終了日以前にしてください。年は0001年から9999年の範囲で指定してください。',
   'approved.matches': '全{total}件中{shown}件が一致しました',
   'approved.noMatch': '検索条件に一致する承認済みの教材はありません。',
   'approved.description': 'この一覧には教材の情報のみ表示されます。動画や音声は再生できません。',
