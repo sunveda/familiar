@@ -78,7 +78,7 @@ function Queue({
     initialJob?.from === 'approved' ? 'decided' : initialJob ? 'queued' : 'pending',
   );
   const [outcome, setOutcome] = useState<'all' | keyof typeof emptyOutcome>('all');
-  const [historySearch, setHistorySearch] = useState('');
+  const [jobSearch, setJobSearch] = useState('');
   const [anchors, setAnchors] = useState<QueueAnchor[]>([]);
   const [page, setPage] = useState<{ jobs: GuardianJobView[]; nextCursor: string | null }>();
   const [selected, setSelected] = useState(initialJob?.id ?? null);
@@ -166,10 +166,10 @@ function Queue({
     cause instanceof ApiError &&
     (cause.status === 0 || [408, 429, 500, 502, 503, 504].includes(cause.status));
   const nextCursor = page?.nextCursor;
-  const query = historySearch.trim();
+  const query = jobSearch.trim();
   const reasonQuery = query.toLowerCase();
   const visible = page?.jobs.filter((job) => {
-    if (view === 'queued') return canPrepare(job);
+    if (view === 'queued' && !canPrepare(job)) return false;
     if (view === 'pending') return job.status === 'needs_review';
     const reason = view === 'stopped' ? cancellationReasonKey(job) : null;
     return (
@@ -180,6 +180,13 @@ function Queue({
         (reason && t(reason).toLowerCase().includes(reasonQuery)))
     );
   });
+  function emptyLabel() {
+    if (view === 'pending' && anchors.length) return 'review.emptyPage' as const;
+    if (view === 'queued' && query) return 'review.noQueuedMatch' as const;
+    if (readOnly && query) return 'review.noSearchResults' as const;
+    if (readOnly && outcome !== 'all') return emptyOutcome[outcome];
+    return queueLabels[view].empty;
+  }
   return (
     <>
       <label>
@@ -193,7 +200,7 @@ function Queue({
             setError(undefined);
             setAnchors([]);
             setOutcome('all');
-            setHistorySearch('');
+            setJobSearch('');
             setView(event.target.value as typeof view);
           }}
         >
@@ -225,15 +232,15 @@ function Queue({
           </select>
         </label>
       )}
-      {readOnly && (
+      {view !== 'pending' && (
         <label>
           {t(view === 'stopped' ? 'review.stoppedSearch' : 'review.historySearch')}
           <input
             type="search"
-            value={historySearch}
+            value={jobSearch}
             onChange={(event) => {
               returningJob.current = null;
-              setHistorySearch(event.target.value);
+              setJobSearch(event.target.value);
             }}
           />
         </label>
@@ -245,17 +252,7 @@ function Queue({
       ) : !visible ? (
         <p role="status">{t('review.loading')}</p>
       ) : !visible.length ? (
-        <p role="status">
-          {t(
-            view === 'pending' && anchors.length
-              ? 'review.emptyPage'
-              : readOnly && query
-                ? 'review.noSearchResults'
-                : readOnly && outcome !== 'all'
-                  ? emptyOutcome[outcome]
-                  : queueLabels[view].empty,
-          )}
-        </p>
+        <p role="status">{t(emptyLabel())}</p>
       ) : (
         <ul className="review-list">
           {visible.map((job) => (
@@ -267,19 +264,17 @@ function Queue({
               >
                 {job.id}
               </button>
+              {readOnly && <span>{t(`status.${job.status}`)}</span>}
+              {view === 'stopped' && <CancellationReason job={job} />}
+              {view !== 'pending' && job.sourceRef && (
+                <span>
+                  {t('review.source')} · {job.sourceRef}
+                </span>
+              )}
               {readOnly && (
-                <>
-                  <span>{t(`status.${job.status}`)}</span>
-                  {view === 'stopped' && <CancellationReason job={job} />}
-                  {job.sourceRef && (
-                    <span>
-                      {t('review.source')} · {job.sourceRef}
-                    </span>
-                  )}
-                  <span>
-                    {t('review.updated')} · <time dateTime={job.updatedAt}>{job.updatedAt}</time>
-                  </span>
-                </>
+                <span>
+                  {t('review.updated')} · <time dateTime={job.updatedAt}>{job.updatedAt}</time>
+                </span>
               )}
               <span>
                 {t('review.enrollment')} · {job.targetEnrollmentId ?? '—'}

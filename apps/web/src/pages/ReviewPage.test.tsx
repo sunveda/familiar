@@ -796,6 +796,77 @@ async function openQueued() {
 }
 
 describe('prepare a queued demo for guardian review', () => {
+  it.each(['en', 'ja'] as const)(
+    'searches eligible queued lessons locally in %s and rechecks access on return',
+    async (locale) => {
+      const ja = locale === 'ja';
+      const label = ja ? '表示するジョブ' : 'Show jobs';
+      const query = ja
+        ? 'ジョブID、ソース参照、または登録ID'
+        : 'Job ID, source reference or enrollment ID';
+      const noMatch = ja
+        ? '検索条件に一致する準備可能な教材はありません。'
+        : 'No eligible queued lessons match this search.';
+      const selected = {
+        ...queued,
+        id: 'math-lesson',
+        sourceRef: 'library:算数',
+        targetEnrollmentId: 'parent-2',
+      };
+      const requests: string[] = [];
+      let cancelled = false;
+      mount(async (url, init) => {
+        requests.push((init?.method ?? 'GET') + ' ' + url);
+        if (url === pendingPath) return json({ familyId: 'family', jobs: [], nextCursor: null });
+        if (url === queuePath)
+          return json({
+            familyId: 'family',
+            jobs: [
+              queued,
+              cancelled
+                ? { ...selected, status: 'cancelled', canPrepareDemoReview: undefined }
+                : selected,
+              { ...selected, id: 'unavailable', canPrepareDemoReview: undefined },
+            ],
+          });
+        if (url === queuePath + '/math-lesson') return json(selected);
+        throw new Error('Unexpected request');
+      }, locale);
+      await userEvent.selectOptions(screen.getByLabelText(label), 'queued');
+      await screen.findByRole('button', { name: selected.id });
+      const input = screen.getByRole('searchbox', { name: query });
+      for (const text of ['math-', 'parent-2', ' 算数 ']) {
+        await userEvent.clear(input);
+        await userEvent.type(input, text);
+        expect(screen.getAllByRole('listitem')).toHaveLength(1);
+        expect(screen.getByRole('listitem')).toHaveTextContent('library:算数');
+        expect(screen.getByRole('listitem')).toHaveTextContent('parent-2');
+        expect(screen.queryByRole('button', { name: 'unavailable' })).toBeNull();
+      }
+      expect(requests).toEqual(['GET ' + pendingPath, 'GET ' + queuePath]);
+      await userEvent.click(screen.getByRole('button', { name: selected.id }));
+      await screen.findByText(selected.sourceRef);
+      cancelled = true;
+      await userEvent.click(
+        screen.getByRole('button', { name: ja ? '一覧に戻る' : 'Back to queue' }),
+      );
+      await screen.findByText(noMatch);
+      expect(screen.getByRole('searchbox', { name: query })).toHaveValue(' 算数 ');
+      expect(screen.queryByRole('listitem')).toBeNull();
+      await userEvent.selectOptions(screen.getByLabelText(label), 'pending');
+      expect(screen.queryByRole('searchbox')).toBeNull();
+      await userEvent.selectOptions(screen.getByLabelText(label), 'queued');
+      await screen.findByRole('button', { name: queued.id });
+      expect(screen.getByRole('searchbox', { name: query })).toHaveValue('');
+      expect(requests.slice(2)).toEqual([
+        'GET ' + queuePath + '/math-lesson',
+        'GET ' + queuePath,
+        'GET ' + pendingPath,
+        'GET ' + queuePath,
+      ]);
+    },
+  );
+
   it('offers only eligible queued lessons and enters the existing review without recording a decision', async () => {
     const posts: string[] = [];
     let previews = 0;
