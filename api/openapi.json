@@ -2648,7 +2648,7 @@
             "type": "string",
             "minLength": 1,
             "pattern": "\\S",
-            "description": "ID of the first matching guardian decision from needs_review. Omitted when approval and rejection conflict at the job update time."
+            "description": "ID of the first matching guardian decision from needs_review. The recorded timestamp must match the job update exactly. Omitted when approval and rejection conflict at that instant, including across UTC offsets."
           }
         },
         "required": [

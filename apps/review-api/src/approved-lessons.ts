@@ -2,6 +2,7 @@ import {
   compareNewestFirst,
   isAuditTime,
   recordedPosition,
+  sameRecordedInstant,
   type RecordedPosition,
 } from './audit-time';
 import { isExternalSourceRef, type AuditEvent, type Job } from '../../../packages/shared/src/index';
@@ -28,12 +29,17 @@ function recordedDecision(
     if (
       event.familyId !== job.familyId ||
       event.subjectRef !== job.id ||
-      event.at !== job.updatedAt ||
       (event.kind !== 'review_approved' && event.kind !== 'review_rejected')
     )
       continue;
-    if (event.kind !== expected) return;
+    // An equivalent clock reading can contradict a decision, but cannot
+    // substitute for the exact timestamp required on its original receipt.
+    if (event.kind !== expected) {
+      if (isAuditTime(event.at) && sameRecordedInstant(event.at, job.updatedAt)) return;
+      continue;
+    }
     if (
+      event.at === job.updatedAt &&
       event.id.trim() &&
       event.actorGuardianId?.trim() &&
       event.metadata.previousStatus === 'needs_review' &&

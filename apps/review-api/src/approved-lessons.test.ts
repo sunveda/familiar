@@ -159,6 +159,7 @@ test('a decision receipt requires a guardian and the recorded transition before 
     for (const bad of [
       { id: 'system', actorGuardianId: null },
       { id: 'blank', actorGuardianId: '   ' },
+      { id: 'different-timestamp-text', at: '2026-10-01T11:00:00Z' },
       { id: 'missing-transition', metadata: {} as AuditEvent['metadata'] },
       { id: 'wrong-transition', metadata: { previousStatus: 'queued', newStatus: job.status } },
     ]) {
@@ -198,6 +199,8 @@ test('opposing review decisions at the current update time withhold the receipt 
     for (const entries of [
       [event, opposite],
       [opposite, event],
+      [event, { ...opposite, at: '2026-10-01T11:00:00Z' }],
+      [{ ...opposite, at: '2026-10-01T05:30:00.000000-05:30' }, event],
     ]) {
       const store = fixture();
       store.putJob(job);
@@ -209,6 +212,26 @@ test('opposing review decisions at the current update time withhold the receipt 
       assert.deepEqual(approvedLessons(store, family).lessons, []);
     }
   }
+});
+
+test('a decision one fractional digit later does not contradict an earlier approval', () => {
+  const store = fixture();
+  store.putJob(review('fraction'));
+  const approval = approveJob(store, 'fraction', latest, owner, family);
+  assert.ok(approval.ok);
+  assert.ok(
+    store.recordIntendedAudit({
+      ...approval.value.intendedAudit,
+      id: 'later',
+      at: '2026-10-01T11:00:00.00000000001Z',
+      kind: 'review_rejected',
+      metadata: { previousStatus: 'needs_review', newStatus: 'rejected' },
+    }).ok,
+  );
+  assert.deepEqual(
+    approvedLessons(store, family).lessons.map((row) => row.jobId),
+    ['fraction'],
+  );
 });
 
 test('catalog sorts recorded approvals by instant and stable ID; inaccurate or absent evidence is excluded', () => {
@@ -482,6 +505,7 @@ test('catalog pages validate scoped cursors and limits after authorization, with
     store.recordIntendedAudit({
       ...firstApproval,
       id: 'conflicting-rejection',
+      at: '2026-10-01T11:00:00Z',
       kind: 'review_rejected',
       metadata: { previousStatus: 'needs_review', newStatus: 'rejected' },
     }).ok,

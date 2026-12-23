@@ -1344,7 +1344,16 @@ describe('recorded job activity', () => {
         [event, event],
         [event, { ...audit, id: event.id }],
         [event, { ...event, id: 'other' }],
-        [audit, event],
+        [
+          event,
+          {
+            ...event,
+            id: 'opposite',
+            at: '2026-11-28T11:00:00.000+09:00',
+            kind: ja ? 'review_approved' : 'review_rejected',
+          },
+        ],
+        [audit, event, { ...event, id: 'later', at: '2026-11-28T11:00:00.000000001+09:00' }],
       ];
       const requests: string[] = [];
       mount(async (url, init) => {
@@ -1369,7 +1378,7 @@ describe('recorded job activity', () => {
       const area = within(
         screen.getByRole('region', { name: ja ? 'ジョブの記録' : 'Recorded job activity' }),
       );
-      for (let attempt = 0; attempt < 7; attempt++) {
+      for (let attempt = 0; attempt < 8; attempt++) {
         expect(await area.findByRole('alert')).toHaveTextContent(
           ja ? '判断の記録を照合できません' : 'Could not match the decision receipt',
         );
@@ -1383,7 +1392,7 @@ describe('recorded job activity', () => {
       expect(mark.closest('li')).toHaveTextContent(event.id);
       expect(area.getAllByRole('listitem')[0]).toHaveTextContent(audit.id);
       expect(area.queryByRole('alert')).toBeNull();
-      expect(requests.slice(initial)).toEqual(Array(8).fill('GET ' + activityPath));
+      expect(requests.slice(initial)).toEqual(Array(9).fill('GET ' + activityPath));
     },
   );
 

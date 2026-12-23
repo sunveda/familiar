@@ -9,6 +9,7 @@ export function isAuditTime(value: string): boolean {
 
 export {
   recordedPosition,
+  sameRecordedInstant,
   compareNewestFirst,
   type RecordedPosition,
 } from '../../../packages/shared/src/recorded-position';
