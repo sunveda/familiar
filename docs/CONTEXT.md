@@ -31,7 +31,9 @@ Repo: https://github.com/sunveda/familiar
 
 ## Current status (2026-12-23)
 
-- Guardians can filter the full family lesson history by queued, staged or failed status. The ingest stub applies the filter within the family before limiting results, using the paging work from [draft #69](https://github.com/sunveda/familiar/pull/69). Returning from Review keeps the filter and page. The demo processes metadata only.
+- [Draft PR #109](https://github.com/sunveda/familiar/pull/109) lets guardians search all pending reviews locally. Opening a result reads its current status. Closing search reloads the original queue page.
+
+- [Draft PR #108](https://github.com/sunveda/familiar/pull/108) lets guardians filter the full family lesson history by queued, staged or failed status. The ingest stub applies the filter within the family before limiting results, using the paging work from [draft #69](https://github.com/sunveda/familiar/pull/69). Returning from Review keeps the filter and page. The demo processes metadata only.
 
 - [Draft PR #107](https://github.com/sunveda/familiar/pull/107) checks the order of consent receipts across pages and withholds a page that repeats a prior receipt, even if its grant time changed.
 

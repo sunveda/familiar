@@ -78,6 +78,8 @@ function Queue({
     initialJob?.from === 'approved' ? 'decided' : initialJob ? 'queued' : 'pending',
   );
   const [outcome, setOutcome] = useState<'all' | keyof typeof emptyOutcome>('all');
+  const [searchPending, setSearchPending] = useState(false);
+  const paged = view === 'pending' && !searchPending;
   const [jobSearch, setJobSearch] = useState('');
   const [anchors, setAnchors] = useState<QueueAnchor[]>([]);
   const [page, setPage] = useState<{ jobs: GuardianJobView[]; nextCursor: string | null }>();
@@ -104,13 +106,19 @@ function Queue({
     setPage(undefined);
     async function read() {
       try {
-        const result =
-          view === 'pending'
-            ? await client.listPendingJobsPage(anchors.at(-1)?.cursor)
-            : { jobs: await client.listJobs(), nextCursor: null };
+        const result = paged
+          ? await client.listPendingJobsPage(anchors.at(-1)?.cursor)
+          : { jobs: await client.listJobs(), nextCursor: null };
         if (!current) return;
-        if (result.jobs.some((job) => anchors.some((anchor) => anchor.jobIds.has(job.id))))
+        if (paged && result.jobs.some((job) => anchors.some((anchor) => anchor.jobIds.has(job.id))))
           throw new ApiError(502, 'invalid_job_list', null);
+        if (searchPending) {
+          setPage({
+            jobs: result.jobs.filter((job) => job.status === 'needs_review'),
+            nextCursor: null,
+          });
+          return;
+        }
         setPage(
           view === 'decided' || view === 'stopped'
             ? { jobs: historyJobs(result.jobs, view), nextCursor: null }
@@ -124,7 +132,7 @@ function Queue({
     return () => {
       current = false;
     };
-  }, [client, selected, view, anchors]);
+  }, [client, selected, view, anchors, paged, searchPending]);
 
   const readOnly = view === 'decided' || view === 'stopped';
   if (selected !== null) {
@@ -161,7 +169,7 @@ function Queue({
   }
   const cause = error?.cause;
   const canRetryPage =
-    view === 'pending' &&
+    paged &&
     anchors.length > 0 &&
     cause instanceof ApiError &&
     (cause.status === 0 || [408, 429, 500, 502, 503, 504].includes(cause.status));
@@ -170,7 +178,7 @@ function Queue({
   const reasonQuery = query.toLowerCase();
   const visible = page?.jobs.filter((job) => {
     if (view === 'queued' && !canPrepare(job)) return false;
-    if (view === 'pending') return job.status === 'needs_review';
+    if (view === 'pending' && job.status !== 'needs_review') return false;
     const reason = view === 'stopped' ? cancellationReasonKey(job) : null;
     return (
       (outcome === 'all' || job.status === outcome) &&
@@ -181,7 +189,8 @@ function Queue({
     );
   });
   function emptyLabel() {
-    if (view === 'pending' && anchors.length) return 'review.emptyPage' as const;
+    if (searchPending && query) return 'review.noPendingMatch' as const;
+    if (paged && anchors.length) return 'review.emptyPage' as const;
     if (view === 'queued' && query) return 'review.noQueuedMatch' as const;
     if (readOnly && query) return 'review.noSearchResults' as const;
     if (readOnly && outcome !== 'all') return emptyOutcome[outcome];
@@ -200,6 +209,7 @@ function Queue({
             setError(undefined);
             setAnchors([]);
             setOutcome('all');
+            setSearchPending(false);
             setJobSearch('');
             setView(event.target.value as typeof view);
           }}
@@ -232,7 +242,21 @@ function Queue({
           </select>
         </label>
       )}
-      {view !== 'pending' && (
+      {view === 'pending' && (
+        <button
+          type="button"
+          onClick={() => {
+            returningJob.current = null;
+            setPage(undefined);
+            setError(undefined);
+            setJobSearch('');
+            setSearchPending(!searchPending);
+          }}
+        >
+          {t(searchPending ? 'review.closeSearch' : 'review.searchPending')}
+        </button>
+      )}
+      {!paged && (
         <label>
           {t(view === 'stopped' ? 'review.stoppedSearch' : 'review.historySearch')}
           <input
@@ -266,7 +290,7 @@ function Queue({
               </button>
               {readOnly && <span>{t(`status.${job.status}`)}</span>}
               {view === 'stopped' && <CancellationReason job={job} />}
-              {view !== 'pending' && job.sourceRef && (
+              {!paged && job.sourceRef && (
                 <span>
                   {t('review.source')} · {job.sourceRef}
                 </span>
@@ -288,7 +312,7 @@ function Queue({
           {t('review.retryPage')}
         </button>
       )}
-      {anchors.length > 0 && (
+      {paged && anchors.length > 0 && (
         <button type="button" onClick={() => showPage(anchors.slice(0, -1))}>
           {t('review.previous')}
         </button>
@@ -306,7 +330,15 @@ function Queue({
           {t('review.next')}
         </button>
       )}
-      <button type="button" onClick={() => showPage([], readOnly && error !== undefined)}>
+      <button
+        type="button"
+        onClick={() =>
+          showPage(
+            searchPending ? [...anchors] : [],
+            (readOnly || searchPending) && error !== undefined,
+          )
+        }
+      >
         {t('review.refresh')}
       </button>
     </>
