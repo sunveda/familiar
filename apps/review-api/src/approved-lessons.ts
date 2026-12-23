@@ -4,7 +4,7 @@ import {
   recordedPosition,
   type RecordedPosition,
 } from './audit-time';
-import { isExternalSourceRef, type AuditEvent } from '../../../packages/shared/src/index';
+import { isExternalSourceRef, type AuditEvent, type Job } from '../../../packages/shared/src/index';
 import { currentLessonConsent } from './prepare-demo-review';
 import type { ReviewStore } from './store';
 
@@ -14,42 +14,70 @@ interface ApprovedLesson {
   approvedAt: string;
 }
 
-function isGuardianApproval(event: AuditEvent): event is AuditEvent & { subjectRef: string } {
-  return (
-    event.kind === 'review_approved' &&
-    !!event.actorGuardianId?.trim() &&
-    !!event.subjectRef?.trim() &&
-    event.metadata.previousStatus === 'needs_review' &&
-    event.metadata.newStatus === 'approved' &&
-    isAuditTime(event.at)
-  );
+// Keep the first verified receipt for repeated approvals, but never choose
+// between conflicting review outcomes by their order in the log.
+function recordedDecision(
+  job: Pick<Job, 'familyId' | 'id' | 'updatedAt' | 'status'>,
+  events: AuditEvent[],
+): AuditEvent | undefined {
+  if (job.status !== 'approved' && job.status !== 'rejected') return;
+  if (!job.id.trim() || !isAuditTime(job.updatedAt)) return;
+  const expected = job.status === 'approved' ? 'review_approved' : 'review_rejected';
+  let decision: AuditEvent | undefined;
+  for (const event of events) {
+    if (
+      event.familyId !== job.familyId ||
+      event.subjectRef !== job.id ||
+      event.at !== job.updatedAt ||
+      (event.kind !== 'review_approved' && event.kind !== 'review_rejected')
+    )
+      continue;
+    if (event.kind !== expected) return;
+    if (
+      event.id.trim() &&
+      event.actorGuardianId?.trim() &&
+      event.metadata.previousStatus === 'needs_review' &&
+      event.metadata.newStatus === job.status
+    )
+      decision ??= event;
+  }
+  return decision;
 }
 
 /** Family-facing metadata requires both a guardian's recorded decision and current consent. */
-export function eligibleLessons(store: ReviewStore, familyId: string, jobId?: string) {
+export function reviewEvidence(store: ReviewStore, job: Job, events: AuditEvent[]) {
+  const decision = recordedDecision(job, events);
+  if (
+    decision?.kind !== 'review_approved' ||
+    job.kind !== 'convert' ||
+    job.status !== 'approved' ||
+    !job.sourceRef ||
+    !isExternalSourceRef(job.sourceRef) ||
+    !currentLessonConsent(store, job)
+  )
+    return { decision };
+  return { decision, lesson: { jobId: job.id, sourceRef: job.sourceRef, approvedAt: decision.at } };
+}
+
+export function eligibleLessons(store: ReviewStore, familyId: string) {
   const lessons = new Map<string, ApprovedLesson>();
-  const audits =
-    jobId === undefined ? store.listAuditsByFamily(familyId) : store.listAuditsByJob(jobId);
-  for (const event of audits) {
+  const byJob = new Map<string, AuditEvent[]>();
+  for (const event of store.listAuditsByFamily(familyId)) {
     if (
       event.familyId !== familyId ||
-      !isGuardianApproval(event) ||
-      (jobId !== undefined && event.subjectRef !== jobId)
+      !event.subjectRef?.trim() ||
+      (event.kind !== 'review_approved' && event.kind !== 'review_rejected')
     )
       continue;
-    const job = store.getJob(event.subjectRef);
-    if (
-      !job ||
-      job.familyId !== familyId ||
-      job.kind !== 'convert' ||
-      job.status !== 'approved' ||
-      job.updatedAt !== event.at ||
-      !job.sourceRef ||
-      !isExternalSourceRef(job.sourceRef) ||
-      !currentLessonConsent(store, job)
-    )
-      continue;
-    lessons.set(job.id, { jobId: job.id, sourceRef: job.sourceRef, approvedAt: event.at });
+    const events = byJob.get(event.subjectRef) ?? [];
+    events.push(event);
+    byJob.set(event.subjectRef, events);
+  }
+  for (const [id, events] of byJob) {
+    const job = store.getJob(id);
+    if (!job || job.familyId !== familyId || job.id !== id) continue;
+    const { lesson } = reviewEvidence(store, job, events);
+    if (lesson) lessons.set(job.id, lesson);
   }
   return lessons;
 }
@@ -90,15 +118,10 @@ function readCursor(
   )
     return;
   // A revoked lesson can still supply an anchor through its original decision.
-  const known = store
-    .listAuditsByJob(jobId)
-    .some(
-      (event) =>
-        event.familyId === familyId &&
-        event.subjectRef === jobId &&
-        event.at === approvedAt &&
-        isGuardianApproval(event),
-    );
+  const known = recordedDecision(
+    { familyId, id: jobId, updatedAt: approvedAt, status: 'approved' },
+    store.listAuditsByJob(jobId),
+  );
   return known ? recordedPosition(jobId, approvedAt) : undefined;
 }
 

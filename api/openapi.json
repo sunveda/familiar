@@ -2648,7 +2648,7 @@
             "type": "string",
             "minLength": 1,
             "pattern": "\\S",
-            "description": "ID of the matching recorded approval or rejection when available."
+            "description": "ID of the first matching guardian decision from needs_review. Omitted when approval and rejection conflict at the job update time."
           }
         },
         "required": [
