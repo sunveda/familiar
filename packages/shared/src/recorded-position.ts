@@ -22,3 +22,8 @@ export function compareNewestFirst(a: RecordedPosition, b: RecordedPosition): nu
   if (a.fraction !== b.fraction) return a.fraction > b.fraction ? -1 : 1;
   return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
 }
+
+/** Both timestamps must have passed clock and date validation. */
+export function sameRecordedInstant(a: string, b: string): boolean {
+  return a === b || compareNewestFirst(recordedPosition('', a), recordedPosition('', b)) === 0;
+}

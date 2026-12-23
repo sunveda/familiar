@@ -558,6 +558,7 @@ function JobReview({
     }
   }
 
+  const missingReceipt = job && isPastDecision(job) && !audit;
   return (
     <div className="review-detail">
       <button type="button" disabled={busy} onClick={back}>
@@ -587,9 +588,11 @@ function JobReview({
               <p role="status">
                 {t(job.catalogStatus === 'listed' ? 'review.listed' : 'review.notListed')}
               </p>
-              <button type="button" onClick={() => setRefresh((n) => n + 1)}>
-                {t('review.refreshCatalog')}
-              </button>
+              {!missingReceipt && (
+                <button type="button" onClick={() => setRefresh((n) => n + 1)}>
+                  {t('review.refreshCatalog')}
+                </button>
+              )}
             </div>
           )}
           {!readOnly && !error && canPrepare(job) && (
@@ -599,6 +602,16 @@ function JobReview({
                 {t('review.prepare')}
               </button>
             </>
+          )}
+          {missingReceipt && !busy && !error && (
+            <div>
+              <p className="warn" role="status">
+                {t('review.noReceipt')}
+              </p>
+              <button type="button" onClick={() => setRefresh((n) => n + 1)}>
+                {t('review.refreshReceipt')}
+              </button>
+            </div>
           )}
           {audit && <p role="status">{t('review.recorded', { id: audit })}</p>}
           {nextReview && !readOnly && !busy && !error && audit && isPastDecision(job) && (

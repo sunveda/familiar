@@ -282,8 +282,10 @@ export const en = {
   'review.empty': 'No jobs are waiting for review.',
   'review.refresh': 'Refresh status',
   'review.listed': 'This lesson was in the approved catalog at the last check.',
-  'review.notListed':
-    'This lesson was absent from the approved catalog at the last check. The original approval stays in the history.',
+  'review.notListed': 'This lesson was absent from the approved catalog at the last check.',
+  'review.noReceipt':
+    'No verified receipt is available for this decision. Checking again will not resubmit it.',
+  'review.refreshReceipt': 'Check decision receipt again',
   'review.refreshCatalog': 'Check catalog status again',
   'review.back': 'Back to queue',
   'review.status': 'Status',
@@ -609,8 +611,9 @@ export const ja: Record<MessageKey, string> = {
   'review.empty': 'レビュー待ちのジョブはありません。',
   'review.refresh': '状態を再取得',
   'review.listed': '前回の確認時、この教材は承認済み教材の一覧にありました。',
-  'review.notListed':
-    '前回の確認時、この教材は承認済み教材の一覧にありませんでした。承認の記録は履歴に残ります。',
+  'review.notListed': '前回の確認時、この教材は承認済み教材の一覧にありませんでした。',
+  'review.noReceipt': '判断の記録を確認できません。再確認しても判断は再送信されません。',
+  'review.refreshReceipt': '判断の記録を再確認',
   'review.refreshCatalog': '一覧への掲載状況を再確認',
   'review.back': '一覧に戻る',
   'review.status': '状態',

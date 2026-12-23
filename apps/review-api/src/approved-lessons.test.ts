@@ -10,7 +10,7 @@ import {
   type Job,
 } from '../../../packages/shared/src/index';
 import { approvedLessons } from './approved-lessons';
-import { approveJob } from './flow';
+import { approveJob, getFamilyJob, rejectJob } from './flow';
 import { createRouter } from './index';
 import { createMemoryStore } from './store';
 
@@ -143,6 +143,95 @@ test('a recorded guardian approval appears only while the consent and enrollment
   assert.deepEqual(await read(), empty);
   assert.equal(await membership(), 'not_listed');
   assert.equal(store.getJob(job.id)?.status, 'approved');
+});
+
+test('a decision receipt requires a guardian and the recorded transition before disclosing its ID', () => {
+  for (const decide of [approveJob, rejectJob]) {
+    const source = fixture();
+    source.putJob(review('lesson'));
+    const result = decide(source, 'lesson', latest, 'reviewer', family);
+    assert.ok(result.ok);
+    const event = result.value.intendedAudit;
+    const job = source.getJob('lesson');
+    assert.ok(job);
+    const store = fixture();
+    store.putJob(job);
+    for (const bad of [
+      { id: 'system', actorGuardianId: null },
+      { id: 'blank', actorGuardianId: '   ' },
+      { id: 'different-timestamp-text', at: '2026-10-01T11:00:00Z' },
+      { id: 'missing-transition', metadata: {} as AuditEvent['metadata'] },
+      { id: 'wrong-transition', metadata: { previousStatus: 'queued', newStatus: job.status } },
+    ]) {
+      assert.ok(store.recordIntendedAudit({ ...event, ...bad }).ok);
+    }
+    const detail = () => {
+      const response = getFamilyJob(store, job.id, family);
+      assert.ok(response.ok);
+      return response.value;
+    };
+    assert.equal(detail().decisionAuditId, undefined);
+    assert.equal(approvedLessons(store, family).lessons.length, 0);
+    assert.ok(store.recordIntendedAudit(event).ok);
+    assert.equal(detail().decisionAuditId, event.id);
+    assert.equal(approvedLessons(store, family).lessons.length, decide === approveJob ? 1 : 0);
+  }
+});
+
+test('opposing review decisions at the current update time withhold the receipt and lesson in either order', () => {
+  for (const decide of [approveJob, rejectJob]) {
+    const source = fixture();
+    source.putJob(review('lesson'));
+    const result = decide(source, 'lesson', latest, 'reviewer', family);
+    assert.ok(result.ok);
+    const event = result.value.intendedAudit;
+    const job = source.getJob('lesson');
+    assert.ok(job);
+    const opposite = {
+      ...event,
+      id: 'opposite',
+      kind: decide === approveJob ? 'review_rejected' : 'review_approved',
+      metadata: {
+        previousStatus: 'needs_review',
+        newStatus: decide === approveJob ? 'rejected' : 'approved',
+      },
+    } as const;
+    for (const entries of [
+      [event, opposite],
+      [opposite, event],
+      [event, { ...opposite, at: '2026-10-01T11:00:00Z' }],
+      [{ ...opposite, at: '2026-10-01T05:30:00.000000-05:30' }, event],
+    ]) {
+      const store = fixture();
+      store.putJob(job);
+      for (const entry of entries) assert.ok(store.recordIntendedAudit(entry).ok);
+      const response = getFamilyJob(store, job.id, family);
+      assert.ok(response.ok);
+      assert.equal(response.value.decisionAuditId, undefined);
+      if (decide === approveJob) assert.equal(response.value.catalogStatus, 'not_listed');
+      assert.deepEqual(approvedLessons(store, family).lessons, []);
+    }
+  }
+});
+
+test('a decision one fractional digit later does not contradict an earlier approval', () => {
+  const store = fixture();
+  store.putJob(review('fraction'));
+  const approval = approveJob(store, 'fraction', latest, owner, family);
+  assert.ok(approval.ok);
+  assert.ok(
+    store.recordIntendedAudit({
+      ...approval.value.intendedAudit,
+      id: 'later',
+      at: '2026-10-01T11:00:00.00000000001Z',
+      kind: 'review_rejected',
+      metadata: { previousStatus: 'needs_review', newStatus: 'rejected' },
+    }).ok,
+  );
+  assert.deepEqual(
+    approvedLessons(store, family).lessons.map((row) => row.jobId),
+    ['fraction'],
+  );
 });
 
 test('catalog sorts recorded approvals by instant and stable ID; inaccurate or absent evidence is excluded', () => {
@@ -409,6 +498,19 @@ test('catalog pages validate scoped cursors and limits after authorization, with
   });
   await failure('limit=bad', 403, 'wrong_family', 'another-family');
   await failure('cursor=', 401, 'missing_guardian', family, {});
+
+  const [firstApproval] = store.listAuditsByJob('job-00');
+  assert.ok(firstApproval);
+  assert.ok(
+    store.recordIntendedAudit({
+      ...firstApproval,
+      id: 'conflicting-rejection',
+      at: '2026-10-01T11:00:00Z',
+      kind: 'review_rejected',
+      metadata: { previousStatus: 'needs_review', newStatus: 'rejected' },
+    }).ok,
+  );
+  await failure(cursor.toString(), 400, 'invalid_approved_lesson_cursor');
 });
 
 test('summary covers all pages, ignores other families and excludes unverified approvals', async (t) => {

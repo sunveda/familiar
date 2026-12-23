@@ -1,3 +1,4 @@
+import { sameRecordedInstant } from '../../../../packages/shared/src/recorded-position';
 import { useEffect, useId, useState } from 'react';
 import { ApiError, type ReviewApiClient } from '../api/client';
 import type { JobActivityEvent } from '../api/types';
@@ -12,8 +13,8 @@ function matchReceipt(events: JobActivityEvent[], receipt: JobActivityEvent) {
   const candidates = events.filter(
     (event) =>
       event.id === receipt.id ||
-      (event.at === receipt.at &&
-        (event.kind === 'review_approved' || event.kind === 'review_rejected')),
+      ((event.kind === 'review_approved' || event.kind === 'review_rejected') &&
+        sameRecordedInstant(event.at, receipt.at)),
   );
   const [only] = candidates;
   return candidates.length === 1 &&
