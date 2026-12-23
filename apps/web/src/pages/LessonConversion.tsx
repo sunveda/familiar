@@ -45,7 +45,7 @@ export function LessonConversion({
 }: {
   source: IngestJob;
   disabled: boolean;
-  openJob?: (id: string) => void;
+  openJob?: (id: string, targetEnrollmentId: string) => void;
 }) {
   const { settings } = useSettings();
   const { t } = useI18n();
@@ -94,7 +94,7 @@ function ConversionForm({
   sourceId: string;
   disabled: boolean;
   close: () => void;
-  openJob?: (id: string) => void;
+  openJob?: (id: string, targetEnrollmentId: string) => void;
 }) {
   const { t } = useI18n();
   const { client } = useSettings();
@@ -176,7 +176,7 @@ function ConversionForm({
               {t('sources.queueReceipt', { job: jobId, source: sourceId, target })}
             </p>
             {openJob && (
-              <button type="button" onClick={() => openJob(jobId)}>
+              <button type="button" onClick={() => openJob(jobId, target)}>
                 {t('sources.openReviewJob')}
               </button>
             )}{' '}

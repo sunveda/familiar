@@ -24,7 +24,7 @@ function sourceIdentity(job: IngestJob) {
 
 function Sources() {
   const { t } = useI18n();
-  const { ingest } = useSettings();
+  const { ingest, settings } = useSettings();
   const [page, setPage] = useState<{
     jobs: IngestJob[];
     nextCursor: string | null;
@@ -154,10 +154,13 @@ function Sources() {
           disabled={disabled}
           openJob={
             navigation
-              ? (id) =>
+              ? (id, targetEnrollmentId) =>
                   navigation.openJob({
                     id,
                     from: 'sources',
+                    sourceRef: item.sourceRef,
+                    targetEnrollmentId,
+                    requestedByGuardianId: settings.guardianId.trim(),
                     sourceKey: sourceIdentity(item),
                     sourceAnchors: anchors,
                     sourceStatus: status,

@@ -176,6 +176,7 @@ function Queue({
         client={client}
         id={selected}
         listed={page?.jobs.find((row) => row.id === selected)}
+        origin={!page && initialJob?.id === selected ? initialJob : undefined}
         enrollment={enrollment}
         readOnly={readOnly}
         nextReview={
@@ -432,10 +433,23 @@ function checkSelection(selected: GuardianJobView, current: GuardianJobView) {
     throw new ApiError(502, 'review_selection_changed', null);
 }
 
+function checkOrigin(origin: ReviewSelection, current: GuardianJobView) {
+  if (
+    current.kind !== 'convert' ||
+    current.sourceRef !== origin.sourceRef ||
+    (origin.from === 'sources'
+      ? current.targetEnrollmentId !== origin.targetEnrollmentId ||
+        current.requestedByGuardianId !== origin.requestedByGuardianId
+      : current.status === 'approved' && current.updatedAt !== origin.approvedAt)
+  )
+    throw new ApiError(502, 'review_selection_changed', null);
+}
+
 function JobReview({
   client,
   id,
   listed,
+  origin,
   enrollment,
   readOnly,
   nextReview,
@@ -446,6 +460,7 @@ function JobReview({
   client: ReviewApiClient;
   id: string;
   listed: GuardianJobView | undefined;
+  origin: ReviewSelection | undefined;
   enrollment: string;
   readOnly: boolean;
   nextReview: { label: string; open: () => void } | undefined;
@@ -455,7 +470,7 @@ function JobReview({
 }) {
   const { t } = useI18n();
   const [job, setJob] = useState<GuardianJobView>();
-  // Direct links have no queue row. Keep the first validated read across subsequent refreshes.
+  // A direct link supplies partial identity. Keep the full validated read for refreshes.
   const selection = useRef(listed);
   const [previewState, setPreviewState] = useState<'checking' | 'demo' | 'unavailable'>('checking');
   const [error, setError] = useState<{ cause: unknown }>();
@@ -482,6 +497,7 @@ function JobReview({
       if (!current) return;
       if (enrollment && updated.targetEnrollmentId !== enrollment)
         throw new ApiError(502, 'enrollment_filter_mismatch', null);
+      if (origin) checkOrigin(origin, updated);
       if (selection.current) checkSelection(selection.current, updated);
       else selection.current = updated;
       setJob(updated);
@@ -503,7 +519,7 @@ function JobReview({
     return () => {
       current = false;
     };
-  }, [client, id, refresh, readOnly, enrollment]);
+  }, [client, id, refresh, readOnly, enrollment, origin]);
 
   async function prepare() {
     if (busy || preparing.current || readOnly || !job || !canPrepare(job)) return;

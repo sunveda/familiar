@@ -467,6 +467,43 @@ async function queueFromSources(fetchImpl: FetchLike) {
 
 describe('open a conversion receipt in Review', () => {
   it.each([
+    { sourceRef: 'library:other' },
+    { targetEnrollmentId: 'other-profile' },
+    { requestedByGuardianId: 'other' },
+  ])('blocks a mismatched conversion on the first read and retry (%j)', async (changed) => {
+    const queue = queueServer(async (target) => queued(target, 'confirmed'));
+    const detail = '/api/v1/families/family%201/jobs/confirmed';
+    const calls: string[] = [];
+    await queueFromSources(async (url, init) => {
+      calls.push(url);
+      if (url === detail)
+        return Response.json({
+          id: 'confirmed',
+          familyId: family,
+          requestedByGuardianId: 'guardian',
+          kind: 'convert',
+          status: 'needs_review',
+          targetEnrollmentId: 'my-profile',
+          sourceRef: staged.sourceRef,
+          media: 'not_served',
+          previewReady: true,
+          createdAt: '2026-11-28T01:00:00Z',
+          updatedAt: '2026-11-28T02:00:00Z',
+          errorCode: null,
+          ...changed,
+        });
+      return queue(url, init);
+    });
+    const before = calls.length;
+    await userEvent.click(screen.getByRole('button', { name: 'Open job in Review' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('different job');
+    await userEvent.click(screen.getByRole('button', { name: 'Refresh status' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('different job');
+    expect(screen.queryByText('library:other')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Approve demo job' })).toBeNull();
+    expect(calls.slice(before)).toEqual([detail, detail]);
+  });
+  it.each([
     { locale: 'en', result: 'original', back: 'Back to lesson source', newer: 'Newer sources' },
     { locale: 'ja', result: 'replaced', back: '元の教材ソースに戻る', newer: '新しい教材' },
     { locale: 'en', result: 'moved focus', back: 'Back to lesson source', newer: 'Newer sources' },

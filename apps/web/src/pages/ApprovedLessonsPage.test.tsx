@@ -38,6 +38,47 @@ function mount(fetchImpl: FetchLike) {
   );
 }
 
+it.each([{ sourceRef: 'library:other' }, { updatedAt: earlier.approvedAt }])(
+  'withholds a different approval for the same job ID (%j)',
+  async (changed) => {
+    const calls: string[] = [];
+    mount(async (url) => {
+      calls.push(url);
+      if (url === endpoint(familyId)) return response(familyId, [newest]);
+      return Response.json({
+        id: newest.jobId,
+        familyId,
+        requestedByGuardianId: guardianId,
+        kind: 'convert',
+        status: 'approved',
+        targetEnrollmentId: 'enrollment',
+        sourceRef: newest.sourceRef,
+        media: 'not_served',
+        previewReady: false,
+        createdAt: '2026-11-28T01:00:00Z',
+        updatedAt: newest.approvedAt,
+        errorCode: null,
+        decisionAuditId: 'audit-other',
+        catalogStatus: 'listed',
+        ...changed,
+      });
+    });
+    await userEvent.click(screen.getByRole('button', { name: 'Approved lessons' }));
+    const open = { name: 'View review decision for recent' };
+    await userEvent.click(await screen.findByRole('button', open));
+    expect(await screen.findByRole('alert')).toHaveTextContent('different job');
+    expect(screen.queryByText(/audit-other|library:other/)).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Show job activity' })).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Back to approved lessons' }));
+    expect(await screen.findByRole('button', open)).toHaveFocus();
+    expect(calls).toEqual([
+      endpoint(familyId),
+      '/api/v1/families/' + encodeURIComponent(familyId) + '/jobs/recent',
+      endpoint(familyId),
+    ]);
+  },
+);
+
 it('shows approved metadata in order and clears unavailable approvals during a refresh', async () => {
   const requests: string[] = [];
   let finishRefresh!: (value: Response) => void;

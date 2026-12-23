@@ -14,6 +14,9 @@ export type ReviewSelection =
   | {
       id: string;
       from: 'sources';
+      sourceRef: string;
+      targetEnrollmentId: string;
+      requestedByGuardianId: string;
       sourceKey: string;
       sourceAnchors: string[];
       sourceStatus?: IngestJob['status'] | '';
@@ -21,6 +24,8 @@ export type ReviewSelection =
   | {
       id: string;
       from: 'approved';
+      sourceRef: string;
+      approvedAt: string;
       catalogAnchors: CatalogAnchor[];
       catalogSearch?: CatalogSearch;
     };

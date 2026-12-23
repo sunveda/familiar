@@ -46,7 +46,9 @@ In **Past decisions** and **Stopped conversions**, use **Updated from (UTC)** an
 
 ### Check a changed job
 
-Opening a queue row or the next review checks the family, job ID, kind, lesson source, enrollment, requesting guardian and creation time against fresh details. A status change is expected. If the details describe a different job, the browser withholds the preview and controls. A direct link uses the first successful read for later checks.
+Opening a queue row or the next review checks the family, job ID, kind, lesson source, enrollment, requesting guardian and creation time against fresh details. A status change is expected. If the details describe a different job, the browser withholds the preview and controls.
+
+From **Lesson sources**, opening a conversion receipt checks the staged lesson reference, target enrollment and requesting guardian before showing the job. From **Approved lessons**, opening a decision checks the lesson reference and, while still approved, the exact approval time. A changed status remains read-only in this view. Both paths check for a conversion and retain the verified identity across status refreshes. Return to the original list to make a fresh selection.
 
 If a decision response describes a different job, the browser hides the receipt and next button. The request may already have reached the service. Return to the list and check the current status before deciding again.
 
