@@ -84,6 +84,7 @@ function Queue({
   const paged = view === 'pending' && !searchPending;
   const [dates, setDates] = useState<DateRange>({ from: '', through: '' });
   const [jobSearch, setJobSearch] = useState('');
+  const [enrollment, setEnrollment] = useState('');
   const [anchors, setAnchors] = useState<QueueAnchor[]>([]);
   const [page, setPage] = useState<{ jobs: GuardianJobView[]; nextCursor: string | null }>();
   const [selected, setSelected] = useState(initialJob?.id ?? null);
@@ -141,9 +142,18 @@ function Queue({
   const range = utcWindow(readOnly ? dates : null);
   const query = jobSearch.trim();
   const reasonQuery = query.toLowerCase();
-  const visible = page?.jobs.filter((job) => {
-    if (view === 'queued' && !canPrepare(job)) return false;
-    if (view === 'pending' && job.status !== 'needs_review') return false;
+  const candidates = page?.jobs.filter((job) => {
+    if (view === 'queued') return canPrepare(job);
+    return view !== 'pending' || job.status === 'needs_review';
+  });
+  // Retain an explicit choice after refresh even if its last matching job disappeared.
+  const enrollments = new Set<string>();
+  if (enrollment) enrollments.add(enrollment);
+  for (const job of candidates ?? []) {
+    if (job.targetEnrollmentId) enrollments.add(job.targetEnrollmentId);
+  }
+  const visible = candidates?.filter((job) => {
+    if (enrollment && job.targetEnrollmentId !== enrollment) return false;
     const reason = view === 'stopped' ? cancellationReasonKey(job) : null;
     return (
       (outcome === 'all' || job.status === outcome) &&
@@ -165,6 +175,7 @@ function Queue({
         key={selected}
         client={client}
         id={selected}
+        enrollment={enrollment}
         readOnly={readOnly}
         nextReview={
           next
@@ -206,10 +217,10 @@ function Queue({
     (cause.status === 0 || [408, 429, 500, 502, 503, 504].includes(cause.status));
   const nextCursor = page?.nextCursor;
   function emptyLabel() {
-    if (searchPending && query) return 'review.noPendingMatch' as const;
+    if (searchPending && (query || enrollment)) return 'review.noPendingMatch' as const;
     if (paged && anchors.length) return 'review.emptyPage' as const;
-    if (view === 'queued' && query) return 'review.noQueuedMatch' as const;
-    if (readOnly && (query || range.active)) return 'review.noSearchResults' as const;
+    if (view === 'queued' && (query || enrollment)) return 'review.noQueuedMatch' as const;
+    if (readOnly && (query || range.active || enrollment)) return 'review.noSearchResults' as const;
     if (readOnly && outcome !== 'all') return emptyOutcome[outcome];
     return queueLabels[view].empty;
   }
@@ -228,6 +239,7 @@ function Queue({
             setOutcome('all');
             setDates({ from: '', through: '' });
             setSearchPending(false);
+            setEnrollment('');
             setJobSearch('');
             setView(event.target.value as typeof view);
           }}
@@ -268,6 +280,7 @@ function Queue({
             setPage(undefined);
             setError(undefined);
             setJobSearch('');
+            setEnrollment('');
             setSearchPending(!searchPending);
           }}
         >
@@ -285,6 +298,25 @@ function Queue({
               setJobSearch(event.target.value);
             }}
           />
+        </label>
+      )}
+      {!paged && enrollments.size > 0 && (
+        <label>
+          {t('review.exactEnrollment')}
+          <select
+            value={enrollment}
+            onChange={(event) => {
+              returningJob.current = null;
+              setEnrollment(event.target.value);
+            }}
+          >
+            <option value="">{t('review.allEnrollments')}</option>
+            {[...enrollments].sort().map((id) => (
+              <option key={id} value={id}>
+                {id}
+              </option>
+            ))}
+          </select>
         </label>
       )}
       {readOnly && (
@@ -388,6 +420,7 @@ function canPrepare(job: GuardianJobView) {
 function JobReview({
   client,
   id,
+  enrollment,
   readOnly,
   nextReview,
   backLabel,
@@ -396,6 +429,7 @@ function JobReview({
 }: {
   client: ReviewApiClient;
   id: string;
+  enrollment: string;
   readOnly: boolean;
   nextReview: { label: string; open: () => void } | undefined;
   backLabel: 'approved.back' | (typeof queueLabels)[keyof typeof queueLabels]['back'];
@@ -427,6 +461,8 @@ function JobReview({
     async function read() {
       const updated = await client.getJob(id);
       if (!current) return;
+      if (enrollment && updated.targetEnrollmentId !== enrollment)
+        throw new ApiError(502, 'enrollment_filter_mismatch', null);
       setJob(updated);
       setAudit(updated.decisionAuditId);
       if (
@@ -446,7 +482,7 @@ function JobReview({
     return () => {
       current = false;
     };
-  }, [client, id, refresh, readOnly]);
+  }, [client, id, refresh, readOnly, enrollment]);
 
   async function prepare() {
     if (busy || preparing.current || readOnly || !job || !canPrepare(job)) return;

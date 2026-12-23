@@ -44,6 +44,12 @@ The **Show jobs** selector switches between **Awaiting review**, **Queued lesson
 
 In **Past decisions** and **Stopped conversions**, use **Updated from (UTC)** and **Updated through (UTC)** to filter by the last status update. Both dates are inclusive. Enter just one date for an open-ended range. An offset timestamp may fall on another day in UTC. A reversed range hides results until corrected. These filters run in this tab and work together with the outcome and search text. Returning from a job reloads the list and keeps your filters. **Clear dates** preserves the other filters. Switching lists clears all three.
 
+### Find jobs for one enrollment
+
+Use **Exact enrollment ID** in **Search all pending reviews**, **Queued lessons**, **Past decisions** or **Stopped conversions**. The selector uses complete IDs from the current family list. Selecting `enrollment-1` excludes `enrollment-10` even when both match the text search. Date, outcome and text filters still apply. Jobs with no target appear only under **All enrollments**.
+
+The filter stays on this device and applies to **Open next match**. Opening a job checks its current enrollment again before showing details or requesting a preview. If the target changed, return to the list. A refresh with no matching jobs keeps your selection. Choose **All enrollments** to widen the list. Changing queues or closing the pending search resets the selection.
+
 ## Inspect consent and linked enrollments
 
 With the local demo settings above, open **Consent & enrollment** and select `demo-consent`. Its details show the policy version, consent date, agreed purposes and current statuses of linked enrollments. The seeded receipt links to `demo-enrollment`. Choose **Withdraw consent** to review the effect on that receipt, then cancel or choose **Confirm withdrawal**. The local service revokes linked enrollments and cancels their unfinished conversions. The client shows the returned withdrawal time and reads the updated enrollment statuses. If the response is lost, use **Refresh** to check the receipt before trying again. **Older receipts** and **Newer receipts** move through the guardian’s history ten receipts at a time. The Japanese view is available in the language selector.
