@@ -88,6 +88,7 @@ describe('family progress', () => {
     media: 'not_served',
     readyToPrepare: 2,
     needsReview: 31,
+    stoppedConversions: 3,
     approved: 4,
   };
   const path = '/api/v1/families/A%20%2F%20B';
@@ -100,6 +101,7 @@ describe('family progress', () => {
     expect(screen.queryByRole('button', { name: 'Check family progress' })).toBeNull();
   });
   it.each([
+    ['Stopped conversions (3)', '/jobs', 'No failed or cancelled conversions.'],
     ['Ready to prepare (2)', '/jobs', 'No queued lessons are ready to prepare.'],
     [
       'Awaiting review (31)',
@@ -158,6 +160,7 @@ describe('family progress', () => {
     await screen.findByText('Eligible approved lessons (0)');
     await userEvent.selectOptions(screen.getByLabelText('Language'), 'ja');
     expect(screen.getByText('現在の承認済み教材（0件）')).toBeInTheDocument();
+    expect(screen.getByText('失敗・取り消しになった変換（3件）')).toBeInTheDocument();
     expect(reads).toBe(3);
   });
 });

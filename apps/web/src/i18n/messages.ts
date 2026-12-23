@@ -186,6 +186,7 @@ export const en = {
   'home.ready': 'Ready to prepare ({count})',
   'home.pending': 'Awaiting review ({count})',
   'home.approved': 'Eligible approved lessons ({count})',
+  'home.stopped': 'Stopped conversions ({count})',
   'home.progressHint':
     'Open a list to check its current status. Counts can change after a decision or consent withdrawal.',
   'home.progressError': 'Could not check family progress. Check your settings and try again.',
@@ -485,6 +486,7 @@ export const ja: Record<MessageKey, string> = {
   'home.ready': 'レビューの準備が可能（{count}件）',
   'home.pending': 'レビュー待ち（{count}件）',
   'home.approved': '現在の承認済み教材（{count}件）',
+  'home.stopped': '失敗・取り消しになった変換（{count}件）',
   'home.progressHint':
     '一覧を開くと最新の状況を確認できます。レビュー結果や同意の撤回により件数が変わることがあります。',
   'home.progressError': '家族の進捗を確認できません。設定を確認してもう一度お試しください。',

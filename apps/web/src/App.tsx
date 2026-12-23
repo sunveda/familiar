@@ -3,7 +3,7 @@ import { useI18n } from './i18n';
 import type { Locale } from './i18n/messages';
 import { pages } from './pages/registry';
 import type { ClientSettings } from './api/types';
-import { ReviewNavigation, type ReviewSelection } from './review-navigation';
+import { ReviewNavigation, type ReviewQueue, type ReviewSelection } from './review-navigation';
 import { useSettings } from './settings-context';
 
 export function App() {
@@ -11,7 +11,7 @@ export function App() {
   const { settings } = useSettings();
   const [{ pageId, job, queue }, navigate] = useState<{
     pageId: string;
-    queue?: 'pending' | 'queued';
+    queue?: ReviewQueue;
     job?: ReviewSelection & { settings: ClientSettings };
   }>({ pageId: pages[0]?.id ?? 'home' });
   const page = pages.find((p) => p.id === pageId) ?? pages[0];

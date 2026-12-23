@@ -215,6 +215,7 @@ test('a staged conversion reaches guardian review once and keeps its explicit de
       media: 'not_served',
       readyToPrepare,
       needsReview,
+      stoppedConversions: 0,
       approved,
     });
   }

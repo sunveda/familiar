@@ -120,7 +120,7 @@ After an interrupted request, choose **Refresh status**. If the lesson is awaiti
 
 ### Check family review progress
 
-On **Home**, choose **Check family progress** to see how many queued demo lessons can be prepared, jobs await review and approved lessons remain eligible. Each count opens its current list. **Refresh** clears the old counts and checks again. Home only requests the summary when you ask. Leaving the page discards it. A decision, consent withdrawal or enrollment change can affect the next read.
+On **Home**, choose **Check family progress** to see how many queued demo lessons can be prepared, jobs await review and approved lessons remain eligible. Choose **Stopped conversions** to see failed or cancelled conversions in the read-only history. Failed imports are excluded. Each count opens its current list. **Refresh** clears the old counts and checks again. Home only requests the summary when you ask. Leaving the page discards it. A decision, consent withdrawal or enrollment change can affect the next read.
 
 ### Inspect approved lessons
 

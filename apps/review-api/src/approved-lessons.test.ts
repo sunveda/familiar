@@ -403,6 +403,10 @@ test('summary covers all pages, ignores other families and excludes unverified a
   store.putJob(review('private', { familyId: 'other' }));
   store.putJob(review('approved', { status: 'approved' }));
   store.putJob(review('unbound', { status: 'queued' }));
+  store.putJob(review('failed', { status: 'failed' }));
+  store.putJob(review('cancelled', { status: 'cancelled' }));
+  store.putJob(review('not-conversion', { kind: 'ingest', status: 'failed' }));
+  store.putJob(review('other-cancelled', { familyId: 'other', status: 'cancelled' }));
   const base = await serve(t, store);
   const res = await fetch(base + '/v1/families/' + encodeURIComponent(family) + '/review-summary', {
     headers: { 'x-family-id': family, 'x-guardian-id': owner },
@@ -413,6 +417,7 @@ test('summary covers all pages, ignores other families and excludes unverified a
     media: 'not_served',
     readyToPrepare: 0,
     needsReview: 31,
+    stoppedConversions: 2,
     approved: 0,
   });
 });

@@ -3,13 +3,14 @@ import {
   compareNewestFirst,
   recordedPosition,
 } from '../../../../packages/shared/src/recorded-position';
+import { isStoppedConversion } from '../../../../packages/shared/src/stopped-conversion';
 import { ApiError, type ReviewApiClient } from '../api/client';
 import type { GuardianJobView } from '../api/types';
 import { errorMessage } from '../errors';
 import { useI18n } from '../i18n';
 import { useSettings } from '../settings-context';
 import { JobActivity } from './JobActivity';
-import { ReviewNavigation, type ReviewSelection } from '../review-navigation';
+import { ReviewNavigation, type ReviewQueue, type ReviewSelection } from '../review-navigation';
 
 export function ReviewPage() {
   const { t } = useI18n();
@@ -53,10 +54,6 @@ const emptyOutcome = {
   cancelled: 'review.noCancelled',
 } as const;
 
-function isStoppedConversion(job: GuardianJobView) {
-  return job.kind === 'convert' && (job.status === 'failed' || job.status === 'cancelled');
-}
-
 function historyJobs(jobs: GuardianJobView[], view: 'decided' | 'stopped') {
   return jobs
     .filter((job) =>
@@ -74,7 +71,7 @@ function Queue({
   initialJob,
   initialQueue,
 }: {
-  initialQueue: 'pending' | 'queued';
+  initialQueue: ReviewQueue;
   client: ReviewApiClient;
   initialJob: ReviewSelection | null;
 }) {

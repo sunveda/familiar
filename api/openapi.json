@@ -2769,6 +2769,11 @@
             "minimum": 0,
             "description": "Jobs in the pending review queue."
           },
+          "stoppedConversions": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Failed or cancelled conversion jobs in the read-only history."
+          },
           "approved": {
             "type": "integer",
             "minimum": 0,
@@ -2778,7 +2783,14 @@
             "const": "not_served"
           }
         },
-        "required": ["familyId", "readyToPrepare", "needsReview", "approved", "media"],
+        "required": [
+          "familyId",
+          "readyToPrepare",
+          "needsReview",
+          "stoppedConversions",
+          "approved",
+          "media"
+        ],
         "additionalProperties": false
       }
     },

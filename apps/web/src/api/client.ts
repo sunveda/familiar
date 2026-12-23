@@ -64,6 +64,7 @@ export type ReceiptAnchor = { id: string; grantedAt: string; ids: readonly strin
 export interface ReviewSummary {
   readyToPrepare: number;
   needsReview: number;
+  stoppedConversions: number;
   approved: number;
 }
 
@@ -379,14 +380,17 @@ export function createReviewApiClient(opts: ClientOptions): ReviewApiClient {
         status !== 200 ||
         summary?.familyId !== scopedFamilyId ||
         summary.media !== 'not_served' ||
-        Object.keys(summary).length !== 5 ||
-        ![summary.readyToPrepare, summary.needsReview, summary.approved].every(
-          (count) => Number.isSafeInteger(count) && count >= 0,
-        )
+        Object.keys(summary).length !== 6 ||
+        ![
+          summary.readyToPrepare,
+          summary.needsReview,
+          summary.stoppedConversions,
+          summary.approved,
+        ].every((count) => Number.isSafeInteger(count) && count >= 0)
       )
         throw new ApiError(502, 'invalid_review_summary', null);
-      const { readyToPrepare, needsReview, approved } = summary;
-      return { readyToPrepare, needsReview, approved };
+      const { readyToPrepare, needsReview, stoppedConversions, approved } = summary;
+      return { readyToPrepare, needsReview, stoppedConversions, approved };
     },
     async health() {
       const r = await request('GET', '/health');
