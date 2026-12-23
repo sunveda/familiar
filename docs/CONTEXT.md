@@ -31,6 +31,7 @@ Repo: https://github.com/sunveda/familiar
 
 ## Current status (2026-12-23)
 
+- [Draft PR #112](https://github.com/sunveda/familiar/pull/112) keeps the original lesson, requester, enrollment, guardian and consent receipt fixed through both mock stages and handoff to review.
 - [Draft PR #111](https://github.com/sunveda/familiar/pull/111) binds staged lessons to the original consent and guardian. Approval rechecks the selection. A different lesson or replacement receipt cannot inherit the earlier approval.
 
 - [Draft PR #110](https://github.com/sunveda/familiar/pull/110) brings [#48](https://github.com/sunveda/familiar/pull/48) into the current queue, ingest handoff and locked worker transitions. The consent signer must be the enrolled guardian. Another guardian in the family can still request that enrollment.

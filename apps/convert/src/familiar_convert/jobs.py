@@ -11,7 +11,7 @@ from typing import Any
 
 from familiar_convert.auth import resolve_auth_context
 from familiar_convert.pipeline import ConvertAbuseHook, ConvertRefused, ConvertRequest, queue_convert_job
-from familiar_convert.store import ConvertStore, Job
+from familiar_convert.store import ConvertStore, Job, QueuedSelection
 
 JobResult = dict[str, Any]
 
@@ -95,6 +95,8 @@ def queue_convert_job_in_store(
 
         stamp = _now(at)
         convert_id = job_id or store.next_id("convert")
+        if store.get_job(convert_id) is not None:
+            return _fail("job_already_exists")
 
         convert_job: Job = {
             "id": convert_id,
@@ -108,10 +110,11 @@ def queue_convert_job_in_store(
             "updatedAt": stamp,
             "errorCode": None,
         }
-        reason = _refusal_reason(store, convert_job, None)
-        if reason:
-            return _record_refusal(store, convert_job, reason, stamp)
-        store.put_job(convert_job)
+        selection = _checked_selection(store, convert_job, None)
+        if isinstance(selection, str):
+            return _record_refusal(store, convert_job, selection, stamp)
+        if not store.insert_queued_job(convert_job, selection):
+            return _fail("job_already_exists")
         event = _intended_audit(
             "convert_queued",
             convert_job,
@@ -123,12 +126,12 @@ def queue_convert_job_in_store(
         return _ok({"job": convert_job, "intendedAudit": event})
 
 
-def _refusal_reason(
+def _checked_selection(
     store: ConvertStore,
     job: Job,
     abuse_hook: ConvertAbuseHook | None,
-) -> str | None:
-    """Return None if the job may run, else a short refusal reason code."""
+) -> QueuedSelection | str:
+    """Return the authorized selection or a short refusal reason code."""
     target = job.get("targetEnrollmentId")
     if not isinstance(target, str) or not target.strip():
         return "missing_target_enrollment"
@@ -147,7 +150,13 @@ def _refusal_reason(
         queue_convert_job(request, abuse_hook=abuse_hook)
     except ConvertRefused:
         return "convertJobMayRun"
-    return None
+    source = job.get("sourceRef")
+    if source is not None and not isinstance(source, str):
+        return "invalid_source"
+    return QueuedSelection(
+        job["familyId"], job["requestedByGuardianId"], target,
+        enrollment["guardianId"], consent["id"], source,
+    )
 
 
 def _record_refusal(store: ConvertStore, job: Job, reason: str, stamp: str) -> JobResult:
@@ -175,10 +184,17 @@ def _transition(
             return _fail("illegal_job_status")
         stamp = _now(at)
         if check_consent:
-            reason = _refusal_reason(store, job, abuse_hook)
-            if reason:
+            original = store.queued_selection(job_id)
+            current = _checked_selection(store, job, abuse_hook)
+            if current != original:
+                reason = current if isinstance(current, str) else "selection_changed"
                 job.update(status="cancelled", errorCode="convert_refused", updatedAt=stamp)
                 store.put_job(job)
+                # Attribute the refusal to the original requester and target.
+                if original is not None:
+                    job = {**job, "familyId": original.family_id,
+                           "requestedByGuardianId": original.requester_id,
+                           "targetEnrollmentId": original.enrollment_id}
                 return _record_refusal(store, job, reason, stamp)
         if next_status is None:
             return result
