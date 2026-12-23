@@ -584,7 +584,11 @@ describe('review-api HTTP stubs', () => {
         await fetch(legacy + '/' + decision, { method: 'POST', headers })
       ).json();
       const detail = await (await fetch(path, { headers })).json();
-      assert.deepEqual(detail, await (await fetch(legacy, { headers })).json());
+      const original = await fetch(legacy, { headers });
+      assert.equal(original.headers.get('cache-control'), 'private, no-store');
+      assert.deepEqual(detail, await original.json());
+      assert.equal(detail.catalogStatus, decision === 'approve' ? 'not_listed' : undefined);
+      assert.equal(Object.hasOwn(recorded.job, 'catalogStatus'), false);
       assert.equal(detail.status, decision === 'approve' ? 'approved' : 'rejected');
       assert.equal(detail.decisionAuditId, recorded.intendedAudit.id);
       assert.equal(detail.previewReady, false);

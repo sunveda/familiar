@@ -80,6 +80,16 @@ test('a recorded guardian approval appears only while the consent and enrollment
     assert.equal(response.headers.get('cache-control'), 'private, no-store');
     return response.json();
   }
+  async function membership() {
+    const res = await fetch(
+      base + '/v1/families/' + encodeURIComponent(family) + '/jobs/' + encodeURIComponent(job.id),
+      { headers },
+    );
+    assert.equal(res.status, 200);
+    assert.equal(res.headers.get('cache-control'), 'private, no-store');
+    return ((await res.json()) as { catalogStatus?: string }).catalogStatus;
+  }
+  assert.equal(await membership(), undefined);
   const empty = { familyId: family, lessons: [], media: 'not_served' };
   assert.deepEqual(await read(), empty);
   const approval = await fetch(base + '/jobs/chosen/approve', { method: 'POST', headers });
@@ -91,6 +101,7 @@ test('a recorded guardian approval appears only while the consent and enrollment
     media: 'not_served',
   };
   assert.deepEqual(await read(), published);
+  assert.equal(await membership(), 'listed');
   const enrollmentBefore = store.getEnrollment(enrollment.id);
   const auditBefore = store.intendedAudits().length;
   assert.deepEqual(await read(), published);
@@ -104,6 +115,7 @@ test('a recorded guardian approval appears only while the consent and enrollment
   ]) {
     store.putConsent(changed);
     assert.deepEqual(await read(), empty);
+    assert.equal(await membership(), 'not_listed');
   }
   store.putConsent(consent);
   for (const changed of [
@@ -115,6 +127,7 @@ test('a recorded guardian approval appears only while the consent and enrollment
   ]) {
     store.putEnrollment(changed);
     assert.deepEqual(await read(), empty);
+    assert.equal(await membership(), 'not_listed');
   }
   store.putEnrollment(enrollment);
   assert.deepEqual(await read(), published);
@@ -128,6 +141,7 @@ test('a recorded guardian approval appears only while the consent and enrollment
     200,
   );
   assert.deepEqual(await read(), empty);
+  assert.equal(await membership(), 'not_listed');
   assert.equal(store.getJob(job.id)?.status, 'approved');
 });
 

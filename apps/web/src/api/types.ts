@@ -31,6 +31,7 @@ export interface GuardianJobView {
   previewReady: boolean;
   media: 'not_served';
   decisionAuditId?: string;
+  catalogStatus?: 'listed' | 'not_listed';
   canPrepareDemoReview?: true;
 }
 

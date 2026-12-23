@@ -478,6 +478,16 @@ function JobReview({
             <dd>{job.sourceRef ?? '—'}</dd>
             {(readOnly || isStoppedConversion(job)) && <JobStatusDetails job={job} />}
           </dl>
+          {readOnly && !error && job.catalogStatus && (
+            <div>
+              <p role="status">
+                {t(job.catalogStatus === 'listed' ? 'review.listed' : 'review.notListed')}
+              </p>
+              <button type="button" onClick={() => setRefresh((n) => n + 1)}>
+                {t('review.refreshCatalog')}
+              </button>
+            </div>
+          )}
           {!readOnly && !error && canPrepare(job) && (
             <>
               <p>{t('review.prepareNote')}</p>

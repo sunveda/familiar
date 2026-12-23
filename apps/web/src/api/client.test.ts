@@ -54,6 +54,13 @@ describe('review-api client', () => {
       'mixed families',
       { familyId: auth.familyId, jobs: [queueJob, { ...queueJob, id: 'j2', familyId: 'other' }] },
     ],
+    [
+      'catalog field on a list entry',
+      {
+        familyId: auth.familyId,
+        jobs: [{ ...queueJob, kind: 'convert', status: 'approved', catalogStatus: 'not_listed' }],
+      },
+    ],
     ['repeated ID', { familyId: auth.familyId, jobs: [queueJob, queueJob] }],
     [
       'detail-only decision ID',
@@ -129,6 +136,15 @@ describe('review-api client', () => {
     ['an unexpected field', { ...queueJob, playback: 'blocked' }],
     ['invalid media', { ...queueJob, media: 'available' }],
     ['an invalid timestamp', { ...queueJob, updatedAt: '2016-12-31T24:59:60+01:00' }],
+    ['catalog data on a running job', { ...queueJob, catalogStatus: 'not_listed' }],
+    [
+      'a catalog claim without a decision',
+      { ...queueJob, kind: 'convert', status: 'approved', catalogStatus: 'listed' },
+    ],
+    [
+      'unknown catalog membership',
+      { ...queueJob, kind: 'convert', status: 'approved', catalogStatus: 'maybe' },
+    ],
     ['a decision on a running job', { ...queueJob, decisionAuditId: 'audit' }],
     ['an empty decision ID', { ...queueJob, status: 'rejected', decisionAuditId: ' ' }],
     ['a non-string decision ID', { ...queueJob, status: 'approved', decisionAuditId: 123 }],
@@ -219,6 +235,7 @@ describe('review-api client', () => {
     { job: { ...decisionJob, familyId: 'other' } },
     { job: { ...decisionJob, id: 'other' } },
     { job: { ...decisionJob, status: 'rejected' } },
+    { job: { ...decisionJob, catalogStatus: 'not_listed' } },
     { job: { ...decisionJob, decisionAuditId: 'different' } },
     ...[
       { id: '' },

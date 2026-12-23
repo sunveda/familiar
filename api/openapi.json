@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Familiar local guardian API",
-    "version": "1.12.0",
+    "version": "1.13.0",
     "description": "Synthetic local review service. The two demo headers are claimed identifiers. Production guardian authentication is pending."
   },
   "servers": [
@@ -2640,6 +2640,10 @@
             "const": true,
             "description": "Present on a queued source-backed conversion eligible for synthetic preparation under current consent."
           },
+          "catalogStatus": {
+            "enum": ["listed", "not_listed"],
+            "description": "Catalog membership at this read for an approved conversion. Does not grant access to media."
+          },
           "decisionAuditId": {
             "type": "string",
             "minLength": 1,
@@ -2694,6 +2698,14 @@
               }
             }
           },
+          "catalogStatus": {
+            "properties": { "kind": { "const": "convert" }, "status": { "const": "approved" } },
+            "if": { "properties": { "catalogStatus": { "const": "listed" } } },
+            "then": {
+              "required": ["decisionAuditId"],
+              "properties": { "sourceRef": { "type": "string", "minLength": 1 } }
+            }
+          },
           "decisionAuditId": {
             "properties": {
               "status": {
@@ -2707,6 +2719,7 @@
         "type": "object",
         "$ref": "#/components/schemas/GuardianJobDetail",
         "properties": {
+          "catalogStatus": false,
           "decisionAuditId": false
         }
       },

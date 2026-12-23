@@ -440,6 +440,7 @@ export function createRouter(
     }
 
     if (method === 'GET' && collection === 'jobs' && action === undefined) {
+      res.setHeader('Cache-Control', 'private, no-store');
       const result = getFamilyJob(store, id, ctx.familyId);
       if (!result.ok) {
         json(res, statusForFlowError(result.errorCode), { error: result.errorCode, jobId: id });

@@ -261,6 +261,10 @@ export const en = {
   'review.emptyPage': 'No jobs on this page are waiting for review.',
   'review.empty': 'No jobs are waiting for review.',
   'review.refresh': 'Refresh status',
+  'review.listed': 'This lesson was in the approved catalog at the last check.',
+  'review.notListed':
+    'This lesson was absent from the approved catalog at the last check. The original approval stays in the history.',
+  'review.refreshCatalog': 'Check catalog status again',
   'review.back': 'Back to queue',
   'review.status': 'Status',
   'review.enrollment': 'Target enrollment',
@@ -564,6 +568,10 @@ export const ja: Record<MessageKey, string> = {
   'review.emptyPage': 'このページには確認待ちのジョブがありません。',
   'review.empty': 'レビュー待ちのジョブはありません。',
   'review.refresh': '状態を再取得',
+  'review.listed': '前回の確認時、この教材は承認済み教材の一覧にありました。',
+  'review.notListed':
+    '前回の確認時、この教材は承認済み教材の一覧にありませんでした。承認の記録は履歴に残ります。',
+  'review.refreshCatalog': '一覧への掲載状況を再確認',
   'review.back': '一覧に戻る',
   'review.status': '状態',
   'review.enrollment': '対象の登録ID',

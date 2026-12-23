@@ -20,6 +20,7 @@ import {
   type Job,
 } from '../../../packages/shared/src/index';
 
+import { eligibleLessons } from './approved-lessons';
 import { currentLessonConsent, refuseChangedLesson } from './prepare-demo-review';
 import type { ReviewStore } from './store';
 
@@ -27,6 +28,7 @@ export type GuardianJobView = Job & {
   previewReady: boolean;
   media: 'not_served';
   decisionAuditId?: string;
+  catalogStatus?: 'listed' | 'not_listed';
   canPrepareDemoReview?: true;
 };
 
@@ -103,6 +105,11 @@ export function getFamilyJob(
           event.familyId === job.familyId && event.kind === kind && event.at === job.updatedAt,
       );
     if (decision) view.decisionAuditId = decision.id;
+    if (job.kind === 'convert' && job.status === 'approved') {
+      view.catalogStatus = eligibleLessons(store, job.familyId, job.id).has(job.id)
+        ? 'listed'
+        : 'not_listed';
+    }
   }
   return { ok: true, value: view };
 }

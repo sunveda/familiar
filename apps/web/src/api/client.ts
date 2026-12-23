@@ -192,6 +192,7 @@ export function createReviewApiClient(opts: ClientOptions): ReviewApiClient {
     errorCode = selectedId === undefined ? 'invalid_job_list' : 'invalid_job_details',
   ): GuardianJobView {
     const row = value as Partial<GuardianJobView> | null;
+    const hasCatalog = row != null && typeof row === 'object' && 'catalogStatus' in row;
     const hasDecision = row != null && typeof row === 'object' && 'decisionAuditId' in row;
     if (
       row?.familyId !== scopedFamilyId ||
@@ -218,7 +219,15 @@ export function createReviewApiClient(opts: ClientOptions): ReviewApiClient {
           (row.status !== 'approved' && row.status !== 'rejected') ||
           typeof row.decisionAuditId !== 'string' ||
           !row.decisionAuditId.trim())) ||
-      Object.keys(row).length !== 12 + Number(!!row.canPrepareDemoReview) + Number(hasDecision)
+      (hasCatalog &&
+        (selectedId === undefined ||
+          errorCode !== 'invalid_job_details' ||
+          row.kind !== 'convert' ||
+          row.status !== 'approved' ||
+          (row.catalogStatus !== 'listed' && row.catalogStatus !== 'not_listed') ||
+          (row.catalogStatus === 'listed' && (!hasDecision || !row.sourceRef?.trim())))) ||
+      Object.keys(row).length !==
+        12 + Number(!!row.canPrepareDemoReview) + Number(hasDecision) + Number(hasCatalog)
     )
       throw new ApiError(502, errorCode, null);
     return row as GuardianJobView;
