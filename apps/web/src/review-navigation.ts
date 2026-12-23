@@ -8,6 +8,8 @@ export interface CatalogAnchor {
   jobIds: ReadonlySet<string>;
 }
 
+export type CatalogSearch = { query: string; from: string; through: string };
+
 export type ReviewSelection =
   | {
       id: string;
@@ -16,7 +18,12 @@ export type ReviewSelection =
       sourceAnchors: string[];
       sourceStatus?: IngestJob['status'] | '';
     }
-  | { id: string; from: 'approved'; catalogAnchors: CatalogAnchor[]; catalogSearch?: string };
+  | {
+      id: string;
+      from: 'approved';
+      catalogAnchors: CatalogAnchor[];
+      catalogSearch?: CatalogSearch;
+    };
 
 export type ReviewQueue = 'pending' | 'queued' | 'stopped' | 'decided';
 

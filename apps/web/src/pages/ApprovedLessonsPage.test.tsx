@@ -1,4 +1,4 @@
-import { act, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { expect, it } from 'vitest';
 import { App } from '../App';
@@ -626,4 +626,70 @@ it('clears matches on refresh, rejects another family and ignores a late search 
   await act(async () => finish(catalog([earlier])));
   expect(screen.queryByText(earlier.jobId)).toBeNull();
   expect(screen.getByText(newest.jobId)).toBeInTheDocument();
+});
+
+it('filters the full catalog locally by inclusive UTC approval day across offsets and leap seconds', async () => {
+  const calls: string[] = [];
+  const results = [
+    { ...newest, jobId: 'next', approvedAt: '2017-01-01T00:00:00Z' },
+    { ...newest, jobId: 'leap', approvedAt: '2016-12-31T23:59:60.123456Z' },
+    { ...earlier, jobId: 'offset', approvedAt: '2017-01-01T08:59:59.999999+09:00' },
+    { ...earlier, jobId: 'midnight', approvedAt: '2016-12-30T19:00:00-05:00' },
+    { ...newest, jobId: 'before', approvedAt: '2016-12-30T23:59:59Z' },
+  ];
+  mount(async (url) => {
+    calls.push(url);
+    return url === allLessons ? catalog(results) : response(familyId, [newest]);
+  });
+  await clickButton('Approved lessons');
+  await clickButton('Search all approved lessons');
+  await screen.findByText('Matching lessons: 5 of 5');
+  const from = screen.getByLabelText('Approved from (UTC)');
+  const through = screen.getByLabelText('Approved through (UTC)');
+  fireEvent.change(through, { target: { value: '2016-12-31' } });
+  expect(screen.getByText('Matching lessons: 4 of 5')).toBeVisible();
+  fireEvent.change(from, { target: { value: '2016-12-31' } });
+  expect(screen.getByText('Matching lessons: 3 of 5')).toBeVisible();
+  for (const job of ['leap', 'offset', 'midnight']) expect(screen.getByText(job)).toBeVisible();
+  await userEvent.type(screen.getByRole('searchbox'), 'math');
+  expect(screen.getByText('Matching lessons: 1 of 5')).toBeVisible();
+  expect(screen.getByText('leap')).toBeVisible();
+  fireEvent.change(from, { target: { value: '2017-01-01' } });
+  expect(screen.getByRole('alert')).toHaveTextContent('Start date');
+  expect(screen.queryByRole('table')).toBeNull();
+  expect(screen.queryByText(/Matching lessons/)).toBeNull();
+  await clickButton('Clear dates');
+  expect(from).toHaveFocus();
+  expect(screen.getByRole('searchbox')).toHaveValue('math');
+  expect(screen.getByText('Matching lessons: 3 of 5')).toBeVisible();
+  expect(calls).toEqual([endpoint(familyId), allLessons]);
+});
+it('retains dates across language, decision return and refresh, then drops them on closing search', async () => {
+  let reads = 0;
+  mount(async (url) => {
+    if (url === endpoint(familyId)) return response(familyId, [newest]);
+    if (url === allLessons) return catalog(++reads === 3 ? [earlier] : [newest, earlier]);
+    return Response.json({ error: 'job_not_found' }, { status: 404 });
+  });
+  await clickButton('Approved lessons');
+  await clickButton('Search all approved lessons');
+  const input = screen.getByLabelText('Approved from (UTC)');
+  fireEvent.change(input, { target: { value: '2026-11-30' } });
+  await userEvent.selectOptions(screen.getByLabelText('Language'), 'ja');
+  expect(screen.getByLabelText('承認日（開始・UTC）')).toHaveValue('2026-11-30');
+  await userEvent.selectOptions(screen.getByRole('combobox'), 'en');
+  const name = 'View review decision for recent';
+  await clickButton(name);
+  await clickButton('Back to approved lessons');
+  expect(await screen.findByRole('button', { name })).toHaveFocus();
+  expect(screen.getByLabelText('Approved from (UTC)')).toHaveValue('2026-11-30');
+  expect(screen.queryByText('older')).toBeNull();
+  await clickButton('Refresh');
+  await screen.findByText('No approved lessons match your search.');
+  expect(screen.queryByRole('table')).toBeNull();
+  await clickButton('Close search and return to page');
+  await clickButton('Search all approved lessons');
+  expect(screen.getByLabelText('Approved from (UTC)')).toHaveValue('');
+  await screen.findByText('Matching lessons: 2 of 2');
+  expect(reads).toBe(4);
 });

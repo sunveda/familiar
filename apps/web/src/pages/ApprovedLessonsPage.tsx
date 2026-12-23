@@ -4,7 +4,7 @@ import { ApiError, type ReviewApiClient } from '../api/client';
 import type { ApprovedLessonPage } from '../api/types';
 import { errorMessage } from '../errors';
 import { useI18n } from '../i18n';
-import { ReviewNavigation, type CatalogAnchor } from '../review-navigation';
+import { ReviewNavigation, type CatalogAnchor, type CatalogSearch } from '../review-navigation';
 import { useSettings } from '../settings-context';
 
 export function ApprovedLessonsPage() {
@@ -41,11 +41,16 @@ function Catalog({
   const [anchors, setAnchors] = useState<CatalogAnchor[]>(() =>
     origin?.from === 'approved' ? origin.catalogAnchors : [],
   );
-  const [search, setSearch] = useState<string | null>(
+  const [search, setSearch] = useState<CatalogSearch | null>(
     origin?.from === 'approved' ? (origin.catalogSearch ?? null) : null,
   );
   const searching = search !== null;
   const searchInput = useRef<HTMLInputElement>(null);
+  const fromInput = useRef<HTMLInputElement>(null);
+  function updateSearch(fields: Partial<CatalogSearch>) {
+    returnToLesson.current = undefined;
+    if (search) setSearch({ ...search, ...fields });
+  }
   const [result, setResult] = useState<ApprovedLessonPage | { error: unknown }>();
   const returnToLesson = useRef(origin?.from === 'approved' ? origin.id : undefined);
   const decisionButton = useRef<HTMLButtonElement>(null);
@@ -99,11 +104,21 @@ function Catalog({
     result.error instanceof ApiError &&
     (result.error.code === 'network_error' || result.error.status >= 500);
   const page = result && 'lessons' in result ? result : undefined;
-  const query = search?.trim();
-  const visible = query
-    ? page?.lessons.filter(
-        ({ jobId, sourceRef }) => jobId.includes(query) || sourceRef.includes(query),
-      )
+  const query = search?.query.trim();
+  const from = search?.from ? Date.parse(search.from + 'T00:00:00Z') / 60000 : -Infinity;
+  const until = search?.through
+    ? Date.parse(search.through + 'T00:00:00Z') / 60000 + 1440
+    : Infinity;
+  const invalidRange = !(from < until);
+  const visible = searching
+    ? page?.lessons.filter(({ jobId, sourceRef, approvedAt }) => {
+        if (invalidRange || (query && !jobId.includes(query) && !sourceRef.includes(query)))
+          return false;
+        if (!search.from && !search.through) return true;
+        // Match the catalog's ordering for offsets, leap seconds and sub-millisecond timestamps.
+        const { utcMinute } = recordedPosition(jobId, approvedAt);
+        return from <= utcMinute && utcMinute < until;
+      })
     : page?.lessons;
   const last = page?.lessons.at(-1);
   const older =
@@ -131,7 +146,7 @@ function Catalog({
           onClick={() => {
             returnToLesson.current = undefined;
             setResult(undefined);
-            setSearch(searching ? null : '');
+            setSearch(searching ? null : { query: '', from: '', through: '' });
             if (searching) heading.current?.focus();
           }}
         >
@@ -154,19 +169,61 @@ function Catalog({
         )}
       </div>
       {searching && (
-        <label>
-          {t('approved.searchLabel')}
-          <input
-            type="search"
-            autoComplete="off"
-            ref={searchInput}
-            value={search}
-            onChange={(event) => {
-              returnToLesson.current = undefined;
-              setSearch(event.target.value);
-            }}
-          />
-        </label>
+        <>
+          <label>
+            {t('approved.searchLabel')}
+            <input
+              type="search"
+              autoComplete="off"
+              ref={searchInput}
+              value={search.query}
+              onChange={(event) => updateSearch({ query: event.target.value })}
+            />
+          </label>
+          <div className="row">
+            <label>
+              {t('approved.from')}
+              <input
+                ref={fromInput}
+                type="date"
+                max="9999-12-31"
+                autoComplete="off"
+                value={search.from}
+                aria-invalid={invalidRange}
+                aria-describedby={invalidRange ? 'approved-range-error' : undefined}
+                onChange={(event) => updateSearch({ from: event.target.value })}
+              />
+            </label>
+            <label>
+              {t('approved.through')}
+              <input
+                type="date"
+                max="9999-12-31"
+                autoComplete="off"
+                value={search.through}
+                aria-invalid={invalidRange}
+                aria-describedby={invalidRange ? 'approved-range-error' : undefined}
+                onChange={(event) => updateSearch({ through: event.target.value })}
+              />
+            </label>
+          </div>
+          {(search.from || search.through) && (
+            <button
+              type="button"
+              onClick={() => {
+                updateSearch({ from: '', through: '' });
+                fromInput.current?.focus();
+              }}
+            >
+              {t('approved.clearDates')}
+            </button>
+          )}
+          {invalidRange && (
+            <p className="err" role="alert" id="approved-range-error">
+              {t('approved.invalidRange')}
+            </p>
+          )}
+        </>
       )}
       {searching && page && !!visible?.length && (
         <p role="status">
@@ -179,7 +236,7 @@ function Catalog({
         <p className="err" role="alert">
           {errorMessage(result.error, t)}
         </p>
-      ) : !result.lessons.length ? (
+      ) : invalidRange ? null : !result.lessons.length ? (
         <p role="status">
           {t(!searching && anchors.length ? 'approved.emptyPage' : 'approved.empty')}
         </p>
