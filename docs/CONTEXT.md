@@ -31,6 +31,8 @@ Repo: https://github.com/sunveda/familiar
 
 ## Current status (2026-12-23)
 
+- [Draft PR #107](https://github.com/sunveda/familiar/pull/107) checks the order of consent receipts across pages and withholds a page that repeats a prior receipt, even if its grant time changed.
+
 - [Draft PR #106](https://github.com/sunveda/familiar/pull/106) lets guardians search eligible queued lessons by job ID, source reference or enrollment ID. Returning from a job keeps the search and checks current eligibility again.
 
 - [Draft PR #105](https://github.com/sunveda/familiar/pull/105) withholds an approved lessons page if a job repeats from an earlier page, including after a refresh or a return from a decision.

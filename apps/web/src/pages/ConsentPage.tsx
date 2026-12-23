@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { ApiError, type ReviewApiClient } from '../api/client';
+import { ApiError, type ReviewApiClient, type ReceiptAnchor } from '../api/client';
 import type {
   ConsentPage as ReceiptList,
   ConsentRecordView,
@@ -75,7 +75,7 @@ function History({ client }: { client: ReviewApiClient }) {
   const [status, setStatus] = useState<ReceiptStatus>();
   const [granting, setGranting] = useState(false);
   const filter = useRef<HTMLSelectElement>(null);
-  const [cursors, setCursors] = useState<(string | null)[]>([null]);
+  const [anchors, setAnchors] = useState<ReceiptAnchor[]>([]);
   const [id, select] = useState<string | null>(null);
   const view = granting ? 'grant' : id === null ? 'history' : 'receipt';
   const previousView = useRef(view);
@@ -88,10 +88,10 @@ function History({ client }: { client: ReviewApiClient }) {
   }, [view]);
   const [submitting, setSubmitting] = useState(false);
   const [revision, refresh] = useState(0);
-  const cursor = cursors[cursors.length - 1] ?? null;
+  const cursor = anchors.at(-1)?.id ?? null;
   const { t } = useI18n();
-  function showPage(nextCursors: (string | null)[]) {
-    setCursors(nextCursors);
+  function showPage(nextAnchors: ReceiptAnchor[]) {
+    setAnchors(nextAnchors);
     filter.current?.focus();
   }
 
@@ -103,13 +103,13 @@ function History({ client }: { client: ReviewApiClient }) {
           setGranting(false);
           if (grantAttempted) {
             setStatus(undefined);
-            setCursors([null]);
+            setAnchors([]);
           }
         }}
         open={(value) => {
           setGranting(false);
           setStatus(undefined);
-          setCursors([null]);
+          setAnchors([]);
           select(value);
         }}
       />
@@ -135,7 +135,7 @@ function History({ client }: { client: ReviewApiClient }) {
             onChange={(event) => {
               const selected = event.currentTarget.value;
               setStatus(selected === 'active' || selected === 'withdrawn' ? selected : undefined);
-              setCursors([null]);
+              setAnchors([]);
             }}
           >
             <option value="">{t('consent.allReceipts')}</option>
@@ -150,18 +150,18 @@ function History({ client }: { client: ReviewApiClient }) {
         setSubmitting={setSubmitting}
         id={id}
         status={status}
-        cursor={cursor}
+        anchors={anchors}
         select={select}
-        next={(value) => showPage([...cursors, value])}
+        next={(value) => showPage([...anchors, value])}
       />
       <div className="row">
-        {id === null && cursors.length > 2 && (
-          <button type="button" onClick={() => showPage([null])}>
+        {id === null && anchors.length > 1 && (
+          <button type="button" onClick={() => showPage([])}>
             {t('consent.newest')}
           </button>
         )}
-        {id === null && cursors.length > 1 && (
-          <button type="button" onClick={() => showPage(cursors.slice(0, -1))}>
+        {id === null && anchors.length > 0 && (
+          <button type="button" onClick={() => showPage(anchors.slice(0, -1))}>
             {t('consent.prev')}
           </button>
         )}
@@ -203,7 +203,7 @@ function ReceiptResults({
   client,
   setSubmitting,
   id,
-  cursor,
+  anchors,
   status,
   select,
   next,
@@ -211,10 +211,10 @@ function ReceiptResults({
   client: ReviewApiClient;
   setSubmitting: (busy: boolean) => void;
   id: string | null;
-  cursor: string | null;
+  anchors: ReceiptAnchor[];
   status: ReceiptStatus | undefined;
   select: (value: string) => void;
-  next: (value: string) => void;
+  next: (value: ReceiptAnchor) => void;
 }) {
   const { t } = useI18n();
   const [result, setResult] = useState<Result>();
@@ -231,7 +231,7 @@ function ReceiptResults({
     let current = true;
     const read =
       id === null
-        ? client.listReceipts(cursor, status).then((page) => ({ page }))
+        ? client.listReceipts(anchors, status).then((page) => ({ page }))
         : client.receiptDetails(id);
     read.then(
       (data) => {
@@ -244,7 +244,7 @@ function ReceiptResults({
     return () => {
       current = false;
     };
-  }, [client, cursor, id, status]);
+  }, [client, anchors, id, status]);
 
   async function withdraw(receiptId: string) {
     if (withdrawal !== 'confirm') return;
@@ -294,13 +294,22 @@ function ReceiptResults({
               </li>
             ))}
           </ul>
-        ) : cursor !== null ? (
+        ) : anchors.length > 0 ? (
           <p>{t('consent.noOlderReceipts')}</p>
         ) : (
           <p>{t(status ? 'consent.noMatchingReceipts' : 'consent.none')}</p>
         )}
         {nextCursor !== null && (
-          <button type="button" onClick={() => next(nextCursor)}>
+          <button
+            type="button"
+            onClick={() =>
+              next({
+                id: nextCursor,
+                grantedAt: consents[consents.length - 1]!.grantedAt,
+                ids: consents.map((row) => row.id),
+              })
+            }
+          >
             {t('consent.next')}
           </button>
         )}

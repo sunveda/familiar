@@ -42,6 +42,8 @@ The **Show jobs** selector switches between **Awaiting review**, **Queued lesson
 
 With the local demo settings above, open **Consent & enrollment** and select `demo-consent`. Its details show the policy version, consent date, agreed purposes and current statuses of linked enrollments. The seeded receipt links to `demo-enrollment`. Choose **Withdraw consent** to review the effect on that receipt, then cancel or choose **Confirm withdrawal**. The local service revokes linked enrollments and cancels their unfinished conversions. The client shows the returned withdrawal time and reads the updated enrollment statuses. If the response is lost, use **Refresh** to check the receipt before trying again. **Older receipts** and **Newer receipts** move through the guardian’s history ten receipts at a time. The Japanese view is available in the language selector.
 
+History lists the newest grants first, with receipt IDs in ascending order for equal grant times. A page that repeats an earlier receipt or breaks this order stays hidden. Use **Refresh** to read that page again, or go back to newer receipts. Changing the status filter starts a new history.
+
 ### Revoke one enrollment
 
 Open the consent receipt and choose **Revoke enrollment** beside the pending or active enrollment you want to stop. Check its ID, then cancel or choose **Confirm enrollment revocation**. The local service cancels unfinished conversions for this enrollment. The receipt and sibling enrollments keep their current status. A confirmed response shows the original revocation time and reloads the receipt with the latest enrollment statuses. If the confirmation or the follow-up read is interrupted, use **Refresh** to check the receipt.
