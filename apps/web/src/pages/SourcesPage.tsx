@@ -1,4 +1,4 @@
-import { useContext, useEffect, useRef, useState } from 'react';
+import { useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ApiError } from '../api/client';
 import type { IngestJob } from '../api/ingest';
 import { errorMessage } from '../errors';
@@ -53,7 +53,8 @@ function Sources() {
   const attempt = useRef<{ source: string; key: string } | null>(null);
   const writing = useRef(false);
 
-  useEffect(() => {
+  // Move focus in the same commit that reveals the refreshed rows.
+  useLayoutEffect(() => {
     if (busy) return;
     if (returningSource.current && currentPage) {
       returningSource.current = undefined;

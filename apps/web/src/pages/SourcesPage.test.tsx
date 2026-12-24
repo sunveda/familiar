@@ -820,3 +820,40 @@ it('withholds partial search results, retries and combines status with the local
   expect(screen.queryByRole('listitem')).toBeNull();
   expect(reads).toBe(3);
 });
+
+it('returns from search to a confirmed registration after the newest page arrives', async () => {
+  const created = { ...row, id: 'confirmed', sourceRef: 'library:confirmed' };
+  let finishRead: (() => void) | undefined;
+  let writes = 0;
+  mount(async (url, init) => {
+    if (init?.method === 'POST' && url === listPath) {
+      writes++;
+      expect(JSON.parse(String(init.body))).toEqual({ sourceRef: created.sourceRef });
+      return json({ job: created }, 201);
+    }
+    if (url === listPath) return json({ familyId: family, jobs: [row] });
+    if (url !== firstPagePath) throw Error(url);
+    if (writes)
+      await new Promise<void>((resolve) => {
+        finishRead = resolve;
+      });
+    return json({ familyId: family, jobs: writes ? [created, row] : [row], nextCursor: null });
+  });
+  await screen.findByText(row.sourceRef);
+  await userEvent.click(screen.getByRole('button', { name: 'Search all sources' }));
+  await screen.findByText('Matching sources: 1 of 1');
+  await userEvent.type(screen.getByRole('searchbox'), 'private filter');
+  await userEvent.type(screen.getByLabelText('Source reference'), created.sourceRef);
+  const submit = screen.getByRole('button', { name: 'Register source' });
+  await userEvent.click(submit);
+  await waitFor(() => expect(finishRead).toBeDefined());
+  expect(submit).toBeDisabled();
+  expect(screen.queryByRole('searchbox')).toBeNull();
+  expect(screen.queryByRole('listitem')).toBeNull();
+  await act(async () => {
+    finishRead!();
+  });
+  expect(screen.getByText(created.sourceRef)).toBeVisible();
+  expect(screen.getByText('Registration confirmed for confirmed.')).toHaveFocus();
+  expect(writes).toBe(1);
+});
