@@ -226,6 +226,58 @@ describe('lesson sources', () => {
     expect(screen.queryByRole('button', { name: review })).toBeNull();
   });
 
+  it('can find an unconfirmed registration while saving a different draft with a separate key', async () => {
+    const writes: { ref: string; key: string | null }[] = [];
+    const draft = 'library:separate';
+    const requests: string[] = [];
+    mount(async (url, init) => {
+      requests.push(url);
+      if (url === firstPagePath) return json({ familyId: family, jobs: [], nextCursor: null });
+      if (url !== listPath) throw Error(url);
+      if (init?.method !== 'POST')
+        return json({ familyId: family, jobs: [{ ...row, requestedByGuardianId: 'other' }] });
+      const ref = JSON.parse(String(init.body)).sourceRef;
+      writes.push({ ref, key: new Headers(init.headers).get('Idempotency-Key') });
+      if (writes.length === 1) return json({}, 503);
+      return json({ job: ref === draft ? { ...row, id: 'separate', sourceRef: draft } : row });
+    });
+    const click = async (name: string) =>
+      userEvent.click(await screen.findByRole('button', { name }));
+    await screen.findByText('No lesson sources registered.');
+    const input = screen.getByLabelText('Source reference');
+    await userEvent.type(input, row.sourceRef);
+    await click('Register source');
+    await screen.findByRole('alert');
+    await click('Refresh');
+    await screen.findByText('No lesson sources registered.');
+    await userEvent.clear(input);
+    await userEvent.type(input, draft);
+    const menu = 'Unconfirmed registrations (1)';
+    await click(menu);
+    const before = requests.length;
+    await click('Find ' + row.sourceRef + ' in family history');
+    await screen.findByText(/This registration is still unconfirmed/);
+    expect(screen.getByText('Matching sources: 1 of 1')).toBeVisible();
+    expect(screen.getByRole('searchbox')).toHaveValue(row.sourceRef);
+    expect(screen.getByLabelText('Match by')).toHaveValue('exact');
+    expect(input).toHaveValue(draft);
+    expect(requests.slice(before)).toEqual([listPath]);
+    expect(writes).toHaveLength(1);
+    await click('Register source');
+    await screen.findByText('Registration confirmed for separate.');
+    expect(screen.queryByText(/This registration is still unconfirmed/)).toBeNull();
+    await click(menu);
+    await click('Check ' + row.sourceRef);
+    await screen.findByText(/Exact matches across all family registrations: 1/);
+    await click('Register source');
+    await screen.findByText('Registration confirmed for ingest_1.');
+    expect(writes.map((w) => w.ref)).toEqual([row.sourceRef, draft, row.sourceRef]);
+    expect(writes[0]!.key).toBeTruthy();
+    expect(writes[1]!.key).toBeTruthy();
+    expect(writes[1]!.key).not.toEqual(writes[0]!.key);
+    expect(writes[2]!.key).toEqual(writes[0]!.key);
+  });
+
   it('recovers a lost registration response with its original key and stages only on request', async () => {
     const keys: string[] = [];
     const stages: string[] = [];

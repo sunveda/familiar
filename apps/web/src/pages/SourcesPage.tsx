@@ -383,6 +383,11 @@ function Sources() {
                     >
                       {t('sources.checkPending', { reference })}
                     </button>
+                    {source.trim() && source.trim() !== reference && (
+                      <button type="button" onClick={() => checkReference(reference)}>
+                        {t('sources.findPending', { reference })}
+                      </button>
+                    )}
                   </li>
                 ))}
               </ul>
@@ -518,6 +523,12 @@ function Sources() {
       >
         {t(searching ? 'sources.closeSearch' : 'sources.searchAll')}
       </button>
+      {currentPage &&
+        !disabled &&
+        exactReference &&
+        term &&
+        term !== source.trim() &&
+        pendingRegistrations.has(term) && <p role="status">{t('sources.pendingHistory')}</p>}
       {previousSearch && searching && (
         <button type="button" disabled={busy} onClick={restoreSearch}>
           {t('sources.restoreSearch')}
