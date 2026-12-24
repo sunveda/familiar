@@ -446,6 +446,8 @@ describe('withdraw an owned consent receipt', () => {
     expect(screen.getByText('Approved lessons to hide').nextElementSibling).toHaveTextContent('1');
     count = 4;
     await userEvent.click(screen.getByRole('button', { name: 'Check again' }));
+    expect(await screen.findByText('Previously 3')).toBeVisible();
+    expect(screen.getAllByText(/^Previously /)).toHaveLength(1);
     expect(
       (await screen.findByText('Unfinished conversions to cancel')).nextElementSibling,
     ).toHaveTextContent('4');
@@ -493,6 +495,47 @@ describe('withdraw an owned consent receipt', () => {
     expect(screen.getByRole('button', { name: 'Confirm withdrawal' })).toBeEnabled();
     await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     expect(screen.getByRole('button', { name: 'Withdraw consent' })).toHaveFocus();
+  });
+
+  it('compares successive verified previews, drops stale counts and never writes', async () => {
+    let reads = 0;
+    let writes = 0;
+    const snapshots = [[2, 0, 1], [0, 1, 1], [0, 1, 1], null, [4, 2, 0], [4, 2, 0]];
+    mount(async (url, init) => {
+      if (init?.method === 'POST') writes++;
+      if (url.includes('/consents?')) return json({ consents: [receipt], nextCursor: null });
+      if (url.endsWith('/enrollments')) return json({ enrollments: [] });
+      if (url.endsWith('/withdrawal-preview')) {
+        const next = snapshots[reads++];
+        if (!next) return json({}, 503);
+        const [enrollments, conversions, approvedLessons] = next;
+        return json({ receiptId: receipt.id, enrollments, conversions, approvedLessons });
+      }
+      return json({ consent: receipt });
+    });
+    await open();
+    const check = () => userEvent.click(screen.getByRole('button', { name: /^Check / }));
+    await check();
+    expect(await screen.findByText('Approved lessons to hide')).toBeVisible();
+    expect(screen.queryByText(/^Previously /)).toBeNull();
+    await check();
+    expect(await screen.findByText('Previously 2')).toBeVisible();
+    expect(screen.getByText('Previously 0')).toBeVisible();
+    expect(screen.queryByText('Previously 1')).toBeNull();
+    await check();
+    expect(await screen.findByText(/counts are unchanged/)).toBeVisible();
+    expect(screen.queryByText(/^Previously /)).toBeNull();
+    await check();
+    expect(await screen.findByText(/counts could not be verified/)).toBeVisible();
+    await check();
+    expect(await screen.findByText('Approved lessons to hide')).toBeVisible();
+    expect(screen.queryByText(/^Previously /)).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Withdraw consent' }));
+    await check();
+    expect(await screen.findByText('Approved lessons to hide')).toBeVisible();
+    expect(screen.queryByText(/counts are unchanged/)).toBeNull();
+    expect([reads, writes]).toEqual([6, 0]);
   });
 
   it('ignores a late preview after cancelling and reopening the prompt', async () => {

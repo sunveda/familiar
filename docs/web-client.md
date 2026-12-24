@@ -62,6 +62,8 @@ The filter stays on this device and applies to **Open next match**. Opening a jo
 
 ## Inspect consent and linked enrollments
 
+**Check again** shows the previous value beneath each changed count. If all three counts match the previous check, the preview says so. Equal totals can still refer to different lessons or enrollments. The comparison uses only the last two successful reads in this prompt. A failed read or closing the prompt clears the comparison.
+
 If the receipt is verified but the linked list is unavailable or incomplete, you can still withdraw active consent. **Refresh** to try loading the list again. Enrollment actions and counts stay hidden until a complete list is available. If access is denied or the receipt cannot be verified, no withdrawal action appears.
 
 After choosing **Withdraw consent**, select **Check what would change** to see how many enrollments, unfinished conversions and approved lessons are affected. **Check again** refreshes the counts. This check is optional. A failed refresh clears earlier results. **Cancel** discards the preview and returns focus to **Withdraw consent**. Only **Confirm withdrawal** sends the withdrawal request.

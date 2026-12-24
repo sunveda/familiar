@@ -175,6 +175,10 @@ td {
   text-align: end;
   font-variant-numeric: tabular-nums;
 }
+.withdrawal-impact small {
+  display: block;
+  color: #555;
+}
 
 .enrollment-confirmation {
   overflow-wrap: anywhere;

@@ -241,6 +241,8 @@ export const en = {
   'consent.previewImpact': 'Check what would change',
   'consent.refreshImpact': 'Check again',
   'consent.checkingImpact': 'Checking linked work…',
+  'consent.previousCount': 'Previously {count}',
+  'consent.countsUnchanged': 'All three counts are unchanged since the last check.',
   'consent.impactUnavailable': 'The counts could not be verified. You can still withdraw consent.',
   'consent.impactSnapshot':
     'Current counts can change before you confirm. Approved lessons would leave the family list. Their review history stays recorded.',
@@ -658,6 +660,8 @@ export const ja: Record<MessageKey, string> = {
   'consent.previewImpact': '撤回の影響を確認',
   'consent.refreshImpact': 'もう一度確認',
   'consent.checkingImpact': '関連する処理を確認中…',
+  'consent.previousCount': '前回は{count}件',
+  'consent.countsUnchanged': '前回の確認から3項目の件数に変更はありません。',
   'consent.impactUnavailable': '件数を確認できませんでした。このまま同意を撤回することもできます。',
   'consent.impactSnapshot':
     '確定前に件数が変わる場合があります。対象の承認済みレッスンは家族の一覧から消えますが、レビュー履歴は残ります。',

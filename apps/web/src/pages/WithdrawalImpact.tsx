@@ -1,6 +1,14 @@
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
 import type { ReviewApiClient, WithdrawalPreview } from '../api/client';
 import { useI18n } from '../i18n';
+
+const metrics = [
+  ['enrollments', 'consent.impactEnrollments'],
+  ['conversions', 'consent.impactConversions'],
+  ['approvedLessons', 'consent.impactLessons'],
+] as const;
+
+type Snapshot = { current: WithdrawalPreview; previous?: WithdrawalPreview };
 
 // Mounted only during confirmation for one receipt. Closing the prompt
 // discards its snapshot, including a response that arrives after cancellation.
@@ -12,12 +20,13 @@ export function WithdrawalImpact({
   receiptId: string;
 }) {
   const { t } = useI18n();
-  const [result, setResult] = useState<'idle' | 'loading' | 'failed' | WithdrawalPreview>('idle');
+  const [result, setResult] = useState<'idle' | 'loading' | 'failed' | Snapshot>('idle');
   async function check() {
     if (result === 'loading') return;
     setResult('loading');
     try {
-      setResult(await client.previewWithdrawal(receiptId));
+      const current = await client.previewWithdrawal(receiptId);
+      setResult(typeof result === 'object' ? { current, previous: result.current } : { current });
     } catch {
       setResult('failed');
     }
@@ -38,13 +47,22 @@ export function WithdrawalImpact({
         {typeof result === 'object' && (
           <>
             <dl className="withdrawal-impact">
-              <dt>{t('consent.impactEnrollments')}</dt>
-              <dd>{result.enrollments}</dd>
-              <dt>{t('consent.impactConversions')}</dt>
-              <dd>{result.conversions}</dd>
-              <dt>{t('consent.impactLessons')}</dt>
-              <dd>{result.approvedLessons}</dd>
+              {metrics.map(([field, label]) => (
+                <Fragment key={field}>
+                  <dt>{t(label)}</dt>
+                  <dd>
+                    {result.current[field]}
+                    {result.previous && result.current[field] !== result.previous[field] && (
+                      <small>{t('consent.previousCount', { count: result.previous[field] })}</small>
+                    )}
+                  </dd>
+                </Fragment>
+              ))}
             </dl>
+            {result.previous &&
+              metrics.every(([field]) => result.current[field] === result.previous?.[field]) && (
+                <p>{t('consent.countsUnchanged')}</p>
+              )}
             <p>{t('consent.impactSnapshot')}</p>
           </>
         )}
