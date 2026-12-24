@@ -74,6 +74,79 @@ function sourceHistory(jobs: IngestJob[], status: IngestJob['status'] | '', guar
   };
 }
 
+// Keep a snapshot only while the panel is open. Closing it or changing
+// settings unmounts the reader, so an older reply cannot refill a new panel.
+function PendingRegistrations({
+  references,
+  draft,
+  fillDraft,
+  checkReference,
+}: {
+  references: string[];
+  draft: string;
+  fillDraft: (ref: string) => void;
+  checkReference: (ref: string) => void;
+}) {
+  const { t } = useI18n();
+  const { ingest, settings } = useSettings();
+  const [state, setState] = useState<
+    'idle' | 'loading' | 'error' | { found: number; counts: ReturnType<typeof countRegistrations> }
+  >('idle');
+  async function checkAll() {
+    setState('loading');
+    try {
+      const wanted = new Set(references);
+      const jobs = await ingest.list();
+      const counts = countRegistrations(
+        jobs.filter((job) => wanted.has(job.sourceRef)),
+        settings.guardianId.trim(),
+      );
+      setState({ found: counts.size, counts });
+    } catch {
+      setState('error');
+    }
+  }
+  return (
+    <>
+      <p>{t('sources.checkPendingHint')}</p>
+      <button type="button" disabled={state === 'loading'} onClick={() => void checkAll()}>
+        {t('sources.checkAllPending')}
+      </button>
+      {state === 'loading' && <p role="status">{t('sources.checkingPending')}</p>}
+      {state === 'error' && <p role="alert">{t('sources.pendingUnavailable')}</p>}
+      {typeof state === 'object' && (
+        <p role="status">
+          {t('sources.pendingSummary', { found: state.found, total: references.length })}
+        </p>
+      )}
+      <ul className="review-list">
+        {references.map((reference) => (
+          <li key={reference}>
+            <button
+              type="button"
+              disabled={!!draft && draft !== reference}
+              onClick={() => {
+                fillDraft(reference);
+                checkReference(reference);
+              }}
+            >
+              {t('sources.checkPending', { reference })}
+            </button>
+            {draft && draft !== reference && (
+              <button type="button" onClick={() => checkReference(reference)}>
+                {t('sources.findPending', { reference })}
+              </button>
+            )}
+            {typeof state === 'object' && (
+              <p>{t('sources.byGuardian', state.counts.get(reference) ?? emptyCounts)}</p>
+            )}
+          </li>
+        ))}
+      </ul>
+    </>
+  );
+}
+
 function Sources() {
   const { t } = useI18n();
   const { ingest, settings, pendingRegistrations } = useSettings();
@@ -368,30 +441,12 @@ function Sources() {
             {t('sources.unconfirmed', { count: pendingRegistrations.size })}
           </button>
           {showPending && (
-            <>
-              <p>{t('sources.checkPendingHint')}</p>
-              <ul className="review-list">
-                {[...pendingRegistrations.keys()].map((reference) => (
-                  <li key={reference}>
-                    <button
-                      type="button"
-                      disabled={!!source.trim() && source.trim() !== reference}
-                      onClick={() => {
-                        setSource(reference);
-                        checkReference(reference);
-                      }}
-                    >
-                      {t('sources.checkPending', { reference })}
-                    </button>
-                    {source.trim() && source.trim() !== reference && (
-                      <button type="button" onClick={() => checkReference(reference)}>
-                        {t('sources.findPending', { reference })}
-                      </button>
-                    )}
-                  </li>
-                ))}
-              </ul>
-            </>
+            <PendingRegistrations
+              references={[...pendingRegistrations.keys()]}
+              draft={source.trim()}
+              fillDraft={setSource}
+              checkReference={checkReference}
+            />
           )}
         </>
       )}

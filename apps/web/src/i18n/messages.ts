@@ -70,6 +70,11 @@ export const en = {
   'sources.checkPending': 'Check {reference}',
   'sources.checkPendingHint':
     'Check fills the registration field. If you have a different draft, search the family history without replacing it.',
+  'sources.checkAllPending': 'Check all unconfirmed references',
+  'sources.checkingPending': 'Checking family history…',
+  'sources.pendingUnavailable': 'Could not check the complete family history. Try checking again.',
+  'sources.pendingSummary':
+    'Family history contains {found} of {total} references. Matches may belong to separate requests. All registrations here remain unconfirmed.',
   'sources.findPending': 'Find {reference} in family history',
   'sources.pendingHistory':
     'This registration is still unconfirmed. A match may belong to a different request. Register source uses the value in the registration field.',
@@ -447,6 +452,12 @@ export const ja: Record<MessageKey, string> = {
   'sources.checkPending': '{reference} を確認',
   'sources.checkPendingHint':
     '「確認」で登録欄に参照先を入力します。別の参照先を入力中の場合は、入力内容を残したまま家族の履歴を検索できます。',
+  'sources.checkAllPending': '未確認の参照先をまとめて照合',
+  'sources.checkingPending': '家族の履歴を照合しています…',
+  'sources.pendingUnavailable':
+    '家族の履歴をすべて確認できませんでした。もう一度照合してください。',
+  'sources.pendingSummary':
+    '未確認の参照先{total}件のうち、家族の履歴に{found}件ありました。別の登録と一致することがあるため、すべて未確認のままです。',
   'sources.findPending': '家族の履歴で {reference} を検索',
   'sources.pendingHistory':
     'この登録結果は未確認です。一致する履歴が別の登録による場合もあります。「参照先を登録する」では登録欄の内容が使われます。',

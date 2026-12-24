@@ -226,6 +226,118 @@ describe('lesson sources', () => {
     expect(screen.queryByRole('button', { name: review })).toBeNull();
   });
 
+  it('checks interrupted references in one full read, rejects partial counts and keeps separate retries', async () => {
+    const keys: string[] = [];
+    let reads = 0;
+    const second = 'library:demo/lesson-10';
+    const draft = 'library:separate';
+    mount(async (url, init) => {
+      if (url === firstPagePath) return json({ familyId: family, jobs: [], nextCursor: null });
+      if (url !== listPath) throw Error(url);
+      if (init?.method === 'POST') {
+        keys.push(new Headers(init.headers).get('Idempotency-Key')!);
+        if (keys.length <= 2) return json({}, 503);
+        return json({ job: { ...row, sourceRef: JSON.parse(String(init.body)).sourceRef } });
+      }
+      reads++;
+      return json({
+        familyId: family,
+        jobs: [
+          row,
+          { ...row, id: 'two', requestedByGuardianId: 'other-id', status: 'failed' },
+          { ...row, id: 'extra', sourceRef: second + '0' },
+        ],
+        ...(reads === 2 && { nextCursor: 'more' }),
+      });
+    });
+    const click = async (name: string) =>
+      userEvent.click(await screen.findByRole('button', { name }));
+    await screen.findByText('No lesson sources registered.');
+    const input = screen.getByLabelText('Source reference');
+    for (const ref of [row.sourceRef, second]) {
+      await userEvent.clear(input);
+      await userEvent.type(input, ref);
+      await click('Register source');
+      await screen.findByRole('alert');
+      await click('Refresh');
+      await screen.findByText('No lesson sources registered.');
+    }
+    await userEvent.clear(input);
+    await userEvent.type(input, draft);
+    const menu = 'Unconfirmed registrations (2)';
+    const check = 'Check all unconfirmed references';
+    await click(menu);
+    expect(reads).toBe(0);
+    await click(check);
+    await screen.findByText(/Family history contains 1 of 2 references/);
+    expect(reads).toBe(1);
+    expect(keys).toHaveLength(2);
+    expect(keys[0]).toBeTruthy();
+    expect(keys[1]).not.toBe(keys[0]);
+    for (const [ref, count] of [
+      [row.sourceRef, 1],
+      [second, 0],
+    ] as const) {
+      const item = screen.getByRole('button', { name: 'Check ' + ref }).closest('li')!;
+      expect(
+        within(item).getByText('Registered by you: ' + count + ' · By other guardians: ' + count),
+      ).toBeVisible();
+    }
+    expect(screen.queryByText(/other-id/)).toBeNull();
+    await click(check);
+    await screen.findByText(/Could not check the complete family history/);
+    expect(screen.queryByText(/Registered by you/)).toBeNull();
+    expect(input).toHaveValue(draft);
+    expect(screen.queryByRole('searchbox')).toBeNull();
+    await click(check);
+    await screen.findByText(/Family history contains 1 of 2 references/);
+    expect(reads).toBe(3);
+    await click(menu);
+    await click(menu);
+    expect(screen.queryByText(/Family history contains/)).toBeNull();
+    await userEvent.clear(input);
+    await click('Check ' + second);
+    await screen.findByText(/Exact matches across all family registrations: 0/);
+    await click('Register source');
+    await screen.findByText('Registration confirmed for ingest_1.');
+    expect(keys).toEqual([keys[0], keys[1], keys[1]]);
+    await click('Unconfirmed registrations (1)');
+    expect(screen.getByRole('button', { name: 'Check ' + row.sourceRef })).toBeEnabled();
+  });
+
+  it('ignores a full history reply after the interrupted request panel is closed and reopened', async () => {
+    let finish!: (response: Response) => void;
+    const delayed = new Promise<Response>((resolve) => {
+      finish = resolve;
+    });
+    mount(async (url, init) => {
+      if (url === firstPagePath) return json({ familyId: family, jobs: [], nextCursor: null });
+      if (url !== listPath) throw Error(url);
+      if (init?.method === 'POST') return json({}, 503);
+      return delayed;
+    });
+    const click = async (name: string) =>
+      userEvent.click(await screen.findByRole('button', { name }));
+    await screen.findByText('No lesson sources registered.');
+    await userEvent.type(screen.getByLabelText('Source reference'), row.sourceRef);
+    await click('Register source');
+    await screen.findByRole('alert');
+    await click('Refresh');
+    await screen.findByText('No lesson sources registered.');
+    const menu = 'Unconfirmed registrations (1)';
+    await click(menu);
+    await click('Check all unconfirmed references');
+    expect(screen.getByText('Checking family history…')).toBeVisible();
+    await click(menu);
+    await click(menu);
+    await act(async () => {
+      finish(json({ familyId: family, jobs: [row] }));
+      await delayed;
+    });
+    expect(screen.queryByText(/Family history contains/)).toBeNull();
+    expect(screen.getByRole('button', { name: 'Check all unconfirmed references' })).toBeEnabled();
+  });
+
   it('can find an unconfirmed registration while saving a different draft with a separate key', async () => {
     const writes: { ref: string; key: string | null }[] = [];
     const draft = 'library:separate';
