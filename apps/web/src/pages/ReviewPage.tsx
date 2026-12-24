@@ -1,4 +1,4 @@
-import { DateFields, utcWindow, type DateRange } from './DateFields';
+import { DateFields, RecordedTime, utcWindow, type DateRange } from './DateFields';
 import { useContext, useEffect, useRef, useState } from 'react';
 import {
   compareNewestFirst,
@@ -365,7 +365,7 @@ function Queue({
               {!paged && (
                 <span>
                   {t(readOnly ? 'review.updated' : 'review.requested')} ·{' '}
-                  <time dateTime={timestamp(job)}>{timestamp(job)}</time>
+                  <RecordedTime timestamp={timestamp(job)} />
                 </span>
               )}
               <span>

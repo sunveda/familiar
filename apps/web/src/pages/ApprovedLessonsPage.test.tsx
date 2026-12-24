@@ -692,6 +692,12 @@ it('filters the full catalog locally by inclusive UTC approval day across offset
   fireEvent.change(from, { target: { value: '2016-12-31' } });
   expect(screen.getByText('Matching lessons: 3 of 5')).toBeVisible();
   for (const job of ['leap', 'offset', 'midnight']) expect(screen.getByText(job)).toBeVisible();
+  for (const job of ['offset', 'midnight']) {
+    const row = screen.getByText(job).closest('tr')!;
+    expect(within(row).getByText('UTC date: 2016-12-31')).toBeVisible();
+  }
+  expect(screen.getAllByText(/UTC date:/)).toHaveLength(2);
+  expect(screen.getByText('2016-12-31T23:59:60.123456Z')).toBeVisible();
   await userEvent.type(screen.getByRole('searchbox'), 'math');
   expect(screen.getByText('Matching lessons: 1 of 5')).toBeVisible();
   expect(screen.getByText('leap')).toBeVisible();

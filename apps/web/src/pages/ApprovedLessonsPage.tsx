@@ -1,4 +1,4 @@
-import { DateFields, utcWindow } from './DateFields';
+import { DateFields, RecordedTime, utcWindow } from './DateFields';
 import { useContext, useEffect, useRef, useState, type RefObject } from 'react';
 import { recordedPosition } from '../../../../packages/shared/src/recorded-position';
 import { ApiError, type ReviewApiClient } from '../api/client';
@@ -239,7 +239,7 @@ function Catalog({
                   )}
                 </td>
                 <td>
-                  <time dateTime={lesson.approvedAt}>{lesson.approvedAt}</time>
+                  <RecordedTime timestamp={lesson.approvedAt} />
                 </td>
               </tr>
             ))}

@@ -32,6 +32,8 @@ npm run build -w @familiar/web      # typecheck + production build
 
 ## Review a synthetic job
 
+Review lists and approved lessons preserve the timestamp as recorded. When its calendar date differs from the UTC date used by the filters, the row shows both. For example, a request at `2026-11-29T08:59:59+09:00` matches November 28 in UTC. The date comes from the same minute used to filter the list, including when the timestamp contains a leap second. No extra request is made.
+
 Run `npm run start -w @familiar/review-api` in one terminal and `npm run dev -w @familiar/web` in another. Open the Vite URL. In **Dev settings**, keep `/api` and enter `demo-family` and `demo-guardian`. The dev server forwards API requests to the loopback review service on port 3000. Set `REVIEW_API_PORT` in both terminals to choose another port.
 
 Open **Review**, choose `demo-job`, and inspect its target enrollment and source reference. The local backend provides metadata and reports that playback is unavailable. Choose a demo approval or rejection, then confirm or cancel. A confirmed decision shows the server's new status and audit ID after the client verifies the job and the audit event against the active family, deciding guardian and requested action. If verification or the request fails, use **Refresh status** to read the recorded outcome before making another decision. Return to the queue to reload pending jobs. Select **Past decisions** to reopen approvals and rejections, including after a browser reload. Job details show the original audit ID when the local API has the matching record. History is read-only. Restarting the demo API resets its synthetic state.

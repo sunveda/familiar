@@ -13,6 +13,7 @@ export const en = {
   'approved.from': 'Approved from (UTC)',
   'approved.through': 'Approved through (UTC)',
   'dates.clear': 'Clear dates',
+  'dates.utcDay': 'UTC date: {day}',
   'dates.invalidRange':
     'Start date must be on or before the end date. Use years from 0001 through 9999.',
   'approved.matches': 'Matching lessons: {shown} of {total}',
@@ -350,6 +351,7 @@ export const ja: Record<MessageKey, string> = {
   'approved.from': '承認日（開始・UTC）',
   'approved.through': '承認日（終了・UTC）',
   'dates.clear': '日付をクリア',
+  'dates.utcDay': 'UTCの日付：{day}',
   'dates.invalidRange':
     '開始日は終了日以前にしてください。年は0001年から9999年の範囲で指定してください。',
   'approved.matches': '全{total}件中{shown}件が一致しました',
