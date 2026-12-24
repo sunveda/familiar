@@ -2,7 +2,7 @@ import { useContext, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { ApiError } from '../api/client';
 import type { IngestJob } from '../api/ingest';
 import { errorMessage } from '../errors';
-import { ReviewNavigation } from '../review-navigation';
+import { ReviewNavigation, type SourceRegistrant } from '../review-navigation';
 import { LessonConversion } from './LessonConversion';
 import { useI18n } from '../i18n';
 import { useSettings } from '../settings-context';
@@ -47,6 +47,7 @@ function Sources() {
   const [anchors, setAnchors] = useState<string[]>(origin?.sourceAnchors ?? []);
   const [query, setQuery] = useState(origin?.sourceQuery);
   const [repeatedOnly, setRepeatedOnly] = useState(origin?.repeatedOnly ?? false);
+  const [registrant, setRegistrant] = useState<SourceRegistrant>(origin?.registrant ?? 'all');
   const searching = query !== undefined;
   const term = query?.trim();
   const returningSource = useRef(origin?.sourceKey);
@@ -149,6 +150,7 @@ function Sources() {
         setSource('');
         setQuery(undefined);
         setRepeatedOnly(false);
+        setRegistrant('all');
         setNotice({ job, action: 'registered' });
         readPage([], true);
         return;
@@ -166,7 +168,10 @@ function Sources() {
 
   const disabled = busy || needsRead || !currentPage;
   const registrations = (item: IngestJob) => page?.counts?.get(item.sourceRef) ?? 0;
+  const registeredBy = (item: IngestJob) =>
+    item.requestedByGuardianId === settings.guardianId.trim() ? 'mine' : 'others';
   const matches = (item: IngestJob) =>
+    (registrant === 'all' || registeredBy(item) === registrant) &&
     (!repeatedOnly || registrations(item) > 1) &&
     (!term || item.id.includes(term) || item.sourceRef.includes(term));
   const receiptOutsideList = notice && page && !page.jobs.some((row) => row.id === notice.job.id);
@@ -187,7 +192,7 @@ function Sources() {
                     requestedByGuardianId: settings.guardianId.trim(),
                     sourceKey: sourceIdentity(item),
                     sourceAnchors: anchors,
-                    ...(query !== undefined && { sourceQuery: query, repeatedOnly }),
+                    ...(query !== undefined && { sourceQuery: query, repeatedOnly, registrant }),
                     sourceStatus: status,
                   })
               : undefined
@@ -260,6 +265,7 @@ function Sources() {
         onClick={() => {
           setQuery(searching ? undefined : '');
           setRepeatedOnly(false);
+          setRegistrant('all');
           setPage(undefined);
           returningSource.current = undefined;
           readPage([...anchors]);
@@ -278,6 +284,17 @@ function Sources() {
               value={query}
               onChange={(event) => setQuery(event.target.value)}
             />
+          </label>
+          <label>
+            {t('sources.registrant')}
+            <select
+              value={registrant}
+              onChange={(event) => setRegistrant(event.target.value as SourceRegistrant)}
+            >
+              <option value="all">{t('sources.everyone')}</option>
+              <option value="mine">{t('sources.mine')}</option>
+              <option value="others">{t('sources.others')}</option>
+            </select>
           </label>
           <label>
             {t('sources.history')}
@@ -364,6 +381,7 @@ function Sources() {
             }
           >
             <span>{item.sourceRef}</span>
+            <small>{t(registeredBy(item) === 'mine' ? 'sources.mine' : 'sources.others')}</small>
             {searching && registrations(item) > 1 && (
               <small>{t('sources.times', { count: registrations(item) })}</small>
             )}

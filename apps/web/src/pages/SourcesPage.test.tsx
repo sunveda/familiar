@@ -572,6 +572,7 @@ describe('open a conversion receipt in Review', () => {
         await userEvent.click(screen.getByRole('button', { name: 'Search all sources' }));
         await userEvent.type(await screen.findByRole('searchbox'), 'staged/a');
         await userEvent.selectOptions(screen.getByLabelText('Registration history'), 'repeated');
+        await userEvent.selectOptions(screen.getByLabelText('Registered by'), 'mine');
       }
       await userEvent.type(await openConversion(), 'my-profile');
       await userEvent.click(screen.getByRole('button', { name: 'Queue demo conversion' }));
@@ -602,6 +603,7 @@ describe('open a conversion receipt in Review', () => {
         expect(calls.slice(before)).toEqual(['GET ' + listPath]);
         expect(screen.getByRole('searchbox')).toHaveValue('staged/a');
         expect(screen.getByLabelText('Registration history')).toHaveValue('repeated');
+        expect(screen.getByLabelText('Registered by')).toHaveValue('mine');
         await userEvent.click(
           screen.getByRole('button', { name: 'Close source search and return to page' }),
         );
@@ -870,7 +872,7 @@ it('counts exact references across family statuses and clears local choices when
     row,
     ...sources,
     { ...row, id: 'case', sourceRef: row.sourceRef.toUpperCase() },
-    { ...staged, requestedByGuardianId: 'another' },
+    { ...staged, requestedByGuardianId: 'private-guardian-42' },
   ];
   mount(async (url, init) => {
     calls.push(init?.method + ' ' + url);
@@ -887,6 +889,16 @@ it('counts exact references across family statuses and clears local choices when
   await screen.findByText('Matching sources: 15 of 15');
   await userEvent.selectOptions(screen.getByLabelText('Registration history'), 'repeated');
   expect(screen.getByText('Matching sources: 2 of 15')).toBeVisible();
+  const by = screen.getByLabelText('Registered by');
+  await userEvent.selectOptions(by, 'others');
+  const other = screen.getByRole('listitem');
+  expect(other).toHaveTextContent('staged/a');
+  expect(other).toHaveTextContent('Registered by another guardian');
+  expect(other).not.toHaveTextContent('private-guardian-42');
+  await userEvent.selectOptions(by, 'mine');
+  expect(screen.getByRole('listitem')).toHaveTextContent('Registered by you');
+  expect(screen.getByRole('listitem')).toHaveTextContent('ingest_1');
+  await userEvent.selectOptions(by, 'all');
   expect(screen.getAllByText('Family registrations across all statuses: 2')).toHaveLength(2);
   expect(
     screen.getByRole('button', { name: 'Choose a parent profile for staged/a' }),
@@ -896,8 +908,10 @@ it('counts exact references across family statuses and clears local choices when
   expect(screen.getByText('Matching sources: 1 of 15')).toBeVisible();
   await userEvent.clear(screen.getByRole('searchbox'));
   expect(calls).toEqual(['GET ' + firstPagePath, 'GET ' + listPath]);
+  await userEvent.selectOptions(by, 'mine');
   await userEvent.selectOptions(screen.getByLabelText('Source status'), 'queued');
   await screen.findByText('Matching sources: 1 of 14');
+  expect(screen.getByLabelText('Registered by')).toHaveValue('mine');
   expect(screen.getByText('Family registrations across all statuses: 2')).toBeVisible();
   await click('Close source search and return to page');
   await screen.findByText(row.sourceRef);
@@ -905,4 +919,5 @@ it('counts exact references across family statuses and clears local choices when
   await click('Search all sources');
   await screen.findByText('Matching sources: 14 of 14');
   expect(screen.getByLabelText('Registration history')).toHaveValue('all');
+  expect(screen.getByLabelText('Registered by')).toHaveValue('all');
 });
