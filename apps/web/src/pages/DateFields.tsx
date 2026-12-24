@@ -22,6 +22,25 @@ export function utcWindow(dates?: DateRange | null) {
   };
 }
 
+export function RecordedTime({ timestamp }: { timestamp: string }) {
+  const { t } = useI18n();
+  // Parsing the whole timestamp as a Date would reject second 60. Use the
+  // same UTC minute as the date filters and retain the full original value.
+  const { utcMinute } = recordedPosition('', timestamp);
+  const day = new Date(utcMinute * 60_000).toISOString().split('T')[0]!;
+  return (
+    <>
+      <time dateTime={timestamp}>{timestamp}</time>
+      {day !== timestamp.slice(0, 10) && (
+        <>
+          {' '}
+          <small>{t('dates.utcDay', { day })}</small>
+        </>
+      )}
+    </>
+  );
+}
+
 const dateLabels = {
   approved: ['approved.from', 'approved.through'],
   updated: ['review.updatedFrom', 'review.updatedThrough'],

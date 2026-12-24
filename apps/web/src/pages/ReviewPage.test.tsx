@@ -1627,6 +1627,9 @@ describe('guardian request dates', () => {
       await screen.findByRole('button', { name: 'inside' });
       const change = (label: string, value: string) =>
         fireEvent.change(screen.getByLabelText(label), { target: { value } });
+      expect(screen.getAllByText('UTC date: 2026-11-28')).toHaveLength(2);
+      expect(screen.getByText('UTC date: 2026-11-27')).toBeVisible();
+      expect(screen.getAllByText(match.createdAt)[0]).toHaveAttribute('datetime', match.createdAt);
       const from = 'Requested from (UTC)';
       const through = 'Requested through (UTC)';
       change(from, '2026-11-28');
