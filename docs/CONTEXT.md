@@ -31,7 +31,7 @@ Repo: https://github.com/sunveda/familiar
 
 ## Current status (2026-12-24)
 
-- [Draft PR #131](https://github.com/sunveda/familiar/pull/131) shows exact registration counts by status and lets a guardian find staged family matches without registering the lesson again.
+- [Draft PR #131](https://github.com/sunveda/familiar/pull/131) shows exact registration counts by status and lets a guardian find staged family matches without registering the lesson again. Returning from Review restores the matching checked reference and refreshes family counts.
 
 - [Draft PR #130](https://github.com/sunveda/familiar/pull/130) checks an exact lesson reference across family registrations before saving. The check sends no typed reference and writes nothing. Older pages reject repeated registration IDs from any preceding page.
 

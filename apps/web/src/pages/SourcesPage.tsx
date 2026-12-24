@@ -68,7 +68,7 @@ function Sources() {
   const sourceRow = useRef<HTMLLIElement>(null);
   // A refresh keeps the rows mounted but makes them unavailable until this read succeeds.
   const currentPage = page?.request === anchors ? page : undefined;
-  const [source, setSource] = useState('');
+  const [source, setSource] = useState(origin?.resumeCheckedReference ? origin.sourceRef : '');
   const [busy, setBusy] = useState(true);
   const [needsRead, setNeedsRead] = useState(false);
   const [error, setError] = useState<{ cause: unknown }>();
@@ -222,6 +222,10 @@ function Sources() {
                     sourceAnchors: anchors,
                     ...(query !== undefined && {
                       sourceQuery: query,
+                      // Reuse only the exact reference already in the receipt. Never carry another
+                      // draft or let an uncertain registration resume without its retry key.
+                      resumeCheckedReference:
+                        !!checked && item.sourceRef === term && !attempt.current,
                       exactReference,
                       repeatedOnly,
                       registrant,

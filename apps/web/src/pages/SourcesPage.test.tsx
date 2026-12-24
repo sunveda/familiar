@@ -504,6 +504,9 @@ describe('open a conversion receipt in Review', () => {
     expect(calls.slice(before)).toEqual([detail, detail]);
   });
   it.each([
+    { locale: 'en', result: 'edited', back: 'Back to lesson source', newer: 'Newer sources' },
+    { locale: 'en', result: 'uncertain', back: 'Back to lesson source', newer: 'Newer sources' },
+    { locale: 'en', result: 'checked', back: 'Back to lesson source', newer: 'Newer sources' },
     { locale: 'en', result: 'searched', back: 'Back to lesson source', newer: 'Newer sources' },
     { locale: 'en', result: 'original', back: 'Back to lesson source', newer: 'Newer sources' },
     { locale: 'ja', result: 'replaced', back: '元の教材ソースに戻る', newer: '新しい教材' },
@@ -514,6 +517,8 @@ describe('open a conversion receipt in Review', () => {
       const suffix = locale === 'ja' ? '&status=staged' : '';
       const calls: string[] = [];
       const api = queueServer(async (target) => queued(target));
+      const searching = ['searched', 'checked', 'edited', 'uncertain'].includes(result);
+      let searches = 0;
       let reads = 0;
       let completeRead: (() => void) | undefined;
       mount(
@@ -527,10 +532,19 @@ describe('open a conversion receipt in Review', () => {
               jobs: sources.slice(0, 10).map((source) => ({ ...source, status: 'staged' })),
               nextCursor: olderAnchor,
             });
-          if (url === listPath && result === 'searched')
+          if (url === listPath && init?.method === 'POST' && result === 'uncertain')
+            return json({}, 503);
+          if (url === listPath && searching)
             return json({
               familyId: family,
-              jobs: [staged, { ...row, requestedByGuardianId: 'other' }, ...sources],
+              jobs: [
+                staged,
+                { ...row, requestedByGuardianId: 'other' },
+                ...sources,
+                ...(searches++
+                  ? [{ ...row, id: 'fresh', status: 'failed', requestedByGuardianId: 'other' }]
+                  : []),
+              ],
             });
           if (url === olderPagePath + suffix) {
             reads++;
@@ -570,11 +584,30 @@ describe('open a conversion receipt in Review', () => {
         await userEvent.selectOptions(screen.getByLabelText('Source status'), 'staged');
       }
       await userEvent.click(await screen.findByRole('button', { name: 'Older sources' }));
-      if (result === 'searched') {
+      if (searching) {
         await screen.findByText(staged.sourceRef);
-        await userEvent.click(screen.getByRole('button', { name: 'Search all sources' }));
-        await userEvent.selectOptions(await screen.findByLabelText('Match by'), 'exact');
-        await userEvent.type(screen.getByRole('searchbox'), staged.sourceRef);
+        if (result !== 'searched') {
+          await userEvent.type(
+            screen.getByLabelText('Source reference'),
+            '  ' + staged.sourceRef + ' ',
+          );
+          await userEvent.click(
+            screen.getByRole('button', { name: 'Check existing registrations' }),
+          );
+          await screen.findByText(/Exact matches across all family registrations: 2/);
+          if (result === 'edited')
+            await userEvent.type(screen.getByLabelText('Source reference'), 'different');
+          if (result === 'uncertain') {
+            await userEvent.click(screen.getByRole('button', { name: 'Register source' }));
+            await screen.findByRole('alert');
+            await userEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+            await screen.findByText(/Exact matches across all family registrations: 3/);
+          }
+        } else {
+          await userEvent.click(screen.getByRole('button', { name: 'Search all sources' }));
+          await userEvent.selectOptions(await screen.findByLabelText('Match by'), 'exact');
+          await userEvent.type(screen.getByRole('searchbox'), staged.sourceRef);
+        }
         await userEvent.selectOptions(screen.getByLabelText('Registration history'), 'repeated');
         await userEvent.selectOptions(screen.getByLabelText('Registered by'), 'mine');
       }
@@ -595,7 +628,7 @@ describe('open a conversion receipt in Review', () => {
       } else if (result === 'replaced') {
         await screen.findByText('library:new-owner-reference');
         expect(screen.getByRole('heading', { name: '家族の教材' })).toHaveFocus();
-      } else if (result === 'searched') {
+      } else if (searching) {
         const selected = await within(screen.getByRole('main')).findByRole('listitem');
         expect(selected).toHaveTextContent(staged.id);
         expect(selected).toHaveTextContent(staged.sourceRef);
@@ -603,8 +636,18 @@ describe('open a conversion receipt in Review', () => {
       } else {
         expect((await screen.findByText(staged.sourceRef)).closest('li')).toHaveFocus();
       }
-      if (result === 'searched') {
+      if (searching) {
         expect(calls.slice(before)).toEqual(['GET ' + listPath]);
+        expect(screen.getByLabelText('Source reference')).toHaveValue(
+          result === 'checked' ? staged.sourceRef : '',
+        );
+        if (result === 'checked') {
+          expect(
+            screen.getByText(/Exact matches across all family registrations: 3/),
+          ).toBeVisible();
+          expect(screen.getByText(/Queued: 1 · Staged: 1 · Failed: 1/)).toBeVisible();
+          expect(JSON.stringify(localStorage)).not.toContain(staged.sourceRef);
+        }
         expect(screen.getByRole('searchbox')).toHaveValue(staged.sourceRef);
         expect(screen.getByLabelText('Match by')).toHaveValue('exact');
         expect(screen.getByLabelText('Registration history')).toHaveValue('repeated');
@@ -617,7 +660,10 @@ describe('open a conversion receipt in Review', () => {
       if (suffix) expect(screen.getByLabelText('教材の状態')).toHaveValue('staged');
       await userEvent.click(screen.getByRole('button', { name: newer }));
       await screen.findByText(sources[0]!.sourceRef);
-      expect(calls.filter((call) => call.startsWith('POST '))).toEqual(['POST ' + queuePath]);
+      expect(calls.filter((call) => call.startsWith('POST '))).toEqual([
+        ...(result === 'uncertain' ? ['POST ' + listPath] : []),
+        'POST ' + queuePath,
+      ]);
     },
   );
 
