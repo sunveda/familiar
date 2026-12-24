@@ -27,6 +27,7 @@ export type ReviewSelection =
       sourceKey: string;
       sourceAnchors: SourceAnchor[];
       sourceQuery?: string;
+      resumeCheckedReference?: boolean;
       exactReference?: boolean;
       repeatedOnly?: boolean;
       registrant?: SourceRegistrant;

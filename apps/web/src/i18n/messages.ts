@@ -69,10 +69,14 @@ export const en = {
   'sources.check': 'Check existing registrations',
   'sources.checked':
     'Exact matches across all family registrations: {count}. Checking does not register a source.',
+  'sources.breakdown': 'Queued: {queued} · Staged: {staged} · Failed: {failed}',
+  'sources.showStaged': 'Show staged family matches',
   'sources.matchMode': 'Match by',
   'sources.partial': 'Part of a reference or job ID',
   'sources.exact': 'Exact source reference',
   'sources.register': 'Register source',
+  'sources.registrationRetry':
+    'A previous registration was not confirmed. Registering this reference again will retry the same request.',
   'sources.registered': 'Registration confirmed for {id}.',
   'sources.staged': 'Source staged for {id}.',
   'sources.stageLabel': 'Stage source',
@@ -424,10 +428,14 @@ export const ja: Record<MessageKey, string> = {
   'sources.check': '登録済みの参照先を確認',
   'sources.checked':
     '家族の全登録のうち参照先が完全に一致するものは{count}件です。確認だけでは登録されません。',
+  'sources.breakdown': '処理待ち：{queued}件・準備完了：{staged}件・失敗：{failed}件',
+  'sources.showStaged': '家族の登録から準備完了の教材を表示',
   'sources.matchMode': '検索方法',
   'sources.partial': '参照先またはジョブIDの一部',
   'sources.exact': '参照先の完全一致',
   'sources.register': '参照先を登録する',
+  'sources.registrationRetry':
+    '前回の登録結果を確認できませんでした。この参照先をもう一度登録すると、同じリクエストを再送します。',
   'sources.registered': '{id} の登録を確認しました。',
   'sources.staged': '{id} の準備が完了しました。',
   'sources.stageLabel': '教材を準備する',

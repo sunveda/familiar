@@ -23,11 +23,22 @@ function sourceIdentity(job: IngestJob) {
   return JSON.stringify([job.id, job.sourceRef, job.requestedByGuardianId]);
 }
 
+const emptyCounts = { total: 0, queued: 0, staged: 0, failed: 0 };
+
+function countRegistrations(jobs: IngestJob[]) {
+  const counts = new Map<string, typeof emptyCounts>();
+  for (const { sourceRef, status } of jobs) {
+    const entry = counts.get(sourceRef) ?? { ...emptyCounts };
+    entry.total++;
+    entry[status]++;
+    counts.set(sourceRef, entry);
+  }
+  return counts;
+}
+
 function sourceHistory(jobs: IngestJob[], status: IngestJob['status'] | '') {
-  const counts = new Map<string, number>();
-  for (const { sourceRef } of jobs) counts.set(sourceRef, (counts.get(sourceRef) ?? 0) + 1);
   return {
-    counts,
+    counts: countRegistrations(jobs),
     jobs: jobs.filter((item) => !status || item.status === status).reverse(),
     nextCursor: null,
   };
@@ -35,12 +46,12 @@ function sourceHistory(jobs: IngestJob[], status: IngestJob['status'] | '') {
 
 function Sources() {
   const { t } = useI18n();
-  const { ingest, settings } = useSettings();
+  const { ingest, settings, pendingRegistrations } = useSettings();
   const [page, setPage] = useState<{
     jobs: IngestJob[];
     nextCursor: string | null;
     request: SourceAnchor[];
-    counts?: ReadonlyMap<string, number>;
+    counts?: ReadonlyMap<string, typeof emptyCounts>;
   }>();
   const navigation = useContext(ReviewNavigation);
   const origin = navigation?.initialJob?.from === 'sources' ? navigation.initialJob : null;
@@ -57,7 +68,7 @@ function Sources() {
   const sourceRow = useRef<HTMLLIElement>(null);
   // A refresh keeps the rows mounted but makes them unavailable until this read succeeds.
   const currentPage = page?.request === anchors ? page : undefined;
-  const [source, setSource] = useState('');
+  const [source, setSource] = useState(origin?.resumeCheckedReference ? origin.sourceRef : '');
   const [busy, setBusy] = useState(true);
   const [needsRead, setNeedsRead] = useState(false);
   const [error, setError] = useState<{ cause: unknown }>();
@@ -65,7 +76,13 @@ function Sources() {
   const result = useRef<HTMLParagraphElement>(null);
   const listHeading = useRef<HTMLHeadingElement>(null);
   const focusList = useRef(false);
-  const attempt = useRef<{ source: string; key: string } | null>(null);
+  const mounted = useRef(false);
+  useLayoutEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
   const writing = useRef(false);
 
   // Move focus in the same commit that reveals the refreshed rows.
@@ -140,16 +157,21 @@ function Sources() {
           readPage([...anchors], true);
           return;
         }
+        const jobs = currentPage.jobs.map((row) => (row.id === job.id ? job : row));
+        // A queued-only view reloads above. All-status search already has the full family list.
         setPage({
           ...currentPage,
-          jobs: currentPage.jobs.map((row) => (row.id === job.id ? job : row)),
+          jobs,
+          ...(currentPage.counts && !status && { counts: countRegistrations(jobs) }),
         });
       } else {
         const ref = source.trim();
-        if (!attempt.current || attempt.current.source !== ref)
-          attempt.current = { source: ref, key: crypto.randomUUID() };
-        const job = await ingest.register(ref, attempt.current.key);
-        attempt.current = null;
+        const key = pendingRegistrations.get(ref) ?? crypto.randomUUID();
+        pendingRegistrations.set(ref, key);
+        const job = await ingest.register(ref, key);
+        // A response to an abandoned form cannot confirm a receipt to the guardian.
+        if (!mounted.current) return;
+        pendingRegistrations.delete(ref);
         setSource('');
         setQuery(undefined);
         setExactReference(false);
@@ -160,10 +182,12 @@ function Sources() {
         return;
       }
     } catch (cause) {
+      if (!mounted.current) return;
+      const rejected =
+        cause instanceof ApiError && cause.status === 400 && cause.code === 'invalid_source_ref';
+      if (!target && rejected) pendingRegistrations.delete(source.trim());
       setError({ cause });
-      setNeedsRead(
-        !(cause instanceof ApiError && cause.status === 400 && cause.code === 'invalid_source_ref'),
-      );
+      setNeedsRead(!rejected);
     } finally {
       writing.current = false;
     }
@@ -171,7 +195,15 @@ function Sources() {
   }
 
   const disabled = busy || needsRead || !currentPage;
-  const registrations = (item: IngestJob) => page?.counts?.get(item.sourceRef) ?? 0;
+  const checked =
+    exactReference &&
+    isExternalSourceRef(source) &&
+    term === source.trim() &&
+    currentPage?.counts &&
+    !disabled
+      ? (currentPage.counts.get(term) ?? emptyCounts)
+      : undefined;
+  const registrations = (item: IngestJob) => page?.counts?.get(item.sourceRef)?.total ?? 0;
   const registeredBy = (item: IngestJob) =>
     item.requestedByGuardianId === settings.guardianId.trim() ? 'mine' : 'others';
   const matches = (item: IngestJob) =>
@@ -200,6 +232,10 @@ function Sources() {
                     sourceAnchors: anchors,
                     ...(query !== undefined && {
                       sourceQuery: query,
+                      // Reuse only the exact reference already in the receipt. Never carry another
+                      // draft or let an uncertain registration resume without its retry key.
+                      resumeCheckedReference:
+                        !!checked && item.sourceRef === term && !pendingRegistrations.has(term),
                       exactReference,
                       repeatedOnly,
                       registrant,
@@ -233,6 +269,9 @@ function Sources() {
           void save();
         }}
       >
+        {!busy && pendingRegistrations.has(source.trim()) && (
+          <p role="status">{t('sources.registrationRetry')}</p>
+        )}
         <label>
           {t('sources.reference')}
           <input
@@ -261,15 +300,35 @@ function Sources() {
         >
           {t('sources.check')}
         </button>
-        {exactReference &&
-          isExternalSourceRef(source) &&
-          term === source.trim() &&
-          currentPage?.counts &&
-          !disabled && (
+        {checked && (
+          <>
             <p role="status">
-              {t('sources.checked', { count: currentPage.counts.get(term) ?? 0 })}
+              {t('sources.checked', { count: checked.total })}
+              {checked.total > 0 && (
+                <>
+                  <br />
+                  {t('sources.breakdown', checked)}
+                </>
+              )}
             </p>
-          )}
+            {checked.staged > 0 &&
+              (status !== 'staged' || registrant !== 'all' || repeatedOnly) && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setRegistrant('all');
+                    setRepeatedOnly(false);
+                    setStatus('staged');
+                    returningSource.current = undefined;
+                    setPage(undefined);
+                    readPage([]);
+                  }}
+                >
+                  {t('sources.showStaged')}
+                </button>
+              )}
+          </>
+        )}
         <button type="submit" disabled={disabled || !source.trim()}>
           {t('sources.register')}
         </button>
