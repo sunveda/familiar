@@ -139,7 +139,8 @@ function Queue({
   }, [client, selected, view, anchors, paged, searchPending]);
 
   const readOnly = view === 'decided' || view === 'stopped';
-  const range = utcWindow(readOnly ? dates : null);
+  const range = utcWindow(paged ? null : dates);
+  const timestamp = (job: GuardianJobView) => (readOnly ? job.updatedAt : job.createdAt);
   const query = jobSearch.trim();
   const reasonQuery = query.toLowerCase();
   const candidates = page?.jobs.filter((job) => {
@@ -157,7 +158,7 @@ function Queue({
     const reason = view === 'stopped' ? cancellationReasonKey(job) : null;
     return (
       (outcome === 'all' || job.status === outcome) &&
-      range.includes(job.id, job.updatedAt) &&
+      range.includes(job.id, timestamp(job)) &&
       (job.id.includes(query) ||
         job.sourceRef?.includes(query) ||
         job.targetEnrollmentId?.includes(query) ||
@@ -219,9 +220,11 @@ function Queue({
     (cause.status === 0 || [408, 429, 500, 502, 503, 504].includes(cause.status));
   const nextCursor = page?.nextCursor;
   function emptyLabel() {
-    if (searchPending && (query || enrollment)) return 'review.noPendingMatch' as const;
+    if (searchPending && (query || range.active || enrollment))
+      return 'review.noPendingMatch' as const;
     if (paged && anchors.length) return 'review.emptyPage' as const;
-    if (view === 'queued' && (query || enrollment)) return 'review.noQueuedMatch' as const;
+    if (view === 'queued' && (query || range.active || enrollment))
+      return 'review.noQueuedMatch' as const;
     if (readOnly && (query || range.active || enrollment)) return 'review.noSearchResults' as const;
     if (readOnly && outcome !== 'all') return emptyOutcome[outcome];
     return queueLabels[view].empty;
@@ -283,6 +286,7 @@ function Queue({
             setError(undefined);
             setJobSearch('');
             setEnrollment('');
+            setDates({ from: '', through: '' });
             setSearchPending(!searchPending);
           }}
         >
@@ -321,9 +325,9 @@ function Queue({
           </select>
         </label>
       )}
-      {readOnly && (
+      {!paged && (
         <DateFields
-          kind="updated"
+          kind={readOnly ? 'updated' : 'requested'}
           dates={dates}
           invalidRange={range.invalid}
           update={(fields) => {
@@ -358,9 +362,10 @@ function Queue({
                   {t('review.source')} · {job.sourceRef}
                 </span>
               )}
-              {readOnly && (
+              {!paged && (
                 <span>
-                  {t('review.updated')} · <time dateTime={job.updatedAt}>{job.updatedAt}</time>
+                  {t(readOnly ? 'review.updated' : 'review.requested')} ·{' '}
+                  <time dateTime={timestamp(job)}>{timestamp(job)}</time>
                 </span>
               )}
               <span>

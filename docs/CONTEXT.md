@@ -31,6 +31,8 @@ Repo: https://github.com/sunveda/familiar
 
 ## Current status (2026-12-24)
 
+- [Draft PR #125](https://github.com/sunveda/familiar/pull/125) filters pending searches and queued demo lessons by the original request date in UTC. The next review stays inside the selected dates. Filters stay in the tab.
+
 - [Draft PR #124](https://github.com/sunveda/familiar/pull/124) integrates [#88](https://github.com/sunveda/familiar/pull/88) with the latest guardian review and conversion checks. The TypeScript compiler moves from 5.9.3 to 7.0.2. Existing application package versions stay locked. The storage path tests now use temporary Git worktrees so they also run from a source archive.
 
 - [Draft PR #123](https://github.com/sunveda/familiar/pull/123) rechecks the selected lesson, job status and consent after a worker policy callback. Cancellation and withdrawal stop the pending mock stage. No media is processed.
