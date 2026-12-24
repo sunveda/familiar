@@ -96,7 +96,8 @@ class ConvertHttpTests(unittest.TestCase):
             with urlopen(req, timeout=5) as res:
                 return res.status, json.loads(res.read().decode("utf-8"))
         except HTTPError as err:
-            return err.code, json.loads(err.read().decode("utf-8"))
+            with err:
+                return err.code, json.loads(err.read().decode("utf-8"))
 
     def test_health(self) -> None:
         status, body = self._json("GET", "/health")

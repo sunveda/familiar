@@ -31,6 +31,8 @@ Repo: https://github.com/sunveda/familiar
 
 ## Current status (2026-12-24)
 
+- [Draft PR #123](https://github.com/sunveda/familiar/pull/123) rechecks the selected lesson, job status and consent after a worker policy callback. Cancellation and withdrawal stop the pending mock stage. No media is processed.
+
 - [Draft PR #122](https://github.com/sunveda/familiar/pull/122) checks the recorded guardian and status change before showing a decision ID. Conflicting outcomes at the same instant withhold the receipt and lesson even when the time zones differ. Guardians can recheck a missing receipt without resending a decision.
 
 - [Draft PR #121](https://github.com/sunveda/familiar/pull/121) matches a guardian decision receipt to one activity entry. A missing or ambiguous record offers a read-only retry. The local demo still serves no media.

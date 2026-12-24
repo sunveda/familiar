@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import sys
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1] / "src"
@@ -331,6 +332,115 @@ class GateBeforeBackendTests(unittest.TestCase):
         store2 = _queued_store()
         store2.put_enrollment(_enrollment(consentRecordId="cns_nope"))
         self._assert_refused(store2)
+
+    def test_withdrawal_inside_hook_stops_the_pending_stage(self) -> None:
+        for when, expected in ((1, []), (2, []), (3, [("voice", "cvt_1")])):
+            with self.subTest(check=when):
+                store = _queued_store()
+                backend = MockBackend()
+
+                class Withdraw:
+                    calls = 0
+
+                    def allow_queue(self, request) -> bool:
+                        self.calls += 1
+                        if self.calls == when:
+                            store.put_consent(_consent(revokedAt=AT))
+                        return True
+
+                hook = Withdraw()
+                result = run_convert_job(store, "cvt_1", backend, family_id="fam_1",
+                                         abuse_hook=hook, at=AT)
+                self.assertEqual(hook.calls, when)
+                self.assertEqual(backend.calls, expected)
+                self.assertEqual(result["errorCode"], "convert_refused")
+                self.assertNotIn("value", result)
+                self.assertEqual(store.get_job("cvt_1")["status"], "cancelled")
+                self.assertEqual([e["kind"] for e in store.list_audits_by_job("cvt_1")],
+                                 ["convert_queued", "convert_refused"])
+
+    def test_hook_cannot_restart_a_cancelled_job(self) -> None:
+        for when in (1, 2, 3):
+            with self.subTest(check=when):
+                store = _queued_store()
+                backend = MockBackend()
+
+                class Cancel:
+                    calls = 0
+
+                    def allow_queue(self, request) -> bool:
+                        self.calls += 1
+                        if self.calls == when:
+                            cancel_convert_job(store, "cvt_1", family_id="fam_1", at=AT)
+                        return True
+
+                result = run_convert_job(store, "cvt_1", backend, family_id="fam_1",
+                                         abuse_hook=Cancel(), at=AT)
+                self.assertEqual(result, {"ok": False, "errorCode": "illegal_job_status"})
+                self.assertEqual(backend.calls, [("voice", "cvt_1")] if when == 3 else [])
+                self.assertEqual(store.get_job("cvt_1")["status"], "cancelled")
+                self.assertEqual(len(store.list_audits_by_job("cvt_1")), 1)
+
+    def test_another_thread_can_cancel_while_the_hook_waits(self) -> None:
+        store = _queued_store()
+
+        class WaitForCancellation:
+            def allow_queue(self, request) -> bool:
+                pending = pool.submit(cancel_convert_job, store, "cvt_1", family_id="fam_1")
+                return pending.result(timeout=3)["ok"]
+
+        backend = MockBackend()
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            result = run_convert_job(store, "cvt_1", backend, family_id="fam_1",
+                                     abuse_hook=WaitForCancellation(), at=AT)
+        self.assertEqual(result, {"ok": False, "errorCode": "illegal_job_status"})
+        self.assertEqual(backend.calls, [])
+        self.assertEqual(store.get_job("cvt_1")["status"], "cancelled")
+
+    def test_only_an_explicit_allow_can_continue_and_runs_once_per_check(self) -> None:
+        class Policy:
+            calls = 0
+
+            def allow_queue(self, request) -> bool:
+                self.calls += 1
+                return True
+
+        hook = Policy()
+        result = run_convert_job(_queued_store(), "cvt_1", MockBackend(), family_id="fam_1",
+                                 abuse_hook=hook, at=AT)
+        self.assertTrue(result["ok"])
+        self.assertEqual(hook.calls, 3)
+
+        class Invalid:
+            def allow_queue(self, request):
+                return "allow"
+
+        self._assert_refused(_queued_store(), abuse_hook=Invalid())
+
+    def test_hook_cannot_replace_the_lesson_before_dispatch(self) -> None:
+        store = _queued_store()
+
+        class ChangeLesson:
+            calls = 0
+
+            def allow_queue(self, request) -> bool:
+                self.calls += 1
+                if self.calls == 2:
+                    store.put_job({**store.get_job("cvt_1"), "sourceRef": "library:other"})
+                return True
+
+        self._assert_refused(store, abuse_hook=ChangeLesson())
+        self.assertEqual(store.list_audits_by_job("cvt_1")[-1]["metadata"]["reason"],
+                         "selection_changed")
+
+    def test_hook_error_fails_closed_without_including_details(self) -> None:
+        class Unavailable:
+            def allow_queue(self, request) -> bool:
+                raise RuntimeError("sensitive exception detail")
+
+        store = _queued_store()
+        self._assert_refused(store, abuse_hook=Unavailable())
+        self.assertNotIn("sensitive", str(store.list_audits_by_job("cvt_1")))
 
     def test_abuse_hook_refusal_also_skips_backend(self) -> None:
         class Deny:
