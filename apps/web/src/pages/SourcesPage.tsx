@@ -1,4 +1,5 @@
 import { useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { isExternalSourceRef } from '../../../../packages/shared/src/source-ref';
 import { ApiError } from '../api/client';
 import type { IngestJob } from '../api/ingest';
 import { errorMessage } from '../errors';
@@ -46,6 +47,7 @@ function Sources() {
   const [status, setStatus] = useState<IngestJob['status'] | ''>(origin?.sourceStatus ?? '');
   const [anchors, setAnchors] = useState<string[]>(origin?.sourceAnchors ?? []);
   const [query, setQuery] = useState(origin?.sourceQuery);
+  const [exactReference, setExactReference] = useState(origin?.exactReference ?? false);
   const [repeatedOnly, setRepeatedOnly] = useState(origin?.repeatedOnly ?? false);
   const [registrant, setRegistrant] = useState<SourceRegistrant>(origin?.registrant ?? 'all');
   const searching = query !== undefined;
@@ -149,6 +151,7 @@ function Sources() {
         attempt.current = null;
         setSource('');
         setQuery(undefined);
+        setExactReference(false);
         setRepeatedOnly(false);
         setRegistrant('all');
         setNotice({ job, action: 'registered' });
@@ -173,7 +176,9 @@ function Sources() {
   const matches = (item: IngestJob) =>
     (registrant === 'all' || registeredBy(item) === registrant) &&
     (!repeatedOnly || registrations(item) > 1) &&
-    (!term || item.id.includes(term) || item.sourceRef.includes(term));
+    (exactReference
+      ? item.sourceRef === term
+      : !term || item.id.includes(term) || item.sourceRef.includes(term));
   const receiptOutsideList = notice && page && !page.jobs.some((row) => row.id === notice.job.id);
   function sourceAction(item: IngestJob) {
     if (item.status === 'staged')
@@ -192,7 +197,12 @@ function Sources() {
                     requestedByGuardianId: settings.guardianId.trim(),
                     sourceKey: sourceIdentity(item),
                     sourceAnchors: anchors,
-                    ...(query !== undefined && { sourceQuery: query, repeatedOnly, registrant }),
+                    ...(query !== undefined && {
+                      sourceQuery: query,
+                      exactReference,
+                      repeatedOnly,
+                      registrant,
+                    }),
                     sourceStatus: status,
                   })
               : undefined
@@ -233,6 +243,32 @@ function Sources() {
             required
           />
         </label>
+        <button
+          type="button"
+          disabled={disabled || !isExternalSourceRef(source)}
+          onClick={() => {
+            // A fresh family read avoids stale counts and never sends the typed reference.
+            setQuery(source.trim());
+            setExactReference(true);
+            setRepeatedOnly(false);
+            setRegistrant('all');
+            setStatus('');
+            returningSource.current = undefined;
+            setPage(undefined);
+            readPage(status ? [] : [...anchors]);
+          }}
+        >
+          {t('sources.check')}
+        </button>
+        {exactReference &&
+          isExternalSourceRef(source) &&
+          term === source.trim() &&
+          currentPage?.counts &&
+          !disabled && (
+            <p role="status">
+              {t('sources.checked', { count: currentPage.counts.get(term) ?? 0 })}
+            </p>
+          )}
         <button type="submit" disabled={disabled || !source.trim()}>
           {t('sources.register')}
         </button>
@@ -264,6 +300,7 @@ function Sources() {
         disabled={busy}
         onClick={() => {
           setQuery(searching ? undefined : '');
+          setExactReference(false);
           setRepeatedOnly(false);
           setRegistrant('all');
           setPage(undefined);
@@ -276,7 +313,17 @@ function Sources() {
       {searching && (
         <>
           <label>
-            {t('sources.search')}
+            {t('sources.matchMode')}
+            <select
+              value={exactReference ? 'exact' : 'partial'}
+              onChange={(e) => setExactReference(e.target.value === 'exact')}
+            >
+              <option value="partial">{t('sources.partial')}</option>
+              <option value="exact">{t('sources.exact')}</option>
+            </select>
+          </label>
+          <label>
+            {t(exactReference ? 'sources.exact' : 'sources.search')}
             <input
               type="search"
               autoComplete="off"

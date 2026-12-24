@@ -22,6 +22,7 @@ export type ReviewSelection =
       sourceKey: string;
       sourceAnchors: string[];
       sourceQuery?: string;
+      exactReference?: boolean;
       repeatedOnly?: boolean;
       registrant?: SourceRegistrant;
       sourceStatus?: IngestJob['status'] | '';
