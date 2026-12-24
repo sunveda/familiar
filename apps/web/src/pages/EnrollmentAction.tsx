@@ -131,9 +131,9 @@ export function EnrollmentAction({
     );
   if (result)
     return (
-      <p role="status" ref={focusControl} tabIndex={-1}>
+      <p className="enrollment-confirmation" role="status" ref={focusControl} tabIndex={-1}>
         {t(copy.done, { id })} {result.at && <time dateTime={result.at}>{result.at}</time>}
-        {result.refreshNeeded && <span> {t('consent.refreshConfirmed')}</span>}
+        {result.refreshNeeded && <span>{t('consent.refreshConfirmed')}</span>}
       </p>
     );
   return (
