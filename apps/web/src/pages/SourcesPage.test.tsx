@@ -1344,6 +1344,46 @@ it('checks registrations by guardian across statuses without exposing IDs or sub
   expect(requests).toEqual(['GET ' + firstPagePath, ...Array(4).fill('GET ' + listPath)]);
 });
 
+it('opens exact matches for a guardian group and status together and refreshes both counts', async () => {
+  const jobs = [
+    row,
+    staged,
+    { ...staged, id: 'other-ready', requestedByGuardianId: 'other' },
+    { ...row, id: 'other-failed', status: 'failed', requestedByGuardianId: 'other' },
+    { ...row, id: 'near', sourceRef: row.sourceRef + '0' },
+  ];
+  const requests: string[] = [];
+  mount(async (url, init) => {
+    requests.push(init?.method + ' ' + url);
+    if (url === firstPagePath) return json({ familyId: family, jobs: [row], nextCursor: null });
+    if (url === listPath) return json({ familyId: family, jobs });
+    return json({}, 503);
+  });
+  await screen.findByText(row.sourceRef);
+  const draft = screen.getByLabelText('Source reference');
+  await userEvent.type(draft, row.sourceRef);
+  await userEvent.click(screen.getByRole('button', { name: 'Check existing registrations' }));
+  const open = async () =>
+    userEvent.click(await screen.findByText('Matches by status and guardian'));
+  await open();
+  expect(screen.getByText('Staged · Other guardians (1)')).toBeVisible();
+  expect(screen.queryByText('Failed · Me (0)')).toBeNull();
+  await userEvent.click(screen.getByText('Staged · Me (1)'));
+  await screen.findByText('Matching sources: 1 of 2');
+  expect(screen.getByLabelText('Registered by')).toHaveValue('mine');
+  expect(screen.getByLabelText('Source status')).toHaveValue('staged');
+  await open();
+  expect(screen.getByText('Staged · Me (1)')).toBeDisabled();
+  jobs.splice(2, 2);
+  await userEvent.click(screen.getByText('Failed · Other guardians (1)'));
+  await screen.findByText(/Registered by you: 2 · By other guardians: 0/);
+  expect(screen.queryByText('Matches by status and guardian')).toBeNull();
+  expect(screen.getByLabelText('Registered by')).toHaveValue('others');
+  expect(screen.getByLabelText('Source status')).toHaveValue('failed');
+  expect(draft).toHaveValue(row.sourceRef);
+  expect(requests).toEqual(['GET ' + firstPagePath, ...Array(3).fill('GET ' + listPath)]);
+});
+
 it('finds staged family matches across filters and refreshes counts after staging', async () => {
   const jobs = [
     row,

@@ -34,7 +34,18 @@ const matchLabels = {
   failed: 'sources.showFailed',
 } as const;
 
-const emptyCounts = { total: 0, queued: 0, staged: 0, failed: 0, mine: 0, others: 0 };
+const matchStatuses = ['queued', 'staged', 'failed'] as const;
+const emptyCounts = {
+  total: 0,
+  queued: 0,
+  staged: 0,
+  failed: 0,
+  mine: 0,
+  others: 0,
+  mine_queued: 0,
+  mine_staged: 0,
+  mine_failed: 0,
+};
 
 function registrantOf(job: IngestJob, guardianId: string) {
   return job.requestedByGuardianId === guardianId ? 'mine' : 'others';
@@ -47,7 +58,9 @@ function countRegistrations(jobs: IngestJob[], guardianId: string) {
     const entry = counts.get(sourceRef) ?? { ...emptyCounts };
     entry.total++;
     entry[status]++;
-    entry[registrantOf(job, guardianId)]++;
+    const owner = registrantOf(job, guardianId);
+    entry[owner]++;
+    if (owner === 'mine') entry[`mine_${status}`]++;
     counts.set(sourceRef, entry);
   }
   return counts;
@@ -413,7 +426,7 @@ function Sources() {
                 </>
               )}
             </p>
-            {(['queued', 'staged', 'failed'] as const).map((target) =>
+            {matchStatuses.map((target) =>
               checked[target] > 0 && (status !== target || registrant !== 'all' || repeatedOnly) ? (
                 <button key={target} type="button" onClick={() => showMatches(target, 'all')}>
                   {t(matchLabels[target])}
@@ -427,6 +440,33 @@ function Sources() {
                 </button>
               ) : null,
             )}
+            {checked.mine > 0 &&
+              checked.others > 0 &&
+              matchStatuses.some((key) => checked[key] > 0 && checked[key] < checked.total) && (
+                <details>
+                  <summary>{t('sources.byStatusAndGuardian')}</summary>
+                  {matchStatuses.map((key) => {
+                    const own = checked[`mine_${key}`];
+                    return (['mine', 'others'] as const).map((owner) => {
+                      const count = owner === 'mine' ? own : checked[key] - own;
+                      if (!count) return null;
+                      return (
+                        <button
+                          key={key + owner}
+                          type="button"
+                          disabled={status === key && registrant === owner && !repeatedOnly}
+                          onClick={() => showMatches(key, owner)}
+                        >
+                          {t(owner === 'mine' ? 'sources.mineInStatus' : 'sources.othersInStatus', {
+                            status: t(`status.${key}`),
+                            count,
+                          })}
+                        </button>
+                      );
+                    });
+                  })}
+                </details>
+              )}
           </>
         )}
         <button type="submit" disabled={disabled || !validSource}>
