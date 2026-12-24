@@ -1119,6 +1119,39 @@ it('opens every registration from one repeated row without changing a draft or s
   expect(screen.queryByRole('button', { name: /Show all registrations/ })).toBeNull();
   expect(draft).toHaveValue('library:private-draft');
   expect(requests.slice(reads)).toEqual(['GET ' + listPath]);
+  await click('Back to previous search');
+  await screen.findByText('Matching sources: 1 of 1');
+  expect(screen.getByRole('listitem')).toHaveFocus();
+  expect(screen.getByRole('searchbox')).toHaveValue('staged/a');
+  expect(screen.getByLabelText('Registered by')).toHaveValue('others');
+  expect(screen.getByLabelText('Registration history')).toHaveValue('repeated');
+  expect(screen.getByLabelText('Source status')).toHaveValue('staged');
+  expect(screen.getByLabelText('Match by')).toHaveValue('partial');
+  expect(screen.queryByRole('button', { name: 'Back to previous search' })).toBeNull();
+  expect(draft).toHaveValue('library:private-draft');
+  expect(requests.slice(reads)).toEqual(['GET ' + listPath, 'GET ' + listPath]);
+});
+
+it('rereads the previous family search and falls back to its heading when the original row disappears', async () => {
+  let jobs = [row, staged];
+  mount(async (url) => {
+    if (url === firstPagePath) return json({ familyId: family, jobs: [row], nextCursor: null });
+    if (url === listPath) return json({ familyId: family, jobs });
+    return json({}, 503);
+  });
+  const click = async (name: string) =>
+    userEvent.click(await screen.findByRole('button', { name }));
+  await screen.findByText(row.sourceRef);
+  await click('Search all sources');
+  await screen.findByText('Matching sources: 2 of 2');
+  await click('Show all registrations for this reference (staged/a)');
+  await screen.findByText('Matching sources: 2 of 2');
+  jobs = [row];
+  await click('Back to previous search');
+  await screen.findByText('Matching sources: 1 of 1');
+  expect(screen.getByRole('heading', { name: 'Family sources' })).toHaveFocus();
+  expect(screen.getByRole('searchbox')).toHaveValue('');
+  expect(screen.getByRole('listitem')).not.toHaveTextContent('staged/a');
 });
 
 it('counts exact references across family statuses and clears local choices when search closes', async () => {

@@ -67,6 +67,15 @@ function Sources() {
   const [exactReference, setExactReference] = useState(origin?.exactReference ?? false);
   const [repeatedOnly, setRepeatedOnly] = useState(origin?.repeatedOnly ?? false);
   const [registrant, setRegistrant] = useState<SourceRegistrant>(origin?.registrant ?? 'all');
+  const [previousSearch, setPreviousSearch] = useState<{
+    query: string;
+    exactReference: boolean;
+    repeatedOnly: boolean;
+    registrant: SourceRegistrant;
+    status: typeof status;
+    anchors: SourceAnchor[];
+    sourceKey: string;
+  }>();
   const searching = query !== undefined;
   const term = query?.trim();
   const returningSource = useRef(origin?.sourceKey);
@@ -152,7 +161,37 @@ function Sources() {
     setAnchors(nextAnchors);
   }
 
-  function checkReference(reference: string) {
+  function restoreSearch() {
+    if (!previousSearch || busy) return;
+    setQuery(previousSearch.query);
+    setExactReference(previousSearch.exactReference);
+    setRepeatedOnly(previousSearch.repeatedOnly);
+    setRegistrant(previousSearch.registrant);
+    setStatus(previousSearch.status);
+    setPage(undefined);
+    readPage([...previousSearch.anchors]);
+    // Keep focus on a persistent element during the read. If the user moves
+    // away, the existing focus guard leaves their new selection alone.
+    listHeading.current?.focus();
+    returnTrigger.current = listHeading.current;
+    returningSource.current = previousSearch.sourceKey;
+    setPreviousSearch(undefined);
+  }
+
+  function checkReference(reference: string, originRow?: IngestJob) {
+    setPreviousSearch(
+      originRow && query !== undefined
+        ? {
+            query,
+            exactReference,
+            repeatedOnly,
+            registrant,
+            status,
+            anchors,
+            sourceKey: sourceIdentity(originRow),
+          }
+        : undefined,
+    );
     // A fresh family read never sends the typed reference or retries a write.
     setShowPending(false);
     setQuery(reference.trim());
@@ -198,6 +237,7 @@ function Sources() {
         pendingRegistrations.delete(ref);
         setSource('');
         setQuery(undefined);
+        setPreviousSearch(undefined);
         setExactReference(false);
         setRepeatedOnly(false);
         setRegistrant('all');
@@ -406,6 +446,7 @@ function Sources() {
         type="button"
         disabled={busy}
         onClick={() => {
+          setPreviousSearch(undefined);
           setQuery(searching ? undefined : '');
           setExactReference(false);
           setRepeatedOnly(false);
@@ -417,6 +458,11 @@ function Sources() {
       >
         {t(searching ? 'sources.closeSearch' : 'sources.searchAll')}
       </button>
+      {previousSearch && searching && (
+        <button type="button" disabled={busy} onClick={restoreSearch}>
+          {t('sources.restoreSearch')}
+        </button>
+      )}
       {searching && (
         <>
           <label>
@@ -552,7 +598,7 @@ function Sources() {
                     type="button"
                     disabled={disabled}
                     aria-label={t('sources.allForJob', { id: item.id })}
-                    onClick={() => checkReference(item.sourceRef)}
+                    onClick={() => checkReference(item.sourceRef, item)}
                   >
                     {t('sources.allForReference')}
                   </button>
