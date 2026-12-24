@@ -74,6 +74,9 @@ export const en = {
   'sources.checked':
     'Exact matches across all family registrations: {count}. Checking does not register a source.',
   'sources.breakdown': 'Queued: {queued} · Staged: {staged} · Failed: {failed}',
+  'sources.byGuardian': 'Registered by you: {mine} · By other guardians: {others}',
+  'sources.showMine': 'Show my matches',
+  'sources.showOthers': 'Show matches from other guardians',
   'sources.showQueued': 'Show queued family matches',
   'sources.showFailed': 'Show failed family matches',
   'sources.showStaged': 'Show staged family matches',
@@ -442,6 +445,9 @@ export const ja: Record<MessageKey, string> = {
   'sources.checked':
     '家族の全登録のうち参照先が完全に一致するものは{count}件です。確認だけでは登録されません。',
   'sources.breakdown': '処理待ち：{queued}件・準備完了：{staged}件・失敗：{failed}件',
+  'sources.byGuardian': '自分が登録：{mine}件・他の保護者が登録：{others}件',
+  'sources.showMine': '自分が登録した一致する教材を表示',
+  'sources.showOthers': '他の保護者が登録した一致する教材を表示',
   'sources.showQueued': '家族の登録から処理待ちの教材を表示',
   'sources.showFailed': '家族の登録から失敗した教材を表示',
   'sources.showStaged': '家族の登録から準備完了の教材を表示',

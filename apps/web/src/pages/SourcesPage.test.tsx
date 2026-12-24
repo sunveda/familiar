@@ -1298,6 +1298,52 @@ it('checks a draft against all statuses and guardians without submitting it or c
   );
 });
 
+it('checks registrations by guardian across statuses without exposing IDs or submitting the draft', async () => {
+  const jobs = [
+    row,
+    { ...staged, requestedByGuardianId: 'private-other' },
+    { ...row, id: 'failed', requestedByGuardianId: 'private-third', status: 'failed' },
+    { ...row, id: 'near', sourceRef: row.sourceRef + '0' },
+  ];
+  const requests: string[] = [];
+  mount(async (url, init) => {
+    requests.push(init?.method + ' ' + url);
+    if (url === firstPagePath) return json({ familyId: family, jobs: [row], nextCursor: null });
+    if (url === listPath) return json({ familyId: family, jobs });
+    return json({}, 503);
+  });
+  const click = (name: string) => userEvent.click(screen.getByRole('button', { name }));
+  await screen.findByText(row.sourceRef);
+  const input = screen.getByLabelText('Source reference');
+  await userEvent.type(input, '  ' + row.sourceRef + ' ');
+  await click('Check existing registrations');
+  await screen.findByText(/Registered by you: 1 · By other guardians: 2/);
+  await click('Show queued family matches');
+  await screen.findByText('Matching sources: 1 of 2');
+  await userEvent.selectOptions(screen.getByLabelText('Registration history'), 'repeated');
+  jobs.push({ ...row, id: 'new-own', status: 'failed' });
+  await click('Show matches from other guardians');
+  await screen.findByText('Matching sources: 2 of 5');
+  expect(screen.getByText(/Registered by you: 2 · By other guardians: 2/)).toBeVisible();
+  expect(screen.getByLabelText('Registered by')).toHaveValue('others');
+  expect(screen.getByLabelText('Source status')).toHaveValue('');
+  expect(screen.getByLabelText('Registration history')).toHaveValue('all');
+  expect(screen.queryByRole('button', { name: 'Show matches from other guardians' })).toBeNull();
+  expect(document.body.textContent).not.toMatch(/private-other|private-third/);
+  jobs.splice(1, 2);
+  await click('Show my matches');
+  await screen.findByText(/Registered by you: 2 · By other guardians: 0/);
+  expect(screen.getByLabelText('Registered by')).toHaveValue('mine');
+  expect(screen.getByLabelText('Match by')).toHaveValue('exact');
+  expect(screen.getByRole('searchbox')).toHaveValue(row.sourceRef);
+  expect(input).toHaveValue('  ' + row.sourceRef + ' ');
+  expect(screen.queryByRole('button', { name: 'Show my matches' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Show matches from other guardians' })).toBeNull();
+  await userEvent.type(input, 'x');
+  expect(screen.queryByText(/By other guardians:/)).toBeNull();
+  expect(requests).toEqual(['GET ' + firstPagePath, ...Array(4).fill('GET ' + listPath)]);
+});
+
 it('finds staged family matches across filters and refreshes counts after staging', async () => {
   const jobs = [
     row,

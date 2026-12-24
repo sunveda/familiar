@@ -34,22 +34,28 @@ const matchLabels = {
   failed: 'sources.showFailed',
 } as const;
 
-const emptyCounts = { total: 0, queued: 0, staged: 0, failed: 0 };
+const emptyCounts = { total: 0, queued: 0, staged: 0, failed: 0, mine: 0, others: 0 };
 
-function countRegistrations(jobs: IngestJob[]) {
+function registrantOf(job: IngestJob, guardianId: string) {
+  return job.requestedByGuardianId === guardianId ? 'mine' : 'others';
+}
+
+function countRegistrations(jobs: IngestJob[], guardianId: string) {
   const counts = new Map<string, typeof emptyCounts>();
-  for (const { sourceRef, status } of jobs) {
+  for (const job of jobs) {
+    const { sourceRef, status } = job;
     const entry = counts.get(sourceRef) ?? { ...emptyCounts };
     entry.total++;
     entry[status]++;
+    entry[registrantOf(job, guardianId)]++;
     counts.set(sourceRef, entry);
   }
   return counts;
 }
 
-function sourceHistory(jobs: IngestJob[], status: IngestJob['status'] | '') {
+function sourceHistory(jobs: IngestJob[], status: IngestJob['status'] | '', guardianId: string) {
   return {
-    counts: countRegistrations(jobs),
+    counts: countRegistrations(jobs, guardianId),
     jobs: jobs.filter((item) => !status || item.status === status).reverse(),
     nextCursor: null,
   };
@@ -64,6 +70,7 @@ function Sources() {
     request: SourceAnchor[];
     counts?: ReadonlyMap<string, typeof emptyCounts>;
   }>();
+  const guardianId = settings.guardianId.trim();
   const navigation = useContext(ReviewNavigation);
   const origin = navigation?.initialJob?.from === 'sources' ? navigation.initialJob : null;
   const [status, setStatus] = useState<IngestJob['status'] | ''>(origin?.sourceStatus ?? '');
@@ -124,7 +131,7 @@ function Sources() {
     async function read() {
       try {
         const loaded = searching
-          ? sourceHistory(await ingest.list(), status)
+          ? sourceHistory(await ingest.list(), status, guardianId)
           : await ingest.listPage(anchors.at(-1)?.cursor, status || undefined);
         if (!current) return;
         // Full-family searches intentionally include registrations on previous pages.
@@ -145,7 +152,7 @@ function Sources() {
     return () => {
       current = false;
     };
-  }, [ingest, anchors, status, searching]);
+  }, [ingest, anchors, status, searching, guardianId]);
 
   function readPage(nextAnchors: SourceAnchor[], keepReceipt = false) {
     if (returningSource.current) returnTrigger.current = document.activeElement;
@@ -223,7 +230,7 @@ function Sources() {
         setPage({
           ...currentPage,
           jobs,
-          ...(currentPage.counts && !status && { counts: countRegistrations(jobs) }),
+          ...(currentPage.counts && !status && { counts: countRegistrations(jobs, guardianId) }),
         });
       } else {
         setShowPending(false);
@@ -263,8 +270,16 @@ function Sources() {
       ? (currentPage.counts.get(term) ?? emptyCounts)
       : undefined;
   const registrations = (item: IngestJob) => page?.counts?.get(item.sourceRef)?.total ?? 0;
-  const registeredBy = (item: IngestJob) =>
-    item.requestedByGuardianId === settings.guardianId.trim() ? 'mine' : 'others';
+  const registeredBy = (item: IngestJob) => registrantOf(item, guardianId);
+
+  function showMatches(nextStatus: typeof status, nextRegistrant: SourceRegistrant) {
+    setRegistrant(nextRegistrant);
+    setRepeatedOnly(false);
+    setStatus(nextStatus);
+    returningSource.current = undefined;
+    setPage(undefined);
+    readPage([]);
+  }
   const matches = (item: IngestJob) =>
     (registrant === 'all' || registeredBy(item) === registrant) &&
     (!repeatedOnly || registrations(item) > 1) &&
@@ -286,7 +301,7 @@ function Sources() {
                     from: 'sources',
                     sourceRef: item.sourceRef,
                     targetEnrollmentId,
-                    requestedByGuardianId: settings.guardianId.trim(),
+                    requestedByGuardianId: guardianId,
                     sourceKey: sourceIdentity(item),
                     sourceAnchors: anchors,
                     ...(query !== undefined && {
@@ -393,24 +408,22 @@ function Sources() {
                 <>
                   <br />
                   {t('sources.breakdown', checked)}
+                  <br />
+                  {t('sources.byGuardian', checked)}
                 </>
               )}
             </p>
             {(['queued', 'staged', 'failed'] as const).map((target) =>
               checked[target] > 0 && (status !== target || registrant !== 'all' || repeatedOnly) ? (
-                <button
-                  key={target}
-                  type="button"
-                  onClick={() => {
-                    setRegistrant('all');
-                    setRepeatedOnly(false);
-                    setStatus(target);
-                    returningSource.current = undefined;
-                    setPage(undefined);
-                    readPage([]);
-                  }}
-                >
+                <button key={target} type="button" onClick={() => showMatches(target, 'all')}>
                   {t(matchLabels[target])}
+                </button>
+              ) : null,
+            )}
+            {(['mine', 'others'] as const).map((target) =>
+              checked[target] > 0 && (status || registrant !== target || repeatedOnly) ? (
+                <button key={target} type="button" onClick={() => showMatches('', target)}>
+                  {t(target === 'mine' ? 'sources.showMine' : 'sources.showOthers')}
                 </button>
               ) : null,
             )}
