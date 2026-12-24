@@ -9,7 +9,14 @@ import {
   registrationChanges,
 } from './source-history';
 
-type PendingFilter = 'all' | 'missing' | 'changed' | IngestJob['status'];
+const guardianGroups = ['onlyMe', 'onlyOthers', 'together'] as const;
+type PendingFilter =
+  'all' | 'missing' | 'changed' | IngestJob['status'] | (typeof guardianGroups)[number];
+
+function guardianGroup(entry: typeof emptyCounts) {
+  if (!entry.mine) return 'onlyOthers';
+  return entry.others ? 'together' : 'onlyMe';
+}
 
 // Keep a snapshot only while the panel is open. Closing it or changing
 // settings unmounts the reader, so an older reply cannot refill a new panel.
@@ -79,7 +86,12 @@ export function PendingRegistrations({
       : references.filter((reference) => {
           if (filter === 'changed') return checked.changes?.has(reference);
           const entry = checked.counts.get(reference);
-          return filter === 'missing' ? !entry : !!entry && entry[filter] > 0;
+          if (filter === 'missing') return !entry;
+          if (!entry) return false;
+          if (filter === 'onlyMe' || filter === 'onlyOthers' || filter === 'together') {
+            return guardianGroup(entry) === filter;
+          }
+          return entry[filter] > 0;
         });
   return (
     <>
@@ -117,6 +129,16 @@ export function PendingRegistrations({
               <option value="missing">
                 {t('sources.noHistory')} ({references.length - checked.counts.size})
               </option>
+              {guardianGroups.map((group) => (
+                <option key={group} value={group}>
+                  {t(`sources.${group}`)} (
+                  {
+                    [...checked.counts.values()].filter((entry) => guardianGroup(entry) === group)
+                      .length
+                  }
+                  )
+                </option>
+              ))}
               {matchStatuses.map((status) => (
                 <option key={status} value={status}>
                   {t(`status.${status}`)} (

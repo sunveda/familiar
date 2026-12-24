@@ -397,6 +397,81 @@ describe('lesson sources', () => {
     expect(screen.getByRole('button', { name: 'Check ' + row.sourceRef })).toBeEnabled();
   });
 
+  it('groups interrupted references by the guardians with an exact registration, once each', async () => {
+    const refs = ['library:a', 'library:b', 'library:c', 'library:d'];
+    let reads = 0;
+    let writes = 0;
+    const job = (id: string, ref: string, guardian = 'guardian') => ({
+      ...row,
+      id,
+      sourceRef: ref,
+      requestedByGuardianId: guardian,
+    });
+    let jobs = [
+      job('one', 'library:a'),
+      job('two', 'library:a'),
+      job('three', 'library:b', 'other-private'),
+      job('four', 'library:b', 'third-private'),
+      job('five', 'library:c'),
+      job('six', 'library:c', 'other-private'),
+      job('seven', 'library:different'),
+    ];
+    mount(async (url, init) => {
+      if (url === firstPagePath) return json({ familyId: family, jobs: [], nextCursor: null });
+      if (url !== listPath) throw Error(url);
+      if (init?.method === 'POST') {
+        writes++;
+        return json({}, 503);
+      }
+      reads++;
+      return json({ familyId: family, jobs });
+    });
+    const click = async (name: string) =>
+      userEvent.click(await screen.findByRole('button', { name }));
+    await screen.findByText('No lesson sources registered.');
+    const input = screen.getByLabelText('Source reference');
+    for (const ref of refs) {
+      fireEvent.change(input, { target: { value: ref } });
+      await click('Register source');
+      await screen.findByRole('alert');
+      await click('Refresh');
+      await screen.findByText('No lesson sources registered.');
+    }
+    fireEvent.change(input, { target: { value: 'library:draft' } });
+    await click('Unconfirmed registrations (4)');
+    const check = 'Check all unconfirmed references';
+    await click(check);
+    const label = 'Filter by family history';
+    const filter = await screen.findByLabelText(label);
+    for (const [option, ref] of [
+      ['Only you (1)', 'library:a'],
+      ['Only other guardians (1)', 'library:b'],
+      ['You and other guardians (1)', 'library:c'],
+      ['No exact match (1)', 'library:d'],
+    ] as const) {
+      await userEvent.selectOptions(filter, within(filter).getByRole('option', { name: option }));
+      expect(screen.getByRole('button', { name: /^Find library:/ })).toHaveTextContent(
+        'Find ' + ref + ' in family history',
+      );
+      expect(screen.getByText('Showing 1 of 4 unconfirmed references.')).toBeVisible();
+    }
+    expect(reads).toBe(1);
+    jobs = [...jobs, job('eight', 'library:b'), job('nine', 'library:d', 'other-private')];
+    await click(check);
+    const updated = await screen.findByLabelText(label);
+    expect(updated).toHaveValue('all');
+    expect(within(updated).getByRole('option', { name: 'No exact match (0)' })).toBeVisible();
+    await userEvent.selectOptions(
+      updated,
+      within(updated).getByRole('option', { name: 'You and other guardians (2)' }),
+    );
+    expect(screen.getAllByRole('button', { name: /^Find library:/ })).toHaveLength(2);
+    expect(screen.queryByText(/other-private|third-private/)).toBeNull();
+    expect(input).toHaveValue('library:draft');
+    expect(reads).toBe(2);
+    expect(writes).toBe(4);
+  });
+
   it('compares only adjacent complete checks by status and guardian without assuming a successful request', async () => {
     const second = 'library:another-lesson';
     let writes = 0;
