@@ -116,6 +116,10 @@ After an uncertain response, choose **Refresh** to reload the current page. Whil
 
 ### Browse a family's source history
 
+Choose **Search all sources** from any page to read the complete list for the current family, newest registrations first. Search by part of a source reference or job ID. Matching is case-sensitive and trims surrounding spaces. The query stays in memory and combines with **Source status**. The result count uses the selected status as its total. Changing the status returns the page history to the newest registrations. Closing search reads the original page again if the status stayed the same.
+
+A partial response, duplicate job IDs or a family mismatch blocks the results. Refresh to try again. A registration returns to the newest page. A conversion receipt opened from search carries the query back from Review within the same settings. No search text is sent to either service.
+
 Open **Lesson sources** to see the ten most recent family registrations. Choose **Older sources** to continue and **Newer sources** to return a page. From page three onward, choose **Back to newest sources** to fetch the latest family registrations in one step. The list heading receives focus. With all statuses selected, staging updates the lesson in place. Registering a new source returns you to the newest page and shows the confirmed job ID. If a later registration pushes that source beyond the first ten, its receipt still offers the next action for that source.
 
 Choose **Source status** to see only **Queued**, **Staged** or **Failed** registrations across the family history. Changing the filter starts at the newest matches. Returning from Review keeps the same filter and page. Staging a queued source refreshes the filtered page and leaves the confirmed receipt above the list, where you can still choose a parent profile. Choose **All statuses** to clear the filter.

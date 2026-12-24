@@ -126,3 +126,15 @@ describe('family ingest history', () => {
     });
   });
 });
+
+it('rejects partial, ambiguous and foreign family source histories before searching', async () => {
+  for (const data of [
+    { jobs: [row('a')], nextCursor: 'a' },
+    { jobs: [row('a'), row('a')] },
+    { jobs: [row(' ')] },
+    { jobs: [{ ...row('a'), familyId: 'different' }] },
+  ]) {
+    const { client } = setup(() => ({ ...envelope, ...data }));
+    await expect(client.list()).rejects.toMatchObject({ code: 'invalid_ingest_response' });
+  }
+});
