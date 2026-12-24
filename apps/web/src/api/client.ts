@@ -69,7 +69,15 @@ export interface ReviewSummary {
   approved: number;
 }
 
+export interface WithdrawalPreview {
+  receiptId: string;
+  enrollments: number;
+  conversions: number;
+  approvedLessons: number;
+}
+
 export interface ReviewApiClient {
+  previewWithdrawal(id: string): Promise<WithdrawalPreview>;
   reviewSummary(): Promise<ReviewSummary>;
   health(): Promise<{ ok: boolean; service: string }>;
   consentPolicy(): Promise<ConsentPolicy>;
@@ -559,6 +567,24 @@ export function createReviewApiClient(opts: ClientOptions): ReviewApiClient {
       )
         throw new ApiError(502, 'invalid_revocation_receipt', null);
       return item.revokedAt;
+    },
+    async previewWithdrawal(id) {
+      const { status, body } = await request(
+        'GET',
+        '/v1/consents/' + enc(id) + '/withdrawal-preview',
+      );
+      const counts = body as WithdrawalPreview | null;
+      if (
+        status !== 200 ||
+        !counts ||
+        counts.receiptId !== id ||
+        Object.keys(counts).length !== 4 ||
+        ![counts.enrollments, counts.conversions, counts.approvedLessons].every(
+          (n) => Number.isSafeInteger(n) && n >= 0,
+        )
+      )
+        throw new ApiError(502, 'invalid_withdrawal_preview', null);
+      return counts;
     },
     async withdrawReceipt(id) {
       const record = await request('POST', '/v1/consents/' + enc(id) + '/revoke');

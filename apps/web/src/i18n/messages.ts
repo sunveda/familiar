@@ -225,6 +225,15 @@ export const en = {
   'consent.withdrawPrompt': 'Withdraw consent for receipt {id}?',
   'consent.withdrawEffect':
     'This revokes the enrollments linked to this receipt and cancels their unfinished conversions in the local review service.',
+  'consent.previewImpact': 'Check what would change',
+  'consent.refreshImpact': 'Check again',
+  'consent.checkingImpact': 'Checking linked work…',
+  'consent.impactUnavailable': 'The counts could not be verified. You can still withdraw consent.',
+  'consent.impactSnapshot':
+    'Current counts can change before you confirm. Approved lessons would leave the family list. Their review history stays recorded.',
+  'consent.impactEnrollments': 'Enrollments to revoke',
+  'consent.impactConversions': 'Unfinished conversions to cancel',
+  'consent.impactLessons': 'Approved lessons to hide',
   'consent.withdrawConfirm': 'Confirm withdrawal',
   'consent.withdrawing': 'Withdrawing consent…',
   'consent.withdrawalUnknown':
@@ -618,6 +627,15 @@ export const ja: Record<MessageKey, string> = {
   'consent.withdrawPrompt': '同意記録 {id} の同意を撤回しますか？',
   'consent.withdrawEffect':
     'この同意に紐づく登録が無効になり、ローカルのレビューサービスで未完了の変換が取り消されます。',
+  'consent.previewImpact': '撤回の影響を確認',
+  'consent.refreshImpact': 'もう一度確認',
+  'consent.checkingImpact': '関連する処理を確認中…',
+  'consent.impactUnavailable': '件数を確認できませんでした。このまま同意を撤回することもできます。',
+  'consent.impactSnapshot':
+    '確定前に件数が変わる場合があります。対象の承認済みレッスンは家族の一覧から消えますが、レビュー履歴は残ります。',
+  'consent.impactEnrollments': '無効になる登録',
+  'consent.impactConversions': '取り消される未完了の変換',
+  'consent.impactLessons': '非表示になる承認済みレッスン',
   'consent.withdrawConfirm': '撤回を確定',
   'consent.withdrawing': '同意を撤回しています…',
   'consent.withdrawalUnknown':

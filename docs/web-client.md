@@ -62,6 +62,8 @@ The filter stays on this device and applies to **Open next match**. Opening a jo
 
 ## Inspect consent and linked enrollments
 
+After choosing **Withdraw consent**, select **Check what would change** to see how many enrollments, unfinished conversions and approved lessons are affected. **Check again** refreshes the counts. This check is optional. A failed refresh clears earlier results. **Cancel** discards the preview and returns focus to **Withdraw consent**. Only **Confirm withdrawal** sends the withdrawal request.
+
 With the local demo settings above, open **Consent & enrollment** and select `demo-consent`. Its details show the policy version, consent date, agreed purposes and current statuses of linked enrollments. The seeded receipt links to `demo-enrollment`. Choose **Withdraw consent** to review the effect on that receipt, then cancel or choose **Confirm withdrawal**. The local service revokes linked enrollments and cancels their unfinished conversions. The client shows the returned withdrawal time and reads the updated enrollment statuses. If the response is lost, use **Refresh** to check the receipt before trying again. **Older receipts** and **Newer receipts** move through the guardian’s history ten receipts at a time. The Japanese view is available in the language selector.
 
 History lists the newest grants first, with receipt IDs in ascending order for equal grant times. A page that repeats an earlier receipt or breaks this order stays hidden. Use **Refresh** to read that page again, or go back to newer receipts. Changing the status filter starts a new history.

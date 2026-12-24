@@ -167,6 +167,15 @@ td {
   margin: 0;
 }
 
+.review-detail .withdrawal-impact {
+  grid-template-columns: minmax(0, 1fr) fit-content(40%);
+  align-items: baseline;
+}
+.withdrawal-impact dd {
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+}
+
 .grant-options label {
   display: flex;
   align-items: center;

@@ -96,6 +96,16 @@ Caveats, stated plainly:
 
 Withdrawing a receipt between page requests preserves its position as a cursor. Refresh from the first page to see new grants. Authentication precedes query validation. Unknown and out-of-scope cursors share the same `400 invalid_consent_cursor` response. Invalid filters, limits, unknown parameters and repeated parameters return `400 invalid_consent_query`.
 
+### Check a withdrawal before confirming
+
+`GET /v1/consents/{id}/withdrawal-preview` uses the same local guardian and family headers as receipt detail. Encode the entire receipt ID as one path segment. The private, uncached response contains only `receiptId` and three nonnegative counts.
+
+- `enrollments` counts active and pending enrollments that would be revoked.
+- `conversions` counts queued, running and review-pending conversions that would be cancelled. The withdrawal also stops stale work on previously revoked or deleted bindings.
+- `approvedLessons` counts lessons currently visible in the family list through the existing decision and consent checks. Their decision history stays intact.
+
+The service returns 401 for missing identity, 400 for malformed encoding and 404 when an active owned receipt cannot be confirmed, including inconsistent enrollment ownership. This read does not write audit events. Counts can change before confirmation. The withdrawal endpoint independently reads current state and accepts no preview as authorization.
+
 ### Paging the guardian queue
 
 Send `GET /v1/families/{familyId}/jobs` with the family and guardian headers to read the complete family queue in store insertion order. It returns `familyId` and `jobs`, including ingest, convert and review jobs. The local service also serves the original `GET /families/{familyId}/jobs` route. The versioned route sends `Cache-Control: private, no-store` on all responses. [OpenAPI contract](../api/openapi.json)

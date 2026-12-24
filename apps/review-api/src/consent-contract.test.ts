@@ -277,6 +277,19 @@ test('the published guardian API contract describes the running HTTP service', a
       await (await fetch(origin + '/consent-policy', { headers: owner })).json(),
     );
     const encoded = encodeURIComponent(own.id);
+    const previewPath = '/consents/{id}/withdrawal-preview';
+    const previewUrl = '/consents/' + encoded + '/withdrawal-preview';
+    await check(previewPath, previewUrl, 401, {});
+    await check(previewPath, previewUrl, 404, { ...owner, 'x-guardian-id': 'other' });
+    await check(previewPath, previewUrl, 404, { ...owner, 'x-family-id': 'other' });
+    await check(previewPath, '/consents/older/withdrawal-preview', 404);
+    await check(previewPath, '/consents/%ZZ/withdrawal-preview', 400);
+    assert.deepEqual(await check(previewPath, previewUrl, 200), {
+      receiptId: own.id,
+      enrollments: 0,
+      conversions: 0,
+      approvedLessons: 0,
+    });
     assert.deepEqual(await check('/consents', '/consents?limit=1', 200), {
       consents: [own],
       nextCursor: own.id,

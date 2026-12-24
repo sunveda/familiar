@@ -1,3 +1,4 @@
+import { WithdrawalImpact } from './WithdrawalImpact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ApiError, type ReviewApiClient, type ReceiptAnchor } from '../api/client';
 import type {
@@ -447,6 +448,7 @@ function ReceiptResults({
           <fieldset>
             <legend>{t('consent.withdrawPrompt', { id: consent.id })}</legend>
             <p>{t('consent.withdrawEffect')}</p>
+            <WithdrawalImpact key={consent.id} receiptId={consent.id} client={client} />
             <button
               type="button"
               ref={focusCancel}

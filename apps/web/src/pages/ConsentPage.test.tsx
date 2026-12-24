@@ -344,6 +344,112 @@ describe('withdraw an owned consent receipt', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Withdraw consent' }));
   };
 
+  it('checks current counts on demand and never submits the preview with withdrawal', async () => {
+    const calls: string[] = [];
+    let count = 3;
+    mount(async (url, init) => {
+      if (url.includes('?')) return json({ consents: [receipt], nextCursor: null });
+      if (url.endsWith('/enrollments')) return json({ enrollments: [] });
+      if (url.endsWith('/withdrawal-preview')) {
+        calls.push(init!.method + ' ' + url);
+        expect(init?.cache).toBe('no-store');
+        expect(init?.body).toBeUndefined();
+        return json({
+          receiptId: receipt.id,
+          enrollments: 0,
+          conversions: count,
+          approvedLessons: 1,
+        });
+      }
+      if (init?.method === 'POST') {
+        calls.push('POST ' + url);
+        expect(init.body).toBeUndefined();
+        return json({ consent: { ...receipt, revokedAt: withdrawnAt } });
+      }
+      return json({ consent: receipt });
+    });
+    await open();
+    expect(calls).toEqual([]);
+    await userEvent.click(screen.getByRole('button', { name: 'Check what would change' }));
+    const counts = await screen.findByText('Unfinished conversions to cancel');
+    expect(counts.nextElementSibling).toHaveTextContent('3');
+    expect(screen.getByText('Enrollments to revoke').nextElementSibling).toHaveTextContent('0');
+    expect(screen.getByText('Approved lessons to hide').nextElementSibling).toHaveTextContent('1');
+    count = 4;
+    await userEvent.click(screen.getByRole('button', { name: 'Check again' }));
+    expect(
+      (await screen.findByText('Unfinished conversions to cancel')).nextElementSibling,
+    ).toHaveTextContent('4');
+    const read = 'GET ' + target + '/withdrawal-preview';
+    expect(calls).toEqual([read, read]);
+    await userEvent.click(screen.getByRole('button', { name: 'Confirm withdrawal' }));
+    expect(await screen.findByText('Withdrawn')).toBeVisible();
+    expect(calls).toEqual([read, read, 'POST ' + target + '/revoke']);
+  });
+
+  it.each([
+    { receiptId: 'someone-else' },
+    { enrollments: -1 },
+    { conversions: 0.5 },
+    { approvedLessons: '4' },
+    { approvedLessons: Number.MAX_SAFE_INTEGER + 1 },
+    { jobIds: ['private-job'] },
+  ])('discards an invalid refresh and leaves withdrawal available (%j)', async (bad) => {
+    let refresh = false;
+    mount(async (url) => {
+      if (url.includes('?')) return json({ consents: [receipt], nextCursor: null });
+      if (url.endsWith('/enrollments')) return json({ enrollments: [] });
+      if (url.endsWith('/withdrawal-preview'))
+        return json({
+          receiptId: receipt.id,
+          enrollments: 1,
+          conversions: 2,
+          approvedLessons: 3,
+          ...(refresh ? bad : {}),
+        });
+      return json({ consent: receipt });
+    });
+    await open();
+    await userEvent.click(screen.getByRole('button', { name: 'Check what would change' }));
+    expect(await screen.findByText('Approved lessons to hide')).toBeVisible();
+    refresh = true;
+    await userEvent.click(screen.getByRole('button', { name: 'Check again' }));
+    expect(await screen.findByText(/counts could not be verified/)).toBeVisible();
+    expect(screen.queryByText('Approved lessons to hide')).toBeNull();
+    expect(screen.queryByText('private-job')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Confirm withdrawal' })).toBeEnabled();
+    await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(screen.getByRole('button', { name: 'Withdraw consent' })).toHaveFocus();
+  });
+
+  it('ignores a late preview after cancelling and reopening the prompt', async () => {
+    let finish!: (value: Response) => void;
+    const pending = new Promise<Response>((resolve) => {
+      finish = resolve;
+    });
+    let reads = 0;
+    mount(async (url) => {
+      if (url.includes('?')) return json({ consents: [receipt], nextCursor: null });
+      if (url.endsWith('/enrollments')) return json({ enrollments: [] });
+      if (url.endsWith('/withdrawal-preview')) {
+        reads++;
+        return pending;
+      }
+      return json({ consent: receipt });
+    });
+    await open();
+    await userEvent.click(screen.getByRole('button', { name: 'Check what would change' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Checking linked work…' }));
+    expect(reads).toBe(1);
+    expect(screen.getByRole('button', { name: 'Confirm withdrawal' })).toBeEnabled();
+    await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Withdraw consent' }));
+    finish(json({ receiptId: receipt.id, enrollments: 1, conversions: 9, approvedLessons: 2 }));
+    await userEvent.tab();
+    expect(screen.getByRole('button', { name: 'Check what would change' })).toBeVisible();
+    expect(screen.queryByText('Approved lessons to hide')).toBeNull();
+  });
+
   it('sends only the confirmed scoped withdrawal and reloads enrollment states', async () => {
     let writes = 0;
     mount(async (url, init) => {
