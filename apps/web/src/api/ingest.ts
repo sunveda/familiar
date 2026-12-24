@@ -56,12 +56,20 @@ export function createIngestClient(options: ClientOptions) {
       !Array.isArray(body.jobs)
     )
       throw new ApiError(502, 'invalid_ingest_response', null);
-    return { body, jobs: body.jobs.map(job) };
+    const jobs = body.jobs.map(job);
+    const ids = new Set(jobs.map((row) => row.id));
+    if (ids.size !== jobs.length || jobs.some((row) => !row.id.trim()))
+      throw new ApiError(502, 'invalid_ingest_response', null);
+
+    return { body, jobs, ids };
   }
 
   return {
     async list(): Promise<IngestJob[]> {
-      return (await readList(familyPath)).jobs;
+      const { body, jobs } = await readList(familyPath);
+      if ('nextCursor' in body && body.nextCursor !== null)
+        throw new ApiError(502, 'invalid_ingest_response', null);
+      return jobs;
     },
     async listPage(
       cursor?: string,
@@ -70,11 +78,7 @@ export function createIngestClient(options: ClientOptions) {
       const params = new URLSearchParams({ limit: String(pageSize) });
       if (cursor !== undefined) params.set('cursor', cursor);
       if (status) params.set('status', status);
-      const { body, jobs } = await readList(familyPath + '?' + params);
-      const ids = new Set(jobs.map((row) => row.id));
-      if (ids.size !== jobs.length || jobs.some((row) => !row.id.trim()))
-        throw new ApiError(502, 'invalid_ingest_response', null);
-
+      const { body, jobs, ids } = await readList(familyPath + '?' + params);
       if ('nextCursor' in body) {
         const { nextCursor } = body;
         if (

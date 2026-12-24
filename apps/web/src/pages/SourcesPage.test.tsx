@@ -504,6 +504,7 @@ describe('open a conversion receipt in Review', () => {
     expect(calls.slice(before)).toEqual([detail, detail]);
   });
   it.each([
+    { locale: 'en', result: 'searched', back: 'Back to lesson source', newer: 'Newer sources' },
     { locale: 'en', result: 'original', back: 'Back to lesson source', newer: 'Newer sources' },
     { locale: 'ja', result: 'replaced', back: '元の教材ソースに戻る', newer: '新しい教材' },
     { locale: 'en', result: 'moved focus', back: 'Back to lesson source', newer: 'Newer sources' },
@@ -526,6 +527,8 @@ describe('open a conversion receipt in Review', () => {
               jobs: sources.slice(0, 10).map((source) => ({ ...source, status: 'staged' })),
               nextCursor: olderAnchor,
             });
+          if (url === listPath && result === 'searched')
+            return json({ familyId: family, jobs: [staged, ...sources] });
           if (url === olderPagePath + suffix) {
             reads++;
             if (reads === 2 && result === 'moved focus')
@@ -564,6 +567,11 @@ describe('open a conversion receipt in Review', () => {
         await userEvent.selectOptions(screen.getByLabelText('Source status'), 'staged');
       }
       await userEvent.click(await screen.findByRole('button', { name: 'Older sources' }));
+      if (result === 'searched') {
+        await screen.findByText(staged.sourceRef);
+        await userEvent.click(screen.getByRole('button', { name: 'Search all sources' }));
+        await userEvent.type(await screen.findByRole('searchbox'), 'staged/a');
+      }
       await userEvent.type(await openConversion(), 'my-profile');
       await userEvent.click(screen.getByRole('button', { name: 'Queue demo conversion' }));
       await userEvent.click(await screen.findByRole('button', { name: 'Open job in Review' }));
@@ -584,7 +592,15 @@ describe('open a conversion receipt in Review', () => {
       } else {
         expect((await screen.findByText(staged.sourceRef)).closest('li')).toHaveFocus();
       }
-      expect(calls.slice(before)).toEqual(['GET ' + olderPagePath + suffix]);
+      if (result === 'searched') {
+        expect(calls.slice(before)).toEqual(['GET ' + listPath]);
+        expect(screen.getByRole('searchbox')).toHaveValue('staged/a');
+        expect(within(screen.getByRole('main')).getByRole('listitem')).toHaveFocus();
+        await userEvent.click(
+          screen.getByRole('button', { name: 'Close source search and return to page' }),
+        );
+        await screen.findByText(staged.sourceRef);
+      } else expect(calls.slice(before)).toEqual(['GET ' + olderPagePath + suffix]);
       if (suffix) expect(screen.getByLabelText('教材の状態')).toHaveValue('staged');
       await userEvent.click(screen.getByRole('button', { name: newer }));
       await screen.findByText(sources[0]!.sourceRef);
@@ -743,4 +759,101 @@ describe('open a conversion receipt in Review', () => {
       expect(calls.filter((call) => call.startsWith('POST '))).toEqual(['POST ' + queuePath]);
     },
   );
+});
+
+it('finds older family sources locally across pages and returns to a fresh original page', async () => {
+  const calls: string[] = [];
+  mount(async (url, init) => {
+    calls.push(init?.method + ' ' + url);
+    if (url === firstPagePath)
+      return json({ familyId: family, jobs: sources.slice(0, 10), nextCursor: olderAnchor });
+    if (url === olderPagePath)
+      return json({ familyId: family, jobs: sources.slice(10), nextCursor: null });
+    if (url === listPath) return json({ familyId: family, jobs: [...sources].reverse() });
+    throw Error(url);
+  });
+  const click = async (name: string) =>
+    userEvent.click(await screen.findByRole('button', { name }));
+  await click('Older sources');
+  await screen.findByText('library:lesson-2');
+  await click('Search all sources');
+  await screen.findByText('Matching sources: 12 of 12');
+  expect(visibleSources()).toEqual(sources.map((item) => item.sourceRef));
+  expect(screen.queryByRole('button', { name: 'Newer sources' })).toBeNull();
+  const search = screen.getByRole('searchbox');
+  await userEvent.type(search, ' source-12 ');
+  expect(screen.getByText('Matching sources: 1 of 12')).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Stage source source-12' })).toBeVisible();
+  expect(screen.queryByRole('button', { name: 'Stage source source-1' })).toBeNull();
+  await userEvent.clear(search);
+  await userEvent.type(search, 'library:lesson-2');
+  expect(screen.getByRole('listitem')).toHaveTextContent('source-2');
+  await click('Close source search and return to page');
+  await screen.findByRole('button', { name: 'Newer sources' });
+  expect(visibleSources()).toEqual(sources.slice(10).map((item) => item.sourceRef));
+  expect(calls).toEqual(
+    [firstPagePath, olderPagePath, listPath, olderPagePath].map((url) => 'GET ' + url),
+  );
+});
+
+it('withholds partial search results, retries and combines status with the local query', async () => {
+  let reads = 0;
+  mount(async (url) => {
+    if (url === firstPagePath) return json({ familyId: family, jobs: [row], nextCursor: null });
+    if (url === listPath)
+      return json({
+        familyId: family,
+        jobs: [row, staged],
+        nextCursor: ++reads === 1 ? 'more' : null,
+      });
+    throw Error(url);
+  });
+  await screen.findByText(row.sourceRef);
+  await userEvent.click(screen.getByRole('button', { name: 'Search all sources' }));
+  await screen.findByRole('alert');
+  expect(screen.queryByRole('listitem')).toBeNull();
+  await userEvent.type(screen.getByRole('searchbox'), 'staged/a');
+  await userEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+  await screen.findByText('Matching sources: 1 of 2');
+  await userEvent.selectOptions(screen.getByLabelText('Source status'), 'queued');
+  await screen.findByText('Matching sources: 0 of 1');
+  expect(screen.queryByRole('listitem')).toBeNull();
+  expect(reads).toBe(3);
+});
+
+it('returns from search to a confirmed registration after the newest page arrives', async () => {
+  const created = { ...row, id: 'confirmed', sourceRef: 'library:confirmed' };
+  let finishRead: (() => void) | undefined;
+  let writes = 0;
+  mount(async (url, init) => {
+    if (init?.method === 'POST' && url === listPath) {
+      writes++;
+      expect(JSON.parse(String(init.body))).toEqual({ sourceRef: created.sourceRef });
+      return json({ job: created }, 201);
+    }
+    if (url === listPath) return json({ familyId: family, jobs: [row] });
+    if (url !== firstPagePath) throw Error(url);
+    if (writes)
+      await new Promise<void>((resolve) => {
+        finishRead = resolve;
+      });
+    return json({ familyId: family, jobs: writes ? [created, row] : [row], nextCursor: null });
+  });
+  await screen.findByText(row.sourceRef);
+  await userEvent.click(screen.getByRole('button', { name: 'Search all sources' }));
+  await screen.findByText('Matching sources: 1 of 1');
+  await userEvent.type(screen.getByRole('searchbox'), 'private filter');
+  await userEvent.type(screen.getByLabelText('Source reference'), created.sourceRef);
+  const submit = screen.getByRole('button', { name: 'Register source' });
+  await userEvent.click(submit);
+  await waitFor(() => expect(finishRead).toBeDefined());
+  expect(submit).toBeDisabled();
+  expect(screen.queryByRole('searchbox')).toBeNull();
+  expect(screen.queryByRole('listitem')).toBeNull();
+  await act(async () => {
+    finishRead!();
+  });
+  expect(screen.getByText(created.sourceRef)).toBeVisible();
+  expect(screen.getByText('Registration confirmed for confirmed.')).toHaveFocus();
+  expect(writes).toBe(1);
 });

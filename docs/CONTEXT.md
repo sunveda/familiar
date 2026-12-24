@@ -31,6 +31,8 @@ Repo: https://github.com/sunveda/familiar
 
 ## Current status (2026-12-24)
 
+- [Draft PR #127](https://github.com/sunveda/familiar/pull/127) searches all family lesson registrations by reference or job ID. Search stays in memory and refuses incomplete lists.
+
 - [Draft PR #126](https://github.com/sunveda/familiar/pull/126) keeps the original lesson timestamp and shows the matching UTC date when the two calendar days differ in review queues and approved lessons.
 
 - [Draft PR #125](https://github.com/sunveda/familiar/pull/125) filters pending searches and queued demo lessons by the original request date in UTC. The next review stays inside the selected dates. Filters stay in the tab.

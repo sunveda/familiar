@@ -19,6 +19,7 @@ export type ReviewSelection =
       requestedByGuardianId: string;
       sourceKey: string;
       sourceAnchors: string[];
+      sourceQuery?: string;
       sourceStatus?: IngestJob['status'] | '';
     }
   | {

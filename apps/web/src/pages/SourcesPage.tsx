@@ -1,4 +1,4 @@
-import { useContext, useEffect, useRef, useState } from 'react';
+import { useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ApiError } from '../api/client';
 import type { IngestJob } from '../api/ingest';
 import { errorMessage } from '../errors';
@@ -34,6 +34,9 @@ function Sources() {
   const origin = navigation?.initialJob?.from === 'sources' ? navigation.initialJob : null;
   const [status, setStatus] = useState<IngestJob['status'] | ''>(origin?.sourceStatus ?? '');
   const [anchors, setAnchors] = useState<string[]>(origin?.sourceAnchors ?? []);
+  const [query, setQuery] = useState(origin?.sourceQuery);
+  const searching = query !== undefined;
+  const term = query?.trim();
   const returningSource = useRef(origin?.sourceKey);
   const returnTrigger = useRef<Element | null>(null);
   const sourceRow = useRef<HTMLLIElement>(null);
@@ -50,7 +53,8 @@ function Sources() {
   const attempt = useRef<{ source: string; key: string } | null>(null);
   const writing = useRef(false);
 
-  useEffect(() => {
+  // Move focus in the same commit that reveals the refreshed rows.
+  useLayoutEffect(() => {
     if (busy) return;
     if (returningSource.current && currentPage) {
       returningSource.current = undefined;
@@ -69,7 +73,14 @@ function Sources() {
     let current = true;
     async function read() {
       try {
-        const loaded = await ingest.listPage(anchors.at(-1), status || undefined);
+        const loaded = searching
+          ? {
+              jobs: (await ingest.list())
+                .filter((item) => !status || item.status === status)
+                .reverse(),
+              nextCursor: null,
+            }
+          : await ingest.listPage(anchors.at(-1), status || undefined);
         if (!current) return;
         if (loaded.nextCursor !== null && anchors.includes(loaded.nextCursor))
           throw new ApiError(502, 'invalid_ingest_response', null);
@@ -88,7 +99,7 @@ function Sources() {
     return () => {
       current = false;
     };
-  }, [ingest, anchors, status]);
+  }, [ingest, anchors, status, searching]);
 
   function readPage(nextAnchors: string[], keepReceipt = false) {
     if (returningSource.current) returnTrigger.current = document.activeElement;
@@ -129,6 +140,7 @@ function Sources() {
         const job = await ingest.register(ref, attempt.current.key);
         attempt.current = null;
         setSource('');
+        setQuery(undefined);
         setNotice({ job, action: 'registered' });
         readPage([], true);
         return;
@@ -145,6 +157,8 @@ function Sources() {
   }
 
   const disabled = busy || needsRead || !currentPage;
+  const matches = (item: IngestJob) =>
+    !term || item.id.includes(term) || item.sourceRef.includes(term);
   const receiptOutsideList = notice && page && !page.jobs.some((row) => row.id === notice.job.id);
   function sourceAction(item: IngestJob) {
     if (item.status === 'staged')
@@ -163,6 +177,7 @@ function Sources() {
                     requestedByGuardianId: settings.guardianId.trim(),
                     sourceKey: sourceIdentity(item),
                     sourceAnchors: anchors,
+                    ...(query !== undefined && { sourceQuery: query }),
                     sourceStatus: status,
                   })
               : undefined
@@ -229,6 +244,30 @@ function Sources() {
       <h3 ref={listHeading} tabIndex={-1}>
         {t('sources.list')}
       </h3>
+      <button
+        type="button"
+        disabled={busy}
+        onClick={() => {
+          setQuery(searching ? undefined : '');
+          setPage(undefined);
+          returningSource.current = undefined;
+          readPage([...anchors]);
+        }}
+      >
+        {t(searching ? 'sources.closeSearch' : 'sources.searchAll')}
+      </button>
+      {searching && (
+        <label>
+          {t('sources.search')}
+          <input
+            type="search"
+            autoComplete="off"
+            spellCheck={false}
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+          />
+        </label>
+      )}
       <label>
         {t('sources.filter')}
         <select
@@ -255,7 +294,7 @@ function Sources() {
         >
           {t('consent.refresh')}
         </button>
-        {anchors.length > 0 && (
+        {!searching && anchors.length > 0 && (
           <button type="button" disabled={busy} onClick={() => readPage(anchors.slice(0, -1))}>
             {t('sources.newer')}
           </button>
@@ -269,13 +308,21 @@ function Sources() {
             {t('sources.older')}
           </button>
         )}
-        {(anchors.length > 1 || (!currentPage && error && anchors.length > 0)) && (
+        {!searching && (anchors.length > 1 || (!currentPage && error && anchors.length > 0)) && (
           <button type="button" disabled={busy} onClick={() => readPage([])}>
             {t('sources.newest')}
           </button>
         )}
       </div>
-      {currentPage && !currentPage.jobs.length && (
+      {searching && currentPage && (
+        <p role="status">
+          {t('sources.matches', {
+            shown: currentPage.jobs.filter(matches).length,
+            total: currentPage.jobs.length,
+          })}
+        </p>
+      )}
+      {!searching && currentPage && !currentPage.jobs.length && (
         <p>
           {t(anchors.length ? 'sources.noOlder' : status ? 'sources.noMatching' : 'sources.empty')}
         </p>
@@ -284,8 +331,14 @@ function Sources() {
         {page?.jobs.map((item) => (
           <li
             key={sourceIdentity(item)}
+            hidden={!matches(item)}
+            inert={!matches(item)}
             tabIndex={-1}
-            ref={sourceIdentity(item) === returningSource.current ? sourceRow : undefined}
+            ref={
+              matches(item) && sourceIdentity(item) === returningSource.current
+                ? sourceRow
+                : undefined
+            }
           >
             <span>{item.sourceRef}</span>
             <span>
