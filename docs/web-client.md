@@ -64,6 +64,10 @@ The filter stays on this device and applies to **Open next match**. Opening a jo
 
 After choosing **Withdraw consent**, select **Check what would change** to see how many enrollments, unfinished conversions and approved lessons are affected. **Check again** refreshes the counts. This check is optional. A failed refresh clears earlier results. **Cancel** discards the preview and returns focus to **Withdraw consent**. Only **Confirm withdrawal** sends the withdrawal request.
 
+On successful withdrawal, the confirmation shows the counts of enrollments revoked and conversions cancelled by that request. The service counts actual changes even when a prior preview differs. An unavailable summary never invalidates a confirmed receipt. Refreshing the receipt discards the summary. No lesson removal count is inferred from the earlier preview.
+
+On a withdrawn receipt, **Filter by deletion status** shows all linked enrollments, those not deleted, or those marked as deleted. The counts describe the latest complete enrollment list. They do not establish whether a sample was stored. Switching views sends no requests. **Delete enrollment** still requires its own confirmation. Cancelling preserves your filter. After a confirmed deletion, the refreshed counts reflect the returned list. **Refresh** resets the filter to all enrollments.
+
 With the local demo settings above, open **Consent & enrollment** and select `demo-consent`. Its details show the policy version, consent date, agreed purposes and current statuses of linked enrollments. The seeded receipt links to `demo-enrollment`. Choose **Withdraw consent** to review the effect on that receipt, then cancel or choose **Confirm withdrawal**. The local service revokes linked enrollments and cancels their unfinished conversions. The client shows the returned withdrawal time and reads the updated enrollment statuses. If the response is lost, use **Refresh** to check the receipt before trying again. **Older receipts** and **Newer receipts** move through the guardian’s history ten receipts at a time. The Japanese view is available in the language selector.
 
 History lists the newest grants first, with receipt IDs in ascending order for equal grant times. A page that repeats an earlier receipt or breaks this order stays hidden. Use **Refresh** to read that page again, or go back to newer receipts. Changing the status filter starts a new history.
@@ -105,8 +109,6 @@ If the result is uncertain, **Retry the same enrollment** reuses the original re
 ### Activate a synthetic sample
 
 Open the consent receipt, choose **Activate sample enrollment** beside a pending enrollment and check its ID. **Confirm sample activation** asks the local service to check consent again and store a fixed test marker. The browser sends an empty request body. It never opens a camera, microphone or file picker.
-
-On successful withdrawal, the confirmation shows the counts of enrollments revoked and conversions cancelled by that request. The service counts actual changes even when a prior preview differs. An unavailable summary never invalidates a confirmed receipt. Refreshing the receipt discards the summary. No lesson removal count is inferred from the earlier preview.
 
 After confirmation, the client reloads the receipt and its enrollments. If the response was interrupted, choose **Refresh** to read the current status before trying again. A later withdrawal or deletion appears in that read. The review queue and any child-facing release still require their own decisions.
 

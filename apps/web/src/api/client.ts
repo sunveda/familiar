@@ -324,14 +324,17 @@ export function createReviewApiClient(opts: ClientOptions): ReviewApiClient {
     const result = await request('GET', '/v1/consents/' + enc(id) + '/enrollments');
     const enrollments = (result.body as { enrollments?: EnrollmentView[] } | null)?.enrollments;
     if (
+      result.status !== 200 ||
       !Array.isArray(enrollments) ||
       !enrollments.every(
         (item) =>
           item &&
           typeof item.id === 'string' &&
+          item.id.trim() &&
           ['pending', 'active', 'revoked', 'deleted'].includes(item.status) &&
-          (item.status !== 'deleted' || isReceiptTime(item.deletedAt)),
-      )
+          (item.status === 'deleted' ? isReceiptTime(item.deletedAt) : item.deletedAt == null),
+      ) ||
+      new Set(enrollments.map((item) => item.id)).size !== enrollments.length
     )
       throw new ApiError(502, 'invalid_receipt_details', null);
     return enrollments;

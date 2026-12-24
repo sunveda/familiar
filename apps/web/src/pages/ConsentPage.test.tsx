@@ -1081,6 +1081,74 @@ describe('delete a linked enrollment', () => {
     await userEvent.click(await remove());
   }
 
+  it('filters locally and keeps the selection through a separate deletion', async () => {
+    const withdrawn = { ...receipt, revokedAt: receipt.grantedAt };
+    let writes = 0;
+    let reads = 0;
+    mount(async (url, init) => {
+      if (init?.method === 'POST') {
+        expect(url).toBe('/api/v1/enrollments/' + encodeURIComponent(id) + '/delete');
+        writes++;
+        return json({ enrollment: deleted });
+      }
+      reads++;
+      if (url.includes('?')) return json({ consents: [withdrawn], nextCursor: null });
+      if (url.endsWith('/enrollments'))
+        return json({
+          enrollments: [
+            writes ? deleted : { id, status: 'revoked' },
+            { ...deleted, id: 'older', deletedAt: '2026-01-08T12:00:00Z' },
+          ],
+        });
+      return json({ consent: withdrawn });
+    });
+    await userEvent.click(await screen.findByRole('button', { name: receipt.id }));
+    const filter = () => screen.findByRole('combobox', { name: 'Filter by deletion status' });
+    expect(await filter()).toHaveValue('all');
+    expect(screen.getByRole('option', { name: 'Not deleted (1)' })).toBeInTheDocument();
+    const initial = reads;
+    await userEvent.selectOptions(await filter(), 'deleted');
+    expect(screen.getByText('older')).toBeVisible();
+    expect(screen.queryByRole('button', { name: /Delete enrollment/ })).toBeNull();
+    await userEvent.selectOptions(await filter(), 'remaining');
+    expect(screen.queryByText('older')).toBeNull();
+    await userEvent.click(await remove());
+    await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(await remove()).toHaveFocus();
+    expect(await filter()).toHaveValue('remaining');
+    expect([reads, writes]).toEqual([initial, 0]);
+    await userEvent.click(await remove());
+    await confirm();
+    expect(await screen.findByText('All linked enrollments are marked as deleted.')).toBeVisible();
+    expect(await filter()).toHaveValue('remaining');
+    expect(screen.getByRole('option', { name: 'Deleted (2)' })).toBeInTheDocument();
+    expect(screen.getByText(deletedAt).closest('[role="status"]')).toHaveFocus();
+    await userEvent.selectOptions(await filter(), 'deleted');
+    expect(screen.getByText('older')).toBeVisible();
+    expect(screen.getByText(id)).toBeVisible();
+    expect(writes).toBe(1);
+    await userEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+    expect(await filter()).toHaveValue('all');
+  });
+
+  it.each([
+    { rows: [deleted, { id, status: 'revoked' }], status: 200 },
+    { rows: [{ id: ' ', status: 'revoked' }], status: 200 },
+    { rows: [{ id, status: 'revoked', deletedAt }], status: 200 },
+    { rows: [deleted], status: 206 },
+  ])('withholds ambiguous enrollment counts and actions %j', async ({ rows, status }) => {
+    const withdrawn = { ...receipt, revokedAt: receipt.grantedAt };
+    mount(async (url) => {
+      if (url.includes('?')) return json({ consents: [withdrawn], nextCursor: null });
+      if (url.endsWith('/enrollments')) return json({ enrollments: rows }, status);
+      return json({ consent: withdrawn });
+    });
+    await userEvent.click(await screen.findByRole('button', { name: receipt.id }));
+    expect(await screen.findByRole('alert')).toBeVisible();
+    expect(screen.queryByRole('combobox', { name: 'Filter by deletion status' })).toBeNull();
+    expect(screen.queryByText(id)).toBeNull();
+  });
+
   it('can cancel on a withdrawn receipt and retry a cleanup failure for the selected enrollment only', async () => {
     let writes = 0;
     mount(async (url, init) => {

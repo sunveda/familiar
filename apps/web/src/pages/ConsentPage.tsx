@@ -235,6 +235,7 @@ function ReceiptResults({
   const [operation, setOperation] = useState<EnrollmentOperation | null>(null);
   const [starting, setStarting] = useState(false);
   const [startedId, setStartedId] = useState<string | null>(null);
+  const [deletionFilter, setDeletionFilter] = useState('all');
   const restoreWithdrawFocus = useRef(false);
   const [withdrawal, setWithdrawal] = useState<'idle' | 'confirm' | 'sending'>('idle');
   useEffect(() => {
@@ -327,6 +328,14 @@ function ReceiptResults({
     );
   }
   const { consent, enrollments } = result;
+  const withdrawn = consent.revokedAt !== null;
+  const remaining = enrollments?.filter((item) => item.status !== 'deleted');
+  const visible =
+    !withdrawn || deletionFilter === 'all'
+      ? enrollments
+      : deletionFilter === 'remaining'
+        ? remaining
+        : enrollments?.filter((item) => item.status === 'deleted');
   if (operation)
     return (
       <EnrollmentAction
@@ -403,6 +412,26 @@ function ReceiptResults({
         </div>
       )}
       <h3>{t('consent.linked')}</h3>
+      {withdrawn && !!enrollments?.length && remaining && (
+        <>
+          <p>{t('consent.separateDeletion')}</p>
+          <label>
+            {t('consent.deletionFilter')}
+            <select
+              value={deletionFilter}
+              onChange={(event) => setDeletionFilter(event.currentTarget.value)}
+            >
+              <option value="all">{t('consent.allLinked', { count: enrollments.length })}</option>
+              <option value="remaining">
+                {t('consent.remainingLinked', { count: remaining.length })}
+              </option>
+              <option value="deleted">
+                {t('consent.deletedLinked', { count: enrollments.length - remaining.length })}
+              </option>
+            </select>
+          </label>
+        </>
+      )}
       {completed && (
         <p role="status" ref={focusControl} tabIndex={-1}>
           {t(operationCopy[completed.action].done, {
@@ -416,9 +445,9 @@ function ReceiptResults({
         <p role="status">{t('consent.loading')}</p>
       ) : enrollments === null ? (
         <p role="alert">{t('consent.linkedUnavailable')}</p>
-      ) : enrollments.length ? (
+      ) : visible?.length ? (
         <ul className="review-list">
-          {enrollments.map((item) => (
+          {visible.map((item) => (
             <li key={item.id}>
               <span>{item.id}</span>
               <span>{t(`consent.${item.status}`)}</span>
@@ -452,6 +481,10 @@ function ReceiptResults({
             </li>
           ))}
         </ul>
+      ) : enrollments.length ? (
+        <p role="status">
+          {t(deletionFilter === 'remaining' ? 'consent.noneRemaining' : 'consent.noneDeleted')}
+        </p>
       ) : (
         <p>{t('consent.noLinked')}</p>
       )}
