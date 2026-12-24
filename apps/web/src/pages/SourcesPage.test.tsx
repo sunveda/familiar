@@ -986,3 +986,54 @@ it('checks a draft against all statuses and guardians without submitting it or c
     ),
   );
 });
+
+it('blocks a non-adjacent duplicate registration on an older page and recovers without blocking full searches', async () => {
+  const jobs = Array.from({ length: 21 }, (_, i) => ({
+    ...row,
+    id: 'entry-' + i,
+    sourceRef: 'library:item-' + i,
+  }));
+  const last = { ...jobs[20]!, sourceRef: jobs[3]!.sourceRef };
+  const calls: string[] = [];
+  let overlap = true;
+  mount(async (url, init) => {
+    calls.push(init?.method + ' ' + url);
+    if (url === listPath) return json({ familyId: family, jobs: [...jobs.slice(0, 20), last] });
+    if (url === firstPagePath)
+      return json({ familyId: family, jobs: jobs.slice(0, 10), nextCursor: 'entry-9' });
+    if (url === firstPagePath + '&cursor=entry-9')
+      return json({ familyId: family, jobs: jobs.slice(10, 20), nextCursor: 'entry-19' });
+    if (url === firstPagePath + '&cursor=entry-19')
+      return json({
+        familyId: family,
+        jobs: overlap ? [last, { ...jobs[3], sourceRef: 'library:changed' }] : [last],
+        nextCursor: null,
+      });
+    throw Error('unexpected request');
+  });
+  const click = async (name: string) =>
+    userEvent.click(await screen.findByRole('button', { name }));
+  await screen.findByText('library:item-3');
+  await userEvent.type(screen.getByLabelText('Source reference'), 'library:item-3');
+  await click('Older sources');
+  await screen.findByText('library:item-10');
+  await click('Older sources');
+  await screen.findByRole('alert');
+  expect(screen.queryByRole('listitem')).toBeNull();
+  expect(screen.queryByText('library:changed')).toBeNull();
+  expect(screen.getByRole('button', { name: 'Register source' })).toBeDisabled();
+  overlap = false;
+  await click('Refresh');
+  await screen.findByRole('button', { name: 'Stage source entry-20' });
+  expect(screen.getByRole('button', { name: 'Register source' })).toBeEnabled();
+  await click('Check existing registrations');
+  await screen.findByText('Matching sources: 2 of 21');
+  await click('Close source search and return to page');
+  await screen.findByRole('button', { name: 'Stage source entry-20' });
+  await click('Newer sources');
+  await screen.findByText('library:item-10');
+  await click('Older sources');
+  await screen.findByRole('button', { name: 'Stage source entry-20' });
+  expect(screen.queryByRole('alert')).toBeNull();
+  expect(calls.every((call) => call.startsWith('GET '))).toBe(true);
+});

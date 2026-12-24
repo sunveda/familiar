@@ -132,6 +132,8 @@ Open **Lesson sources** to see the ten most recent family registrations. Choose 
 
 Choose **Source status** to see only **Queued**, **Staged** or **Failed** registrations across the family history. Changing the filter starts at the newest matches. Returning from Review keeps the same filter and page. Staging a queued source refreshes the filtered page and leaves the confirmed receipt above the list, where you can still choose a parent profile. Choose **All statuses** to clear the filter.
 
+A registration ID can occur only once as you page through the list. If an older page repeats any ID from a previous page, the client hides the entire response and disables staging and registration until a successful read. Distinct IDs with the same source reference are valid. A full family search includes the earlier pages by design. Going back to a newer page drops the history for the pages you left.
+
 **Refresh** retries the page you were reading. If the ingest service restarted and no longer recognizes that page, choose **Back to newest sources** to load the current history. The newer ingest service supplies ten rows per request. With an older service, the client reads the family list and displays it locally in the same newest-first pages. [Ingest paging API in PR #69](https://github.com/sunveda/familiar/pull/69).
 
 ### Queue a staged lesson
