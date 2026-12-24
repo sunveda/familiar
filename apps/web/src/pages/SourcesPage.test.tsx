@@ -397,6 +397,84 @@ describe('lesson sources', () => {
     expect(screen.getByRole('button', { name: 'Check ' + row.sourceRef })).toBeEnabled();
   });
 
+  it('compares only adjacent complete checks by status and guardian without assuming a successful request', async () => {
+    const second = 'library:another-lesson';
+    let writes = 0;
+    let reads = 0;
+    let incomplete = false;
+    const other = {
+      ...row,
+      id: 'two',
+      requestedByGuardianId: 'private-other-id',
+      status: 'staged',
+    };
+    let jobs = [row, other];
+    mount(async (url, init) => {
+      if (url === firstPagePath) return json({ familyId: family, jobs: [], nextCursor: null });
+      if (url !== listPath) throw Error(url);
+      if (init?.method === 'POST') {
+        writes++;
+        return json({}, 503);
+      }
+      reads++;
+      return json({ familyId: family, jobs, ...(incomplete && { nextCursor: 'more' }) });
+    });
+    const click = async (name: string) =>
+      userEvent.click(await screen.findByRole('button', { name }));
+    await screen.findByText('No lesson sources registered.');
+    const input = screen.getByLabelText('Source reference');
+    for (const ref of [row.sourceRef, second]) {
+      await userEvent.clear(input);
+      await userEvent.type(input, ref);
+      await click('Register source');
+      await screen.findByRole('alert');
+      await click('Refresh');
+      await screen.findByText('No lesson sources registered.');
+    }
+    await click('Unconfirmed registrations (2)');
+    const check = 'Check all unconfirmed references';
+    const changed = /References with different counts since the last check/;
+    await click(check);
+    await screen.findByText(/Family history contains 1 of 2 references/);
+    expect(screen.queryByText(changed)).toBeNull();
+    // Both owner totals and both status totals stay equal, but who staged a lesson changes.
+    jobs = [
+      { ...row, status: 'staged' },
+      { ...other, status: 'queued' },
+    ];
+    await click(check);
+    expect(await screen.findByText(changed)).toHaveTextContent('check: 1.');
+    expect(screen.getByText('Registered by you · Queued · Previously 1, now 0')).toBeVisible();
+    expect(
+      screen.getByText('Registered by another guardian · Queued · Previously 0, now 1'),
+    ).toBeVisible();
+    expect(screen.queryByText(/private-other-id/)).toBeNull();
+    await userEvent.selectOptions(screen.getByLabelText('Filter by family history'), 'changed');
+    expect(screen.queryByRole('button', { name: 'Check ' + second })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Check ' + row.sourceRef })).toBeDisabled();
+    expect(reads).toBe(2);
+    jobs = [{ ...row, sourceRef: second }];
+    await click(check);
+    expect(await screen.findByText(changed)).toHaveTextContent('check: 2.');
+    expect(screen.getByText('Registered by you · Staged · Previously 1, now 0')).toBeVisible();
+    expect(screen.getByText('Registered by you · Queued · Previously 0, now 1')).toBeVisible();
+    await click(check);
+    expect(await screen.findByText(changed)).toHaveTextContent('check: 0.');
+    expect(screen.queryByText(/Previously/)).toBeNull();
+    incomplete = true;
+    await click(check);
+    await screen.findByText(/Could not check the complete family history/);
+    incomplete = false;
+    jobs = [];
+    await click(check);
+    await screen.findByText(/Family history contains 0 of 2 references/);
+    expect(screen.queryByText(changed)).toBeNull();
+    expect(screen.queryByRole('option', { name: /Changed counts/ })).toBeNull();
+    expect(input).toHaveValue(second);
+    expect(writes).toBe(2);
+    expect(reads).toBe(6);
+  });
+
   it('ignores a full history reply after the interrupted request panel is closed and reopened', async () => {
     let finish!: (response: Response) => void;
     const delayed = new Promise<Response>((resolve) => {

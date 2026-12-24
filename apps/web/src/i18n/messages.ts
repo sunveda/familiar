@@ -77,6 +77,9 @@ export const en = {
     'Family history contains {found} of {total} references. Matches may belong to separate requests. All registrations here remain unconfirmed.',
   'sources.pendingFilter': 'Filter by family history',
   'sources.noHistory': 'No exact match',
+  'sources.pendingChanges': 'References with different counts since the last check: {count}.',
+  'sources.changedCounts': 'Changed counts',
+  'sources.countChange': '{owner} · {status} · Previously {from}, now {to}',
   'sources.pendingVisible': 'Showing {count} of {total} unconfirmed references.',
   'sources.findPending': 'Find {reference} in family history',
   'sources.pendingHistory':
@@ -464,6 +467,9 @@ export const ja: Record<MessageKey, string> = {
     '未確認の参照先{total}件のうち、家族の履歴に{found}件ありました。別の登録と一致することがあるため、すべて未確認のままです。',
   'sources.pendingFilter': '家族の履歴で絞り込む',
   'sources.noHistory': '完全一致なし',
+  'sources.pendingChanges': '前回の照合から件数が変わった参照先は{count}件です。',
+  'sources.changedCounts': '件数の変更あり',
+  'sources.countChange': '{owner}・{status}・前回{from}件、今回{to}件',
   'sources.pendingVisible': '未確認の参照先{total}件のうち{count}件を表示しています。',
   'sources.findPending': '家族の履歴で {reference} を検索',
   'sources.pendingHistory':

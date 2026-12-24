@@ -74,7 +74,18 @@ function sourceHistory(jobs: IngestJob[], status: IngestJob['status'] | '', guar
   };
 }
 
-type PendingFilter = 'all' | 'missing' | IngestJob['status'];
+type PendingFilter = 'all' | 'missing' | 'changed' | IngestJob['status'];
+
+function registrationChanges(before = emptyCounts, now = emptyCounts) {
+  return matchStatuses.flatMap((status) => {
+    const mine = before[`mine_${status}`];
+    const current = now[`mine_${status}`];
+    return [
+      { owner: 'mine', status, from: mine, to: current },
+      { owner: 'others', status, from: before[status] - mine, to: now[status] - current },
+    ].filter(({ from, to }) => from !== to);
+  });
+}
 
 // Keep a snapshot only while the panel is open. Closing it or changing
 // settings unmounts the reader, so an older reply cannot refill a new panel.
@@ -95,7 +106,11 @@ function PendingRegistrations({
     | 'idle'
     | 'loading'
     | 'error'
-    | { filter: PendingFilter; counts: ReturnType<typeof countRegistrations> }
+    | {
+        filter: PendingFilter;
+        counts: ReturnType<typeof countRegistrations>;
+        changes: Map<string, ReturnType<typeof registrationChanges>> | null;
+      }
   >('idle');
   async function checkAll() {
     setState('loading');
@@ -106,7 +121,15 @@ function PendingRegistrations({
         jobs.filter((job) => wanted.has(job.sourceRef)),
         settings.guardianId.trim(),
       );
-      setState({ filter: 'all', counts });
+      // Compare adjacent complete reads only. Keep no job IDs or guardian IDs in this panel.
+      const changes = new Map<string, ReturnType<typeof registrationChanges>>();
+      if (typeof state === 'object') {
+        for (const ref of references) {
+          const rows = registrationChanges(state.counts.get(ref), counts.get(ref));
+          if (rows.length) changes.set(ref, rows);
+        }
+      }
+      setState({ filter: 'all', counts, changes: typeof state === 'object' ? changes : null });
     } catch {
       setState('error');
     }
@@ -118,6 +141,7 @@ function PendingRegistrations({
     !checked || filter === 'all'
       ? references
       : references.filter((reference) => {
+          if (filter === 'changed') return checked.changes?.has(reference);
           const entry = checked.counts.get(reference);
           return filter === 'missing' ? !entry : !!entry && entry[filter] > 0;
         });
@@ -134,6 +158,9 @@ function PendingRegistrations({
           <p role="status">
             {t('sources.pendingSummary', { found: checked.counts.size, total: references.length })}
           </p>
+          {checked.changes && (
+            <p role="status">{t('sources.pendingChanges', { count: checked.changes.size })}</p>
+          )}
           <label>
             {t('sources.pendingFilter')}
             <select
@@ -145,6 +172,11 @@ function PendingRegistrations({
               <option value="all">
                 {t('sources.allRefs')} ({references.length})
               </option>
+              {checked.changes && (
+                <option value="changed">
+                  {t('sources.changedCounts')} ({checked.changes.size})
+                </option>
+              )}
               <option value="missing">
                 {t('sources.noHistory')} ({references.length - checked.counts.size})
               </option>
@@ -183,6 +215,16 @@ function PendingRegistrations({
               <>
                 <p>{t('sources.byGuardian', checked.counts.get(reference) ?? emptyCounts)}</p>
                 <p>{t('sources.breakdown', checked.counts.get(reference) ?? emptyCounts)}</p>
+                {checked.changes?.get(reference)?.map(({ owner, status, from, to }) => (
+                  <p key={owner + status}>
+                    {t('sources.countChange', {
+                      owner: t(owner === 'mine' ? 'sources.mine' : 'sources.others'),
+                      status: t(`status.${status}`),
+                      from,
+                      to,
+                    })}
+                  </p>
+                ))}
               </>
             )}
           </li>
