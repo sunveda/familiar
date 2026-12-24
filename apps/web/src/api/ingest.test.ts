@@ -28,6 +28,25 @@ const envelope = { familyId: auth.familyId, media: 'not_stored' };
 const anchor = 'lesson &+%2F/音';
 const rows = Array.from({ length: 9 }, (_, i) => row('job-' + i)).concat(row(anchor));
 
+it.each([
+  '',
+  'file:/private/demo',
+  '../lesson',
+  '/tmp/demo',
+  'lesson.mp4',
+  'library:',
+  'https://example.org/../x',
+  'C:\\private\\lesson',
+])('rejects invalid source %j before sending a request', async (source) => {
+  const { client, fetch } = setup(() => ({}));
+  await expect(client.register(source, 'test-key')).rejects.toMatchObject({
+    status: 400,
+    code: 'invalid_source_ref',
+    body: null,
+  });
+  expect(fetch).not.toHaveBeenCalled();
+});
+
 describe('family ingest history', () => {
   it('checks filtered pages and sends the cursor and status together', async () => {
     const { client, fetch } = setup(() => ({

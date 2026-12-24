@@ -111,6 +111,8 @@ export function createIngestClient(options: ClientOptions) {
       };
     },
     async register(sourceRef: string, key: string) {
+      if (!isExternalSourceRef(sourceRef)) throw new ApiError(400, 'invalid_source_ref', null);
+      sourceRef = sourceRef.trim();
       const body = receipt(
         (await request('POST', familyPath, { payload: { sourceRef }, key })).body,
       );

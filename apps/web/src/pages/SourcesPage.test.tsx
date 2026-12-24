@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import type { FetchLike } from '../api/client';
@@ -154,6 +154,30 @@ describe('lesson sources', () => {
     expect(keys.every(Boolean)).toBe(true);
     expect(new Set(keys).size).toBe(3);
   });
+  it('keeps local paths off the wire even on direct submission and clears the hint after an edit', async () => {
+    const calls: string[] = [];
+    mount(async (url, init) => {
+      calls.push(init?.method + ' ' + url);
+      return json({ familyId: family, jobs: [], nextCursor: null });
+    });
+    await screen.findByText('No lesson sources registered.');
+    const ref = screen.getByLabelText('Source reference');
+    const submit = screen.getByRole('button', { name: 'Register source' });
+    await userEvent.type(ref, 'file:/private/lesson.mp4');
+    expect(submit).toBeDisabled();
+    expect(ref).toHaveAttribute('aria-invalid', 'true');
+    expect(ref).toHaveAccessibleDescription(/Enter an external reference/);
+    await userEvent.keyboard('{Enter}');
+    fireEvent.submit(ref.closest('form')!);
+    expect(calls).toEqual(['GET ' + firstPagePath]);
+    expect(screen.queryByText(/A previous registration was not confirmed/)).toBeNull();
+    await userEvent.clear(ref);
+    await userEvent.type(ref, '  library:demo/test  ');
+    expect(submit).toBeEnabled();
+    expect(ref).not.toHaveAttribute('aria-invalid', 'true');
+    expect(screen.queryByText(/Enter an external reference/)).toBeNull();
+  });
+
   it('recovers a lost registration response with its original key and stages only on request', async () => {
     const keys: string[] = [];
     const stages: string[] = [];

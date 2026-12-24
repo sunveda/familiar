@@ -1,4 +1,4 @@
-import { useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useContext, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { isExternalSourceRef } from '../../../../packages/shared/src/source-ref';
 import { ApiError } from '../api/client';
 import type { IngestJob } from '../api/ingest';
@@ -69,6 +69,9 @@ function Sources() {
   // A refresh keeps the rows mounted but makes them unavailable until this read succeeds.
   const currentPage = page?.request === anchors ? page : undefined;
   const [source, setSource] = useState(origin?.resumeCheckedReference ? origin.sourceRef : '');
+  const referenceHint = useId();
+  const validSource = isExternalSourceRef(source);
+  const invalidSource = !!source.trim() && !validSource;
   const [busy, setBusy] = useState(true);
   const [needsRead, setNeedsRead] = useState(false);
   const [error, setError] = useState<{ cause: unknown }>();
@@ -143,7 +146,7 @@ function Sources() {
   }
 
   async function save(target?: IngestJob) {
-    if (busy || writing.current || needsRead || !currentPage) return;
+    if (busy || writing.current || needsRead || !currentPage || (!target && !validSource)) return;
     writing.current = true;
     setBusy(true);
     setError(undefined);
@@ -196,11 +199,7 @@ function Sources() {
 
   const disabled = busy || needsRead || !currentPage;
   const checked =
-    exactReference &&
-    isExternalSourceRef(source) &&
-    term === source.trim() &&
-    currentPage?.counts &&
-    !disabled
+    exactReference && validSource && term === source.trim() && currentPage?.counts && !disabled
       ? (currentPage.counts.get(term) ?? emptyCounts)
       : undefined;
   const registrations = (item: IngestJob) => page?.counts?.get(item.sourceRef)?.total ?? 0;
@@ -275,6 +274,8 @@ function Sources() {
         <label>
           {t('sources.reference')}
           <input
+            aria-invalid={invalidSource || undefined}
+            aria-describedby={invalidSource ? referenceHint : undefined}
             value={source}
             onChange={(e) => setSource(e.target.value)}
             placeholder="library:demo/lesson-1"
@@ -283,9 +284,10 @@ function Sources() {
             required
           />
         </label>
+        {invalidSource && <p id={referenceHint}>{t('error.invalid_source_ref')}</p>}
         <button
           type="button"
-          disabled={disabled || !isExternalSourceRef(source)}
+          disabled={disabled || !validSource}
           onClick={() => {
             // A fresh family read avoids stale counts and never sends the typed reference.
             setQuery(source.trim());
@@ -329,7 +331,7 @@ function Sources() {
               )}
           </>
         )}
-        <button type="submit" disabled={disabled || !source.trim()}>
+        <button type="submit" disabled={disabled || !validSource}>
           {t('sources.register')}
         </button>
       </form>
