@@ -1,3 +1,4 @@
+import { isExternalSourceRef } from '../../../../packages/shared/src/source-ref';
 import { ApiError, createStubRequest, type ClientOptions } from './client';
 
 export interface IngestJob {
@@ -29,12 +30,14 @@ export function createIngestClient(options: ClientOptions) {
       row.familyId !== familyId ||
       row.kind !== 'ingest' ||
       typeof row.requestedByGuardianId !== 'string' ||
-      !row.requestedByGuardianId ||
+      !row.requestedByGuardianId.trim() ||
+      row.requestedByGuardianId.trim() !== row.requestedByGuardianId ||
       row.targetEnrollmentId !== null ||
       typeof row.id !== 'string' ||
-      !row.id ||
+      !row.id.trim() ||
       typeof row.sourceRef !== 'string' ||
-      !row.sourceRef ||
+      !isExternalSourceRef(row.sourceRef) ||
+      row.sourceRef.trim() !== row.sourceRef ||
       (row.status !== 'queued' && row.status !== 'staged' && row.status !== 'failed')
     ) {
       throw new ApiError(502, 'invalid_ingest_response', null);
@@ -58,8 +61,7 @@ export function createIngestClient(options: ClientOptions) {
       throw new ApiError(502, 'invalid_ingest_response', null);
     const jobs = body.jobs.map(job);
     const ids = new Set(jobs.map((row) => row.id));
-    if (ids.size !== jobs.length || jobs.some((row) => !row.id.trim()))
-      throw new ApiError(502, 'invalid_ingest_response', null);
+    if (ids.size !== jobs.length) throw new ApiError(502, 'invalid_ingest_response', null);
 
     return { body, jobs, ids };
   }
@@ -128,6 +130,7 @@ export function createIngestClient(options: ClientOptions) {
       if (
         staged.id !== target.id ||
         staged.sourceRef !== target.sourceRef ||
+        staged.requestedByGuardianId !== target.requestedByGuardianId ||
         staged.status !== 'staged'
       )
         throw new ApiError(502, 'invalid_ingest_response', null);

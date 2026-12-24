@@ -138,3 +138,27 @@ it('rejects partial, ambiguous and foreign family source histories before search
     await expect(client.list()).rejects.toMatchObject({ code: 'invalid_ingest_response' });
   }
 });
+
+it('accepts another family guardian as the original registrant only when staging preserves that guardian', async () => {
+  const original = {
+    ...row('source'),
+    requestedByGuardianId: 'another',
+    status: 'queued' as const,
+  };
+  const staged = { ...original, status: 'staged' };
+  const { client } = setup(() => ({ ...envelope, job: staged }));
+  expect((await client.stage(original)).requestedByGuardianId).toBe('another');
+  for (const changes of [
+    { requestedByGuardianId: auth.guardianId },
+    { requestedByGuardianId: ' ' },
+    { requestedByGuardianId: ' another ' },
+    { sourceRef: 'file:/tmp/demo' },
+    { sourceRef: ' library:demo' },
+  ]) {
+    const receipt = { ...staged, ...changes };
+    const { client } = setup(() => ({ ...envelope, job: receipt, jobs: [receipt] }));
+    await expect(client.stage(original)).rejects.toMatchObject({ code: 'invalid_ingest_response' });
+    if (changes.requestedByGuardianId !== auth.guardianId)
+      await expect(client.list()).rejects.toMatchObject({ code: 'invalid_ingest_response' });
+  }
+});

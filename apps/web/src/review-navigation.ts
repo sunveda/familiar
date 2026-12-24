@@ -10,6 +10,8 @@ export interface CatalogAnchor {
 
 export type CatalogSearch = { query: string; from: string; through: string };
 
+export type SourceRegistrant = 'all' | 'mine' | 'others';
+
 export type ReviewSelection =
   | {
       id: string;
@@ -21,6 +23,7 @@ export type ReviewSelection =
       sourceAnchors: string[];
       sourceQuery?: string;
       repeatedOnly?: boolean;
+      registrant?: SourceRegistrant;
       sourceStatus?: IngestJob['status'] | '';
     }
   | {
