@@ -545,7 +545,19 @@ function Sources() {
             <span>{item.sourceRef}</span>
             <small>{t(registeredBy(item) === 'mine' ? 'sources.mine' : 'sources.others')}</small>
             {searching && registrations(item) > 1 && (
-              <small>{t('sources.times', { count: registrations(item) })}</small>
+              <>
+                <small>{t('sources.times', { count: registrations(item) })}</small>
+                {(!exactReference || status || registrant !== 'all' || repeatedOnly) && (
+                  <button
+                    type="button"
+                    disabled={disabled}
+                    aria-label={t('sources.allForJob', { id: item.id })}
+                    onClick={() => checkReference(item.sourceRef)}
+                  >
+                    {t('sources.allForReference')}
+                  </button>
+                )}
+              </>
             )}
             <span>
               {item.id} · {t(`status.${item.status}`)}

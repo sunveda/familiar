@@ -1081,6 +1081,46 @@ it('returns from search to a confirmed registration after the newest page arrive
   expect(writes).toBe(1);
 });
 
+it('opens every registration from one repeated row without changing a draft or sending a reference', async () => {
+  const jobs = [
+    row,
+    { ...staged, requestedByGuardianId: 'other' },
+    { ...row, id: 'similar', sourceRef: row.sourceRef + '0' },
+  ];
+  const requests: string[] = [];
+  mount(async (url, init) => {
+    requests.push(init?.method + ' ' + url);
+    if (url === firstPagePath) return json({ familyId: family, jobs: [row], nextCursor: null });
+    if (url === listPath) return json({ familyId: family, jobs });
+    return json({}, 503);
+  });
+  const click = async (name: string) =>
+    userEvent.click(await screen.findByRole('button', { name }));
+  await screen.findByText(row.sourceRef);
+  const draft = screen.getByLabelText('Source reference');
+  await userEvent.type(draft, 'library:private-draft');
+  await click('Search all sources');
+  await screen.findByText('Matching sources: 3 of 3');
+  await userEvent.selectOptions(screen.getByLabelText('Source status'), 'staged');
+  await screen.findByText('Matching sources: 1 of 1');
+  await userEvent.selectOptions(screen.getByLabelText('Registered by'), 'others');
+  await userEvent.selectOptions(screen.getByLabelText('Registration history'), 'repeated');
+  await userEvent.type(screen.getByRole('searchbox'), 'staged/a');
+  const reads = requests.length;
+  await click('Show all registrations for this reference (staged/a)');
+  await screen.findByText('Matching sources: 2 of 3');
+  expect(screen.getByRole('heading', { name: 'Family sources' })).toHaveFocus();
+  expect(screen.getByRole('searchbox')).toHaveValue(row.sourceRef);
+  expect(screen.getByLabelText('Registered by')).toHaveValue('all');
+  expect(screen.getByLabelText('Registration history')).toHaveValue('all');
+  expect(screen.getByLabelText('Source status')).toHaveValue('');
+  expect(screen.getByLabelText('Match by')).toHaveValue('exact');
+  expect(screen.getAllByRole('listitem')).toHaveLength(2);
+  expect(screen.queryByRole('button', { name: /Show all registrations/ })).toBeNull();
+  expect(draft).toHaveValue('library:private-draft');
+  expect(requests.slice(reads)).toEqual(['GET ' + listPath]);
+});
+
 it('counts exact references across family statuses and clears local choices when search closes', async () => {
   const calls: string[] = [];
   const jobs = [
