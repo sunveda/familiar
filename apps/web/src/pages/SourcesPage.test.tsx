@@ -528,7 +528,7 @@ describe('open a conversion receipt in Review', () => {
               nextCursor: olderAnchor,
             });
           if (url === listPath && result === 'searched')
-            return json({ familyId: family, jobs: [staged, ...sources] });
+            return json({ familyId: family, jobs: [staged, row, ...sources] });
           if (url === olderPagePath + suffix) {
             reads++;
             if (reads === 2 && result === 'moved focus')
@@ -571,6 +571,7 @@ describe('open a conversion receipt in Review', () => {
         await screen.findByText(staged.sourceRef);
         await userEvent.click(screen.getByRole('button', { name: 'Search all sources' }));
         await userEvent.type(await screen.findByRole('searchbox'), 'staged/a');
+        await userEvent.selectOptions(screen.getByLabelText('Registration history'), 'repeated');
       }
       await userEvent.type(await openConversion(), 'my-profile');
       await userEvent.click(screen.getByRole('button', { name: 'Queue demo conversion' }));
@@ -589,13 +590,18 @@ describe('open a conversion receipt in Review', () => {
       } else if (result === 'replaced') {
         await screen.findByText('library:new-owner-reference');
         expect(screen.getByRole('heading', { name: '家族の教材' })).toHaveFocus();
+      } else if (result === 'searched') {
+        const selected = await within(screen.getByRole('main')).findByRole('listitem');
+        expect(selected).toHaveTextContent(staged.id);
+        expect(selected).toHaveTextContent(staged.sourceRef);
+        expect(selected).toHaveFocus();
       } else {
         expect((await screen.findByText(staged.sourceRef)).closest('li')).toHaveFocus();
       }
       if (result === 'searched') {
         expect(calls.slice(before)).toEqual(['GET ' + listPath]);
         expect(screen.getByRole('searchbox')).toHaveValue('staged/a');
-        expect(within(screen.getByRole('main')).getByRole('listitem')).toHaveFocus();
+        expect(screen.getByLabelText('Registration history')).toHaveValue('repeated');
         await userEvent.click(
           screen.getByRole('button', { name: 'Close source search and return to page' }),
         );
@@ -856,4 +862,47 @@ it('returns from search to a confirmed registration after the newest page arrive
   expect(screen.getByText(created.sourceRef)).toBeVisible();
   expect(screen.getByText('Registration confirmed for confirmed.')).toHaveFocus();
   expect(writes).toBe(1);
+});
+
+it('counts exact references across family statuses and clears local choices when search closes', async () => {
+  const calls: string[] = [];
+  const jobs = [
+    row,
+    ...sources,
+    { ...row, id: 'case', sourceRef: row.sourceRef.toUpperCase() },
+    { ...staged, requestedByGuardianId: 'another' },
+  ];
+  mount(async (url, init) => {
+    calls.push(init?.method + ' ' + url);
+    if (url === firstPagePath) return json({ familyId: family, jobs: [row], nextCursor: null });
+    if (url === firstPagePath + '&status=queued')
+      return json({ familyId: family, jobs: [row], nextCursor: null });
+    if (url === listPath) return json({ familyId: family, jobs });
+    throw Error(url);
+  });
+  const click = async (name: string) =>
+    userEvent.click(await screen.findByRole('button', { name }));
+  await screen.findByText(row.sourceRef);
+  await click('Search all sources');
+  await screen.findByText('Matching sources: 15 of 15');
+  await userEvent.selectOptions(screen.getByLabelText('Registration history'), 'repeated');
+  expect(screen.getByText('Matching sources: 2 of 15')).toBeVisible();
+  expect(screen.getAllByText('Family registrations across all statuses: 2')).toHaveLength(2);
+  expect(
+    screen.getByRole('button', { name: 'Choose a parent profile for staged/a' }),
+  ).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Stage source ingest_1' })).toBeVisible();
+  await userEvent.type(screen.getByRole('searchbox'), 'ingest_1');
+  expect(screen.getByText('Matching sources: 1 of 15')).toBeVisible();
+  await userEvent.clear(screen.getByRole('searchbox'));
+  expect(calls).toEqual(['GET ' + firstPagePath, 'GET ' + listPath]);
+  await userEvent.selectOptions(screen.getByLabelText('Source status'), 'queued');
+  await screen.findByText('Matching sources: 1 of 14');
+  expect(screen.getByText('Family registrations across all statuses: 2')).toBeVisible();
+  await click('Close source search and return to page');
+  await screen.findByText(row.sourceRef);
+  expect(screen.queryByText(/Family registrations/)).toBeNull();
+  await click('Search all sources');
+  await screen.findByText('Matching sources: 14 of 14');
+  expect(screen.getByLabelText('Registration history')).toHaveValue('all');
 });
