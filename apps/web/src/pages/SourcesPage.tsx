@@ -192,25 +192,31 @@ function Sources() {
     // Keep focus on a persistent element during the read. If the user moves
     // away, the existing focus guard leaves their new selection alone.
     listHeading.current?.focus();
+    focusList.current = false;
     returnTrigger.current = listHeading.current;
     returningSource.current = previousSearch.sourceKey;
     setPreviousSearch(undefined);
   }
 
   function checkReference(reference: string, originRow?: IngestJob) {
-    setPreviousSearch(
-      originRow && query !== undefined
-        ? {
-            query,
-            exactReference,
-            repeatedOnly,
-            registrant,
-            status,
-            anchors,
-            sourceKey: sourceIdentity(originRow),
-          }
-        : undefined,
-    );
+    // Rechecking a draft must not overwrite the way back to the original search.
+    const alreadyShowingAll =
+      exactReference &&
+      term === reference.trim() &&
+      !repeatedOnly &&
+      registrant === 'all' &&
+      !status;
+    if (query !== undefined && (originRow || (!previousSearch && !alreadyShowingAll))) {
+      setPreviousSearch({
+        query,
+        exactReference,
+        repeatedOnly,
+        registrant,
+        status,
+        anchors,
+        ...(originRow && { sourceKey: sourceIdentity(originRow) }),
+      });
+    }
     // A fresh family read never sends the typed reference or retries a write.
     setShowPending(false);
     setQuery(reference.trim());
@@ -291,7 +297,7 @@ function Sources() {
     setStatus(nextStatus);
     returningSource.current = undefined;
     setPage(undefined);
-    readPage([]);
+    readPage(nextStatus === status ? [...anchors] : []);
   }
   const matches = (item: IngestJob) =>
     (registrant === 'all' || registeredBy(item) === registrant) &&
@@ -319,7 +325,8 @@ function Sources() {
                     sourceAnchors: anchors,
                     ...(query !== undefined && {
                       sourceQuery: query,
-                      ...(previousSearch && { previousSearch }),
+                      // A search interrupted by a typed check stays on this page.
+                      ...(previousSearch?.sourceKey && { previousSearch }),
                       // Reuse only the exact reference already in the receipt. Never carry another
                       // draft or let an uncertain registration resume without its retry key.
                       resumeCheckedReference:

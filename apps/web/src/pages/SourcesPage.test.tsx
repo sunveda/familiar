@@ -1440,6 +1440,82 @@ it('finds staged family matches across filters and refreshes counts after stagin
   expect(screen.queryByRole('button', { name: 'Show staged family matches' })).toBeNull();
 });
 
+it('restores a filtered search after checking and rechecking a typed draft without taking focus back', async () => {
+  const calls: string[] = [];
+  let release: (() => void) | undefined;
+  let hold = false;
+  mount(async (url, init) => {
+    calls.push(init?.method + ' ' + url);
+    if (url === firstPagePath) return json({ familyId: family, jobs: [row], nextCursor: null });
+    if (url !== listPath) throw Error(url);
+    if (hold)
+      await new Promise<void>((resolve) => {
+        release = resolve;
+      });
+    return json({ familyId: family, jobs: [row, staged] });
+  });
+  const click = async (name: string) =>
+    userEvent.click(await screen.findByRole('button', { name }));
+  await screen.findByText(row.sourceRef);
+  await click('Search all sources');
+  await screen.findByText('Matching sources: 2 of 2');
+  await userEvent.type(screen.getByRole('searchbox'), 'staged/a');
+  await userEvent.selectOptions(screen.getByLabelText('Registered by'), 'mine');
+  await userEvent.selectOptions(screen.getByLabelText('Source status'), 'staged');
+  await screen.findByText('Matching sources: 1 of 1');
+  const draft = screen.getByLabelText('Source reference');
+  await userEvent.type(draft, 'library:unregistered');
+  for (let i = 0; i < 2; i++) {
+    await click('Check existing registrations');
+    await screen.findByText(/Exact matches across all family registrations: 0/);
+  }
+  hold = true;
+  await click('Back to previous search');
+  await waitFor(() => expect(release).toBeDefined());
+  expect(screen.getByRole('heading', { name: 'Family sources' })).toHaveFocus();
+  const search = screen.getByRole('searchbox');
+  search.focus();
+  expect(search).toHaveFocus();
+  await act(async () => {
+    release!();
+  });
+  await screen.findByText('Matching sources: 1 of 1');
+  expect(search).toHaveFocus();
+  expect(draft).toHaveValue('library:unregistered');
+  expect(screen.getByRole('searchbox')).toHaveValue('staged/a');
+  expect(screen.getByLabelText('Match by')).toHaveValue('partial');
+  expect(screen.getByLabelText('Registered by')).toHaveValue('mine');
+  expect(screen.getByLabelText('Source status')).toHaveValue('staged');
+  expect(screen.queryByRole('button', { name: 'Back to previous search' })).toBeNull();
+  expect(calls).toEqual(['GET ' + firstPagePath, ...Array(5).fill('GET ' + listPath)]);
+});
+
+it('keeps the older page when a guardian shortcut leaves the source status unchanged', async () => {
+  const calls: string[] = [];
+  mount(async (url, init) => {
+    calls.push(init?.method + ' ' + url);
+    if (url === firstPagePath)
+      return json({ familyId: family, jobs: sources.slice(0, 10), nextCursor: olderAnchor });
+    if (url === olderPagePath)
+      return json({ familyId: family, jobs: sources.slice(10), nextCursor: null });
+    if (url === listPath) return json({ familyId: family, jobs: sources });
+    throw Error(url);
+  });
+  const click = async (name: string) =>
+    userEvent.click(await screen.findByRole('button', { name }));
+  await screen.findByText('library:lesson-12');
+  await click('Older sources');
+  await screen.findByText('library:lesson-1');
+  await userEvent.type(screen.getByLabelText('Source reference'), 'library:lesson-12');
+  await click('Check existing registrations');
+  await click('Show my matches');
+  await screen.findByText('Matching sources: 1 of 12');
+  await click('Close source search and return to page');
+  await screen.findByText('library:lesson-1');
+  expect(visibleSources()).toEqual(['library:lesson-2', 'library:lesson-1']);
+  expect(calls.at(-1)).toBe('GET ' + olderPagePath);
+});
+
 it('blocks a non-adjacent duplicate registration on an older page and recovers without blocking full searches', async () => {
   const jobs = Array.from({ length: 21 }, (_, i) => ({
     ...row,

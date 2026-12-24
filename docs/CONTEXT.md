@@ -29,9 +29,9 @@ Repo: https://github.com/sunveda/familiar
 - **Auth:** stub tenancy only (`docs/auth-tenancy.md`). Production IdP / OIDC / JWT **blocked**
 - Safety rails required: consent records, enrollment scope, fail-closed family checks — see README + CONTRIBUTING
 
-## Current status (2026-12-24)
+## Current status (2026-12-25)
 
-- [Draft PR #132](https://github.com/sunveda/familiar/pull/132) makes the lesson source form and ingest client reject local paths before sending a registration. A bilingual hint identifies invalid references. Guardians can check exact matches by status, registrant or both and see their own count alongside the combined count for other guardians. Back to previous search restores the filters and original row even after reviewing a conversion from another matching registration. They can check unconfirmed registrations without retyping references or repeating writes.
+- [Draft PR #132](https://github.com/sunveda/familiar/pull/132) makes the lesson source form and ingest client reject local paths before sending a registration. A bilingual hint identifies invalid references. Guardians can check exact matches by status, registrant or both and see their own count alongside the combined count for other guardians. A typed check keeps a local return to the previous search. Guardian-only shortcuts retain the original page. For row checks, Back to previous search restores the filters and original row even after reviewing a conversion from another matching registration. They can check unconfirmed registrations without retyping references or repeating writes.
 - [Draft PR #131](https://github.com/sunveda/familiar/pull/131) shows exact registration counts by status and lets a guardian find staged family matches without registering the lesson again. Returning from Review restores the matching checked reference and refreshes family counts. Interrupted registrations keep their retry key across navigation within the same settings session.
 
 - [Draft PR #130](https://github.com/sunveda/familiar/pull/130) checks an exact lesson reference across family registrations before saving. The check sends no typed reference and writes nothing. Older pages reject repeated registration IDs from any preceding page.

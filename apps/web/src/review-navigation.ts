@@ -24,7 +24,7 @@ export interface SourceSearch {
   registrant: SourceRegistrant;
   status: IngestJob['status'] | '';
   anchors: SourceAnchor[];
-  sourceKey: string;
+  sourceKey?: string;
 }
 
 export type ReviewSelection =
