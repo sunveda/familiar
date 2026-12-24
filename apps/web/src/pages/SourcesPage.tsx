@@ -23,6 +23,12 @@ function sourceIdentity(job: IngestJob) {
   return JSON.stringify([job.id, job.sourceRef, job.requestedByGuardianId]);
 }
 
+const matchLabels = {
+  queued: 'sources.showQueued',
+  staged: 'sources.showStaged',
+  failed: 'sources.showFailed',
+} as const;
+
 const emptyCounts = { total: 0, queued: 0, staged: 0, failed: 0 };
 
 function countRegistrations(jobs: IngestJob[]) {
@@ -350,22 +356,24 @@ function Sources() {
                 </>
               )}
             </p>
-            {checked.staged > 0 &&
-              (status !== 'staged' || registrant !== 'all' || repeatedOnly) && (
+            {(['queued', 'staged', 'failed'] as const).map((target) =>
+              checked[target] > 0 && (status !== target || registrant !== 'all' || repeatedOnly) ? (
                 <button
+                  key={target}
                   type="button"
                   onClick={() => {
                     setRegistrant('all');
                     setRepeatedOnly(false);
-                    setStatus('staged');
+                    setStatus(target);
                     returningSource.current = undefined;
                     setPage(undefined);
                     readPage([]);
                   }}
                 >
-                  {t('sources.showStaged')}
+                  {t(matchLabels[target])}
                 </button>
-              )}
+              ) : null,
+            )}
           </>
         )}
         <button type="submit" disabled={disabled || !validSource}>

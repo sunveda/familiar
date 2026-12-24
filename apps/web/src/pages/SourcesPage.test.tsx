@@ -1223,6 +1223,16 @@ it('finds staged family matches across filters and refreshes counts after stagin
   await screen.findByText(/Queued: 1 · Staged: 1 · Failed: 1/);
   await userEvent.selectOptions(screen.getByLabelText('Registered by'), 'mine');
   await userEvent.selectOptions(screen.getByLabelText('Registration history'), 'repeated');
+  await click('Show failed family matches');
+  await screen.findByText('Matching sources: 1 of 1');
+  expect(screen.getByLabelText('Source status')).toHaveValue('failed');
+  expect(screen.queryByRole('button', { name: 'Show failed family matches' })).toBeNull();
+  expect(screen.getByLabelText('Registered by')).toHaveValue('all');
+  expect(screen.getByLabelText('Registration history')).toHaveValue('all');
+  await click('Show queued family matches');
+  await screen.findByRole('button', { name: 'Stage source ingest_1' });
+  expect(screen.getByLabelText('Source status')).toHaveValue('queued');
+  expect(screen.queryByRole('button', { name: 'Show queued family matches' })).toBeNull();
   await click('Show staged family matches');
   await screen.findByText('Matching sources: 1 of 2');
   expect(screen.getByLabelText('Registered by')).toHaveValue('all');
@@ -1237,6 +1247,7 @@ it('finds staged family matches across filters and refreshes counts after stagin
   await screen.findByText('Matching sources: 3 of 4');
   await click('Stage source ingest_1');
   await screen.findByText(/Queued: 0 · Staged: 2 · Failed: 1/);
+  expect(screen.queryByRole('button', { name: 'Show queued family matches' })).toBeNull();
   expect(writes).toEqual(['/ingest-api/jobs/ingest_1/stage']);
   await userEvent.clear(input);
   expect(screen.queryByRole('button', { name: 'Show staged family matches' })).toBeNull();
