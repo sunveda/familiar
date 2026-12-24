@@ -1,8 +1,9 @@
 import { useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { isExternalSourceRef } from '../../../../packages/shared/src/source-ref';
 import { ApiError } from '../api/client';
 import type { IngestJob } from '../api/ingest';
 import { errorMessage } from '../errors';
-import { ReviewNavigation, type SourceRegistrant } from '../review-navigation';
+import { ReviewNavigation, type SourceAnchor, type SourceRegistrant } from '../review-navigation';
 import { LessonConversion } from './LessonConversion';
 import { useI18n } from '../i18n';
 import { useSettings } from '../settings-context';
@@ -38,14 +39,15 @@ function Sources() {
   const [page, setPage] = useState<{
     jobs: IngestJob[];
     nextCursor: string | null;
-    request: string[];
+    request: SourceAnchor[];
     counts?: ReadonlyMap<string, number>;
   }>();
   const navigation = useContext(ReviewNavigation);
   const origin = navigation?.initialJob?.from === 'sources' ? navigation.initialJob : null;
   const [status, setStatus] = useState<IngestJob['status'] | ''>(origin?.sourceStatus ?? '');
-  const [anchors, setAnchors] = useState<string[]>(origin?.sourceAnchors ?? []);
+  const [anchors, setAnchors] = useState<SourceAnchor[]>(origin?.sourceAnchors ?? []);
   const [query, setQuery] = useState(origin?.sourceQuery);
+  const [exactReference, setExactReference] = useState(origin?.exactReference ?? false);
   const [repeatedOnly, setRepeatedOnly] = useState(origin?.repeatedOnly ?? false);
   const [registrant, setRegistrant] = useState<SourceRegistrant>(origin?.registrant ?? 'all');
   const searching = query !== undefined;
@@ -88,9 +90,10 @@ function Sources() {
       try {
         const loaded = searching
           ? sourceHistory(await ingest.list(), status)
-          : await ingest.listPage(anchors.at(-1), status || undefined);
+          : await ingest.listPage(anchors.at(-1)?.cursor, status || undefined);
         if (!current) return;
-        if (loaded.nextCursor !== null && anchors.includes(loaded.nextCursor))
+        // Full-family searches intentionally include registrations on previous pages.
+        if (!searching && loaded.jobs.some((job) => anchors.some((a) => a.jobIds.has(job.id))))
           throw new ApiError(502, 'invalid_ingest_response', null);
         setPage({ ...loaded, request: anchors });
         setNeedsRead(false);
@@ -109,7 +112,7 @@ function Sources() {
     };
   }, [ingest, anchors, status, searching]);
 
-  function readPage(nextAnchors: string[], keepReceipt = false) {
+  function readPage(nextAnchors: SourceAnchor[], keepReceipt = false) {
     if (returningSource.current) returnTrigger.current = document.activeElement;
     setBusy(true);
     if (nextAnchors.at(-1) !== anchors.at(-1)) {
@@ -149,6 +152,7 @@ function Sources() {
         attempt.current = null;
         setSource('');
         setQuery(undefined);
+        setExactReference(false);
         setRepeatedOnly(false);
         setRegistrant('all');
         setNotice({ job, action: 'registered' });
@@ -173,7 +177,9 @@ function Sources() {
   const matches = (item: IngestJob) =>
     (registrant === 'all' || registeredBy(item) === registrant) &&
     (!repeatedOnly || registrations(item) > 1) &&
-    (!term || item.id.includes(term) || item.sourceRef.includes(term));
+    (exactReference
+      ? item.sourceRef === term
+      : !term || item.id.includes(term) || item.sourceRef.includes(term));
   const receiptOutsideList = notice && page && !page.jobs.some((row) => row.id === notice.job.id);
   function sourceAction(item: IngestJob) {
     if (item.status === 'staged')
@@ -192,7 +198,12 @@ function Sources() {
                     requestedByGuardianId: settings.guardianId.trim(),
                     sourceKey: sourceIdentity(item),
                     sourceAnchors: anchors,
-                    ...(query !== undefined && { sourceQuery: query, repeatedOnly, registrant }),
+                    ...(query !== undefined && {
+                      sourceQuery: query,
+                      exactReference,
+                      repeatedOnly,
+                      registrant,
+                    }),
                     sourceStatus: status,
                   })
               : undefined
@@ -233,6 +244,32 @@ function Sources() {
             required
           />
         </label>
+        <button
+          type="button"
+          disabled={disabled || !isExternalSourceRef(source)}
+          onClick={() => {
+            // A fresh family read avoids stale counts and never sends the typed reference.
+            setQuery(source.trim());
+            setExactReference(true);
+            setRepeatedOnly(false);
+            setRegistrant('all');
+            setStatus('');
+            returningSource.current = undefined;
+            setPage(undefined);
+            readPage(status ? [] : [...anchors]);
+          }}
+        >
+          {t('sources.check')}
+        </button>
+        {exactReference &&
+          isExternalSourceRef(source) &&
+          term === source.trim() &&
+          currentPage?.counts &&
+          !disabled && (
+            <p role="status">
+              {t('sources.checked', { count: currentPage.counts.get(term) ?? 0 })}
+            </p>
+          )}
         <button type="submit" disabled={disabled || !source.trim()}>
           {t('sources.register')}
         </button>
@@ -264,6 +301,7 @@ function Sources() {
         disabled={busy}
         onClick={() => {
           setQuery(searching ? undefined : '');
+          setExactReference(false);
           setRepeatedOnly(false);
           setRegistrant('all');
           setPage(undefined);
@@ -276,7 +314,17 @@ function Sources() {
       {searching && (
         <>
           <label>
-            {t('sources.search')}
+            {t('sources.matchMode')}
+            <select
+              value={exactReference ? 'exact' : 'partial'}
+              onChange={(e) => setExactReference(e.target.value === 'exact')}
+            >
+              <option value="partial">{t('sources.partial')}</option>
+              <option value="exact">{t('sources.exact')}</option>
+            </select>
+          </label>
+          <label>
+            {t(exactReference ? 'sources.exact' : 'sources.search')}
             <input
               type="search"
               autoComplete="off"
@@ -343,7 +391,15 @@ function Sources() {
           <button
             type="button"
             disabled={busy}
-            onClick={() => readPage([...anchors, currentPage.nextCursor!])}
+            onClick={() =>
+              readPage([
+                ...anchors,
+                {
+                  cursor: currentPage.nextCursor!,
+                  jobIds: new Set(currentPage.jobs.map((row) => row.id)),
+                },
+              ])
+            }
           >
             {t('sources.older')}
           </button>

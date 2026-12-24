@@ -31,6 +31,8 @@ Repo: https://github.com/sunveda/familiar
 
 ## Current status (2026-12-24)
 
+- [Draft PR #130](https://github.com/sunveda/familiar/pull/130) checks an exact lesson reference across family registrations before saving. The check sends no typed reference and writes nothing. Older pages reject repeated registration IDs from any preceding page.
+
 - [Draft PR #129](https://github.com/sunveda/familiar/pull/129) distinguishes the current guardian’s registrations in family search and checks the original registering guardian before accepting a staging receipt.
 
 - [Draft PR #128](https://github.com/sunveda/familiar/pull/128) lets guardians find repeated lesson references across all registration statuses. Jobs remain separate and the filter stays in memory.

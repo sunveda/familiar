@@ -10,6 +10,11 @@ export interface CatalogAnchor {
 
 export type CatalogSearch = { query: string; from: string; through: string };
 
+export interface SourceAnchor {
+  cursor: string;
+  jobIds: ReadonlySet<string>;
+}
+
 export type SourceRegistrant = 'all' | 'mine' | 'others';
 
 export type ReviewSelection =
@@ -20,8 +25,9 @@ export type ReviewSelection =
       targetEnrollmentId: string;
       requestedByGuardianId: string;
       sourceKey: string;
-      sourceAnchors: string[];
+      sourceAnchors: SourceAnchor[];
       sourceQuery?: string;
+      exactReference?: boolean;
       repeatedOnly?: boolean;
       registrant?: SourceRegistrant;
       sourceStatus?: IngestJob['status'] | '';
