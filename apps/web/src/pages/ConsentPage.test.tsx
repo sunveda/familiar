@@ -344,6 +344,72 @@ describe('withdraw an owned consent receipt', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Withdraw consent' }));
   };
 
+  it.each(['offline', 'unavailable', 'duplicate'])(
+    'keeps withdrawal available on a verified receipt when linked data is %s',
+    async (failure) => {
+      const owned = { ...receipt, scopes: ['voice_enrollment', 'face_enrollment'] };
+      const item = { id: 'unverified', status: 'active' };
+      const writes: string[] = [];
+      mount(async (url, init) => {
+        if (init?.method === 'POST') {
+          writes.push(url);
+          return json({ consent: { ...owned, revokedAt: withdrawnAt } });
+        }
+        if (url.includes('?')) return json({ consents: [owned], nextCursor: null });
+        if (url.endsWith('/enrollments')) {
+          if (failure === 'offline') throw new TypeError('offline');
+          if (failure === 'unavailable') return json({}, 503);
+          return json({ enrollments: [item, item] });
+        }
+        return json({ consent: owned });
+      });
+      await userEvent.click(await screen.findByRole('button', { name: receipt.id }));
+      expect(await screen.findByRole('alert')).toHaveTextContent('You can still withdraw consent');
+      expect(screen.queryByText(item.id)).toBeNull();
+      expect(screen.queryByRole('button', { name: /enrollment/i })).toBeNull();
+      await userEvent.click(screen.getByRole('button', { name: 'Withdraw consent' }));
+      expect(writes).toEqual([]);
+      await userEvent.click(screen.getByRole('button', { name: 'Confirm withdrawal' }));
+      expect(await screen.findByRole('alert')).toHaveTextContent('Consent was withdrawn');
+      expect(writes).toEqual([target + '/revoke?include=changes']);
+      expect(screen.queryByRole('button', { name: 'Withdraw consent' })).toBeNull();
+    },
+  );
+
+  it.each([401, 403, 404])(
+    'withholds the receipt when the linked read returns %i',
+    async (status) => {
+      mount(async (url) => {
+        if (url.includes('?')) return json({ consents: [receipt], nextCursor: null });
+        if (url.endsWith('/enrollments')) return json({}, status);
+        return json({ consent: receipt });
+      });
+      await userEvent.click(await screen.findByRole('button', { name: receipt.id }));
+      expect(await screen.findByRole('alert')).toBeVisible();
+      expect(screen.queryByText(receipt.policyVersion)).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Withdraw consent' })).toBeNull();
+    },
+  );
+
+  it.each([
+    [206, receipt],
+    [200, { ...receipt, guardianId: 'someone else' }],
+    [200, { ...receipt, familyId: 'another family' }],
+    [200, { ...receipt, id: 'different receipt' }],
+  ] as const)(
+    'requires a verified receipt even when the enrollment list is offline (%i, %o)',
+    async (status, consent) => {
+      mount(async (url) => {
+        if (url.includes('?')) return json({ consents: [receipt], nextCursor: null });
+        if (url.endsWith('/enrollments')) throw new TypeError('offline');
+        return json({ consent }, status);
+      });
+      await userEvent.click(await screen.findByRole('button', { name: receipt.id }));
+      expect(await screen.findByRole('alert')).toHaveTextContent('invalid_receipt_details');
+      expect(screen.queryByRole('button', { name: 'Withdraw consent' })).toBeNull();
+    },
+  );
+
   it('checks current counts on demand and never submits the preview with withdrawal', async () => {
     const calls: string[] = [];
     let count = 3;

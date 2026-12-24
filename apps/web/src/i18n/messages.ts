@@ -249,6 +249,8 @@ export const en = {
   'consent.withdrawing': 'Withdrawing consent…',
   'consent.withdrawalUnknown':
     'The withdrawal outcome is unknown. Refresh this receipt to check its current status before trying again.',
+  'consent.linkedReadFailed':
+    'Linked enrollments are unavailable. You can still withdraw consent. Refresh to manage enrollments.',
   'consent.linkedUnavailable':
     'Consent was withdrawn. Refresh to load the current enrollment statuses.',
   'consent.pending': 'Pending',
@@ -662,6 +664,8 @@ export const ja: Record<MessageKey, string> = {
   'consent.withdrawing': '同意を撤回しています…',
   'consent.withdrawalUnknown':
     '撤回の結果を確認できませんでした。再度操作する前に、同意記録を再読み込みして現在の状態を確認してください。',
+  'consent.linkedReadFailed':
+    '関連する登録を読み込めません。同意の撤回はできます。登録を管理するには再読み込みしてください。',
   'consent.linkedUnavailable': '同意は撤回されました。再読み込みして登録の状態を確認してください。',
   'consent.pending': '登録待ち',
   'consent.revoked': '無効化済み',

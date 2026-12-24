@@ -209,6 +209,19 @@ function ReceiptDates({ receipt }: { receipt: ConsentRecordView }) {
   );
 }
 
+// Only receipt history may omit the linked list. Enrollment operations still
+// require the full, validated pair from receiptDetails.
+async function readHistoryReceipt(client: ReviewApiClient, id: string) {
+  const [consent, enrollments] = await Promise.all([
+    client.getReceipt(id),
+    client.listReceiptEnrollments(id).catch((error: unknown) => {
+      if (error instanceof ApiError && (error.status === 0 || error.status >= 500)) return null;
+      throw error;
+    }),
+  ]);
+  return { consent, enrollments };
+}
+
 function ReceiptResults({
   client,
   setSubmitting,
@@ -243,7 +256,7 @@ function ReceiptResults({
     const read =
       id === null
         ? client.listReceipts(anchors, status).then((page) => ({ page }))
-        : client.receiptDetails(id);
+        : readHistoryReceipt(client, id);
     read.then(
       (data) => {
         if (current) setResult(data);
@@ -444,7 +457,9 @@ function ReceiptResults({
       {enrollments === undefined ? (
         <p role="status">{t('consent.loading')}</p>
       ) : enrollments === null ? (
-        <p role="alert">{t('consent.linkedUnavailable')}</p>
+        <p role="alert">
+          {t(withdrawn ? 'consent.linkedUnavailable' : 'consent.linkedReadFailed')}
+        </p>
       ) : visible?.length ? (
         <ul className="review-list">
           {visible.map((item) => (
@@ -489,6 +504,7 @@ function ReceiptResults({
         <p>{t('consent.noLinked')}</p>
       )}
       {withdrawal === 'idle' &&
+        enrollments != null &&
         consent.revokedAt === null &&
         consent.scopes.includes('voice_enrollment') &&
         consent.scopes.includes('face_enrollment') && (

@@ -88,6 +88,7 @@ export interface ReviewApiClient {
   consentPolicy(): Promise<ConsentPolicy>;
   grantConsent(version: string, scopes: ConsentScope[], key: string): Promise<ConsentRecordView>;
   listReceipts(anchors: readonly ReceiptAnchor[], status?: ReceiptStatus): Promise<ConsentPage>;
+  getReceipt(id: string): Promise<ConsentRecordView>;
   receiptDetails(
     id: string,
   ): Promise<{ consent: ConsentRecordView; enrollments: EnrollmentView[] }>;
@@ -320,6 +321,12 @@ export function createReviewApiClient(opts: ClientOptions): ReviewApiClient {
     return receipt;
   }
 
+  async function getReceipt(id: string) {
+    const record = await request('GET', '/v1/consents/' + enc(id));
+    if (record.status !== 200) throw new ApiError(502, 'invalid_receipt_details', null);
+    return readReceipt(record.body, id);
+  }
+
   async function listReceiptEnrollments(id: string) {
     const result = await request('GET', '/v1/consents/' + enc(id) + '/enrollments');
     const enrollments = (result.body as { enrollments?: EnrollmentView[] } | null)?.enrollments;
@@ -501,13 +508,14 @@ export function createReviewApiClient(opts: ClientOptions): ReviewApiClient {
         throw new ApiError(502, 'invalid_receipt_list', null);
       return page;
     },
+    getReceipt,
     listReceiptEnrollments,
     async receiptDetails(id) {
-      const [record, enrollments] = await Promise.all([
-        request('GET', '/v1/consents/' + enc(id)),
+      const [consent, enrollments] = await Promise.all([
+        getReceipt(id),
         listReceiptEnrollments(id),
       ]);
-      return { consent: readReceipt(record.body, id), enrollments };
+      return { consent, enrollments };
     },
     async startEnrollment(consentId, key) {
       if (!consentId.trim() || !key.trim())
