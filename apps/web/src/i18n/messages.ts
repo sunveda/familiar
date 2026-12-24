@@ -75,6 +75,8 @@ export const en = {
   'sources.partial': 'Part of a reference or job ID',
   'sources.exact': 'Exact source reference',
   'sources.register': 'Register source',
+  'sources.registrationRetry':
+    'A previous registration was not confirmed. Registering this reference again will retry the same request.',
   'sources.registered': 'Registration confirmed for {id}.',
   'sources.staged': 'Source staged for {id}.',
   'sources.stageLabel': 'Stage source',
@@ -432,6 +434,8 @@ export const ja: Record<MessageKey, string> = {
   'sources.partial': '参照先またはジョブIDの一部',
   'sources.exact': '参照先の完全一致',
   'sources.register': '参照先を登録する',
+  'sources.registrationRetry':
+    '前回の登録結果を確認できませんでした。この参照先をもう一度登録すると、同じリクエストを再送します。',
   'sources.registered': '{id} の登録を確認しました。',
   'sources.staged': '{id} の準備が完了しました。',
   'sources.stageLabel': '教材を準備する',

@@ -46,7 +46,7 @@ function sourceHistory(jobs: IngestJob[], status: IngestJob['status'] | '') {
 
 function Sources() {
   const { t } = useI18n();
-  const { ingest, settings } = useSettings();
+  const { ingest, settings, pendingRegistrations } = useSettings();
   const [page, setPage] = useState<{
     jobs: IngestJob[];
     nextCursor: string | null;
@@ -76,7 +76,13 @@ function Sources() {
   const result = useRef<HTMLParagraphElement>(null);
   const listHeading = useRef<HTMLHeadingElement>(null);
   const focusList = useRef(false);
-  const attempt = useRef<{ source: string; key: string } | null>(null);
+  const mounted = useRef(false);
+  useLayoutEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
   const writing = useRef(false);
 
   // Move focus in the same commit that reveals the refreshed rows.
@@ -160,10 +166,12 @@ function Sources() {
         });
       } else {
         const ref = source.trim();
-        if (!attempt.current || attempt.current.source !== ref)
-          attempt.current = { source: ref, key: crypto.randomUUID() };
-        const job = await ingest.register(ref, attempt.current.key);
-        attempt.current = null;
+        const key = pendingRegistrations.get(ref) ?? crypto.randomUUID();
+        pendingRegistrations.set(ref, key);
+        const job = await ingest.register(ref, key);
+        // A response to an abandoned form cannot confirm a receipt to the guardian.
+        if (!mounted.current) return;
+        pendingRegistrations.delete(ref);
         setSource('');
         setQuery(undefined);
         setExactReference(false);
@@ -174,10 +182,12 @@ function Sources() {
         return;
       }
     } catch (cause) {
+      if (!mounted.current) return;
+      const rejected =
+        cause instanceof ApiError && cause.status === 400 && cause.code === 'invalid_source_ref';
+      if (!target && rejected) pendingRegistrations.delete(source.trim());
       setError({ cause });
-      setNeedsRead(
-        !(cause instanceof ApiError && cause.status === 400 && cause.code === 'invalid_source_ref'),
-      );
+      setNeedsRead(!rejected);
     } finally {
       writing.current = false;
     }
@@ -225,7 +235,7 @@ function Sources() {
                       // Reuse only the exact reference already in the receipt. Never carry another
                       // draft or let an uncertain registration resume without its retry key.
                       resumeCheckedReference:
-                        !!checked && item.sourceRef === term && !attempt.current,
+                        !!checked && item.sourceRef === term && !pendingRegistrations.has(term),
                       exactReference,
                       repeatedOnly,
                       registrant,
@@ -259,6 +269,9 @@ function Sources() {
           void save();
         }}
       >
+        {!busy && pendingRegistrations.has(source.trim()) && (
+          <p role="status">{t('sources.registrationRetry')}</p>
+        )}
         <label>
           {t('sources.reference')}
           <input

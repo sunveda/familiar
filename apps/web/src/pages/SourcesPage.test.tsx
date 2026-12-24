@@ -62,6 +62,98 @@ describe('lesson sources', () => {
     ]);
   });
 
+  it.each(['lost', 'late'])(
+    'retains a %s registration through navigation and a different lesson',
+    async (outcome) => {
+      const keys: string[] = [];
+      let finish!: (response: Response) => void;
+      mount(
+        async (url, init) => {
+          if (url === firstPagePath) return json({ familyId: family, jobs: [], nextCursor: null });
+          if (url !== listPath || init?.method !== 'POST') throw Error(url);
+          const { sourceRef } = JSON.parse(String(init.body));
+          keys.push(new Headers(init.headers).get('Idempotency-Key') ?? '');
+          if (keys.length === 1) {
+            if (outcome === 'lost') throw Error('response lost');
+            return new Promise<Response>((resolve) => {
+              finish = resolve;
+            });
+          }
+          return json({ job: { ...row, sourceRef } });
+        },
+        'guardian',
+        <App />,
+      );
+      const click = (name: string) => userEvent.click(screen.getByRole('button', { name }));
+      const input = () => screen.getByLabelText('Source reference');
+      const open = async () => {
+        await click('Lesson sources');
+        await screen.findByText('No lesson sources registered.');
+        expect(input()).toHaveValue('');
+      };
+      await open();
+      await userEvent.type(input(), ' ' + row.sourceRef + ' ');
+      await click('Register source');
+      if (outcome === 'lost') await screen.findByRole('alert');
+      await click('Home');
+      if (outcome === 'late')
+        await act(async () => {
+          finish(json({ job: row }));
+        });
+      await open();
+      await userEvent.type(input(), row.sourceRef + '-other');
+      await click('Register source');
+      await screen.findByText('Registration confirmed for ingest_1.');
+      await waitFor(() => expect(input()).toBeEnabled());
+      await userEvent.type(input(), row.sourceRef);
+      expect(keys).toHaveLength(2);
+      expect(screen.getByText(/A previous registration was not confirmed/)).toBeVisible();
+      await click('Register source');
+      await waitFor(() => expect(input()).toBeEnabled());
+      expect(keys[0]).toBeTruthy();
+      expect(keys[1]).not.toBe(keys[0]);
+      expect(keys[2]).toBe(keys[0]);
+      await userEvent.type(input(), row.sourceRef);
+      expect(screen.queryByText(/A previous registration was not confirmed/)).toBeNull();
+      await click('Register source');
+      await waitFor(() => expect(keys).toHaveLength(4));
+      expect(keys[3]).not.toBe(keys[0]);
+      for (const store of [localStorage, sessionStorage]) {
+        expect(JSON.stringify(store)).not.toContain(row.sourceRef);
+        expect(JSON.stringify(store)).not.toContain(keys[0]);
+      }
+    },
+  );
+
+  it('never reuses an interrupted registration after changing guardian settings', async () => {
+    const keys: string[] = [];
+    mount(
+      async (url, init) => {
+        if (url === firstPagePath) return json({ familyId: family, jobs: [], nextCursor: null });
+        if (url !== listPath || init?.method !== 'POST') throw Error(url);
+        keys.push(new Headers(init.headers).get('Idempotency-Key') ?? '');
+        return json({}, 503);
+      },
+      'guardian',
+      <App />,
+    );
+    const click = (name: string) => userEvent.click(screen.getByRole('button', { name }));
+    for (const guardian of ['guardian', 'another', 'guardian']) {
+      await click('Dev settings');
+      const field = screen.getByLabelText('Guardian id');
+      await userEvent.clear(field);
+      await userEvent.type(field, guardian);
+      await click('Save');
+      await click('Lesson sources');
+      await screen.findByText('No lesson sources registered.');
+      await userEvent.type(screen.getByLabelText('Source reference'), row.sourceRef);
+      expect(screen.queryByText(/A previous registration was not confirmed/)).toBeNull();
+      await click('Register source');
+      await screen.findByRole('alert');
+    }
+    expect(keys.every(Boolean)).toBe(true);
+    expect(new Set(keys).size).toBe(3);
+  });
   it('recovers a lost registration response with its original key and stages only on request', async () => {
     const keys: string[] = [];
     const stages: string[] = [];

@@ -9,6 +9,7 @@ interface Ctx {
   update: (s: ClientSettings) => void;
   client: ReviewApiClient;
   ingest: ReturnType<typeof createIngestClient>;
+  pendingRegistrations: Map<string, string>;
   hasAuth: boolean;
 }
 const C = createContext<Ctx | null>(null);
@@ -34,7 +35,13 @@ export function SettingsProvider({
     () => createIngestClient({ baseUrl: '/ingest-api', auth: settings, fetch: fetchImpl }),
     [settings, fetchImpl],
   );
+  // Keep unresolved keys across navigation only within this settings session.
+  const pendingRegistrations = useMemo(
+    () => new Map<string, string>(),
+    [settings.baseUrl, settings.familyId, settings.guardianId],
+  );
   const value: Ctx = {
+    pendingRegistrations,
     settings,
     client,
     ingest,

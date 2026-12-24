@@ -112,7 +112,7 @@ Run the Python ingest service from the repository root with `PYTHONPATH=apps/ing
 
 Enter synthetic family and guardian IDs in **Dev settings**, then open **Lesson sources**. Enter `library:demo/lesson-1` and choose **Register source**. The queued job shows its reference and ID. Choose **Stage** beside the job to mark it staged. The service records metadata only. Choosing a parent profile, queuing conversion and reviewing the result are separate steps.
 
-After an uncertain response, choose **Refresh** to reload the current page. While this form remains open, retrying registration with the same reference reuses the original request key. After leaving the page or reloading, check the list before registering again. Restarting the ingest service clears its demo history.
+After an uncertain response, choose **Refresh** to reload the current page. If you navigate away, re-enter the exact reference. The notice above the field tells you when **Register source** will reuse a pending request, even if another lesson was registered in between. This also covers a receipt that arrived after you left. No retry happens automatically. The app keeps pending references and request keys in memory until confirmation, a settings change or a full reload. After changing settings or reloading, check existing registrations before trying again. Restarting the ingest service clears its demo history.
 
 ### Browse a family's source history
 
