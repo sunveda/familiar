@@ -2,6 +2,7 @@ import { WithdrawalImpact } from './WithdrawalImpact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   ApiError,
+  matchesConfirmedTime,
   type ReviewApiClient,
   type ReceiptAnchor,
   type WithdrawalChanges,
@@ -362,9 +363,9 @@ function ReceiptResults({
           // Keep the confirmed time on screen if the separate receipt read fails.
           const details = await client.receiptDetails(consent.id).catch(() => null);
           const item = details?.enrollments.find((e) => e.id === operation.id);
-          if (!details || !item) return;
+          if (!details || !item) return false;
           if (operation.action === 'activate') {
-            if (item.status === 'pending' || item.modality !== operation.modality) return;
+            if (item.status === 'pending' || item.modality !== operation.modality) return false;
             setResult(details);
             setCompleted(
               item.status === 'active' && details.consent.revokedAt === null
@@ -372,17 +373,19 @@ function ReceiptResults({
                 : null,
             );
             setOperation(null);
-            return;
+            return true;
           }
           if (
             operation.action === 'delete'
-              ? item.status !== 'deleted'
-              : item.status !== 'revoked' && item.status !== 'deleted'
+              ? item.status !== 'deleted' || !matchesConfirmedTime(item.deletedAt, at)
+              : (item.status !== 'revoked' && item.status !== 'deleted') ||
+                !matchesConfirmedTime(item.revokedAt, at)
           )
-            return;
+            return false;
           setResult(details);
           setCompleted({ ...operation, at });
           setOperation(null);
+          return true;
         }}
         setSubmitting={setSubmitting}
       />

@@ -1072,6 +1072,31 @@ describe('revoke one linked enrollment', () => {
     expect(writes).toBe(1);
   });
 
+  it.each([null, '2026-11-29', '2026-11-29T12:10:00.000001Z'])(
+    'keeps a confirmed revocation separate from a conflicting reload time %s',
+    async (time) => {
+      let writes = 0;
+      mount(async (url, init) => {
+        if (url.includes('?')) return json({ consents: [receipt], nextCursor: null });
+        if (init?.method === 'POST') {
+          writes++;
+          return json({ enrollment: revoked });
+        }
+        if (url.endsWith('/enrollments'))
+          return json({
+            enrollments: [writes ? { ...revoked, revokedAt: time } : enrollment, sibling],
+          });
+        return json({ consent: receipt });
+      });
+      await open();
+      await confirm();
+      expect(await screen.findByText(/could not verify the updated enrollment list/)).toBeVisible();
+      expect(screen.getByText(revokedAt)).toBeVisible();
+      expect(screen.queryByText('sibling')).toBeNull();
+      expect(writes).toBe(1);
+    },
+  );
+
   it('keeps the confirmed time when the follow-up read fails, then refreshes without a repeat write', async () => {
     let writes = 0;
     let failRead = true;
@@ -1146,6 +1171,49 @@ describe('delete a linked enrollment', () => {
     await userEvent.click(await screen.findByRole('button', { name: receipt.id }));
     await userEvent.click(await remove());
   }
+
+  it.each([
+    ['2026-11-30T01:00:00.0000010+09:00', true],
+    ['2026-11-30T01:00:00.0000020+09:00', false],
+  ] as const)(
+    'matches a confirmed deletion against %s at full precision',
+    async (time, matches) => {
+      const confirmed = '2026-11-29T16:00:00.000001Z';
+      let writes = 0;
+      let refreshed = false;
+      mount(async (url, init) => {
+        if (url.includes('?')) return json({ consents: [receipt], nextCursor: null });
+        if (init?.method === 'POST') {
+          writes++;
+          return json({ enrollment: { ...deleted, deletedAt: confirmed } });
+        }
+        if (url.endsWith('/enrollments')) {
+          const item = writes
+            ? { ...deleted, deletedAt: refreshed ? confirmed : time }
+            : { id, status: 'pending' };
+          return json({ enrollments: [item, sibling] });
+        }
+        return json({ consent: receipt });
+      });
+      await open();
+      await confirm();
+      if (matches) {
+        expect(await screen.findByText('sibling')).toBeVisible();
+        expect(screen.queryByText(/could not verify the updated enrollment list/)).toBeNull();
+      } else {
+        expect(
+          await screen.findByText(/could not verify the updated enrollment list/),
+        ).toBeVisible();
+        expect(screen.queryByText('sibling')).toBeNull();
+        expect(screen.queryByText(time)).toBeNull();
+        expect(screen.getByText(confirmed)).toBeVisible();
+        refreshed = true;
+        await userEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+        expect(await screen.findByText('sibling')).toBeVisible();
+      }
+      expect(writes).toBe(1);
+    },
+  );
 
   it('filters locally and keeps the selection through a separate deletion', async () => {
     const withdrawn = { ...receipt, revokedAt: receipt.grantedAt };

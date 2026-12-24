@@ -3,6 +3,7 @@ import { isExternalSourceRef } from '../../../../packages/shared/src/source-ref'
 import {
   compareNewestFirst,
   recordedPosition,
+  sameRecordedInstant,
   type RecordedPosition,
 } from '../../../../packages/shared/src/recorded-position';
 import { hasValidLocalClock } from '../../../../packages/shared/src/local-clock';
@@ -26,6 +27,10 @@ import type {
 const receiptDateTime = fullFormats['date-time'] as { validate: (value: string) => boolean };
 function isReceiptTime(value: unknown): value is string {
   return typeof value === 'string' && receiptDateTime.validate(value) && hasValidLocalClock(value);
+}
+
+export function matchesConfirmedTime(value: unknown, confirmed: string | null): boolean {
+  return confirmed !== null && isReceiptTime(value) && sameRecordedInstant(value, confirmed);
 }
 
 /** Thrown for any non-2xx response or refused request. `code` mirrors the server `error` field. */

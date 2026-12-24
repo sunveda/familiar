@@ -76,6 +76,8 @@ History lists the newest grants first, with receipt IDs in ascending order for e
 
 ### Revoke one enrollment
 
+After revocation or deletion, the updated list must match the confirmed time, even for fractions of a second. Equivalent time zones are accepted. If the times disagree or the list is unavailable, the original confirmation stays on screen. Choose **Refresh** to read the latest receipt without sending the action again.
+
 Open the consent receipt and choose **Revoke enrollment** beside the pending or active enrollment you want to stop. Check its ID, then cancel or choose **Confirm enrollment revocation**. The local service cancels unfinished conversions for this enrollment. The receipt and sibling enrollments keep their current status. A confirmed response shows the original revocation time and reloads the receipt with the latest enrollment statuses. If the confirmation or the follow-up read is interrupted, use **Refresh** to check the receipt.
 
 ### Delete one enrollment

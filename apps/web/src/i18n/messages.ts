@@ -172,6 +172,8 @@ export const en = {
   'consent.deleteOneUnknown':
     'Deletion of {id} could not be confirmed. Use Refresh to check its current status.',
   'consent.deletedOne': 'Enrollment {id} was deleted at',
+  'consent.refreshConfirmed':
+    'We could not verify the updated enrollment list. Choose Refresh to check again without repeating the action.',
   'consent.cleanupFailed':
     'Sample cleanup for {id} is incomplete. Retry cleanup to finish deleting this enrollment.',
   'consent.retryCleanup': 'Retry cleanup for {id}',
@@ -586,6 +588,8 @@ export const ja: Record<MessageKey, string> = {
   'consent.deleteOneUnknown':
     '登録 {id} の削除を確認できませんでした。「更新」で現在の状態を確認してください。',
   'consent.deletedOne': '登録 {id} の削除日時',
+  'consent.refreshConfirmed':
+    '更新後の登録一覧を確認できませんでした。「再読み込み」で、操作を繰り返さずに最新の状態を確認できます。',
   'consent.cleanupFailed':
     '登録 {id} のサンプルの削除が完了していません。削除を再試行してください。',
   'consent.retryCleanup': '登録 {id} の削除を再試行',
