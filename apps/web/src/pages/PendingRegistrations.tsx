@@ -1,3 +1,4 @@
+import { RegistrationBreakdown } from './RegistrationBreakdown';
 import { useLayoutEffect, useRef, useState } from 'react';
 import type { IngestJob } from '../api/ingest';
 import { useI18n } from '../i18n';
@@ -174,6 +175,7 @@ export function PendingRegistrations({
               <>
                 <p>{t('sources.byGuardian', checked.counts.get(reference) ?? emptyCounts)}</p>
                 <p>{t('sources.breakdown', checked.counts.get(reference) ?? emptyCounts)}</p>
+                <RegistrationBreakdown counts={checked.counts.get(reference) ?? emptyCounts} />
                 {checked.changes?.get(reference)?.map(({ owner, status, from, to }) => (
                   <p key={owner + status}>
                     {t('sources.countChange', {

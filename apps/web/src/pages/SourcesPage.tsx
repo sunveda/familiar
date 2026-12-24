@@ -1,3 +1,4 @@
+import { RegistrationBreakdown } from './RegistrationBreakdown';
 import { useContext, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { isExternalSourceRef } from '../../../../packages/shared/src/source-ref';
 import { ApiError } from '../api/client';
@@ -437,33 +438,19 @@ function Sources() {
                 </button>
               ) : null,
             )}
-            {checked.mine > 0 &&
-              checked.others > 0 &&
-              matchStatuses.some((key) => checked[key] > 0 && checked[key] < checked.total) && (
-                <details>
-                  <summary>{t('sources.byStatusAndGuardian')}</summary>
-                  {matchStatuses.map((key) => {
-                    const own = checked[`mine_${key}`];
-                    return (['mine', 'others'] as const).map((owner) => {
-                      const count = owner === 'mine' ? own : checked[key] - own;
-                      if (!count) return null;
-                      return (
-                        <button
-                          key={key + owner}
-                          type="button"
-                          disabled={status === key && registrant === owner && !repeatedOnly}
-                          onClick={() => showMatches(key, owner)}
-                        >
-                          {t(owner === 'mine' ? 'sources.mineInStatus' : 'sources.othersInStatus', {
-                            status: t(`status.${key}`),
-                            count,
-                          })}
-                        </button>
-                      );
-                    });
-                  })}
-                </details>
+            <RegistrationBreakdown
+              counts={checked}
+              renderEntry={(key, owner, label) => (
+                <button
+                  key={key + owner}
+                  type="button"
+                  disabled={status === key && registrant === owner && !repeatedOnly}
+                  onClick={() => showMatches(key, owner)}
+                >
+                  {label}
+                </button>
               )}
+            />
           </>
         )}
         <button type="submit" disabled={disabled || !validSource}>

@@ -348,6 +348,18 @@ describe('lesson sources', () => {
     }
     expect(screen.queryByText(/other-id/)).toBeNull();
     expect(screen.getByText('Queued: 1 · Staged: 0 · Failed: 1')).toBeVisible();
+    const summary = screen.getByText('Matches by status and guardian');
+    const breakdown = summary.closest('details')!;
+    expect(breakdown).not.toHaveAttribute('open');
+    await userEvent.click(summary);
+    expect(within(breakdown).getByText('Queued · Me (1)')).toBeVisible();
+    expect(within(breakdown).getByText('Failed · Other guardians (1)')).toBeVisible();
+    expect(breakdown).not.toHaveTextContent('other-id');
+    expect(breakdown).not.toHaveTextContent('Queued · Other guardians');
+    expect(within(breakdown).queryByRole('button')).toBeNull();
+    expect(input).toHaveValue(draft);
+    expect(keys).toHaveLength(2);
+    expect(reads).toBe(1);
     const filterLabel = 'Filter by family history';
     const filter = screen.getByLabelText(filterLabel);
     expect(within(filter).getByRole('option', { name: 'No exact match (1)' })).toBeTruthy();
@@ -443,6 +455,7 @@ describe('lesson sources', () => {
     await click(check);
     const label = 'Filter by family history';
     const filter = await screen.findByLabelText(label);
+    expect(screen.queryByText('Matches by status and guardian')).toBeNull();
     for (const [option, ref] of [
       ['Only you (1)', 'library:a'],
       ['Only other guardians (1)', 'library:b'],
