@@ -476,6 +476,7 @@ describe('lesson sources', () => {
   });
 
   it('ignores a full history reply after the interrupted request panel is closed and reopened', async () => {
+    let reads = 0;
     let finish!: (response: Response) => void;
     const delayed = new Promise<Response>((resolve) => {
       finish = resolve;
@@ -484,6 +485,7 @@ describe('lesson sources', () => {
       if (url === firstPagePath) return json({ familyId: family, jobs: [], nextCursor: null });
       if (url !== listPath) throw Error(url);
       if (init?.method === 'POST') return json({}, 503);
+      if (++reads === 1) return json({ familyId: family, jobs: [{ ...row, status: 'staged' }] });
       return delayed;
     });
     const click = async (name: string) =>
@@ -494,6 +496,8 @@ describe('lesson sources', () => {
     await screen.findByRole('alert');
     await click('Refresh');
     await screen.findByText('No lesson sources registered.');
+    await click('Search all sources');
+    await screen.findByText('ingest_1 · Staged');
     const menu = 'Unconfirmed registrations (1)';
     await click(menu);
     await click('Check all unconfirmed references');
@@ -505,7 +509,64 @@ describe('lesson sources', () => {
       await delayed;
     });
     expect(screen.queryByText(/Family history contains/)).toBeNull();
+    expect(screen.getByText('ingest_1 · Staged')).toBeVisible();
+    expect(screen.queryByText('ingest_1 · Queued')).toBeNull();
     expect(screen.getByRole('button', { name: 'Check all unconfirmed references' })).toBeEnabled();
+  });
+
+  it('updates the active family search and panel together without changing the draft or sending another read', async () => {
+    let reads = 0;
+    let writes = 0;
+    mount(async (url, init) => {
+      if (url === firstPagePath) return json({ familyId: family, jobs: [], nextCursor: null });
+      if (url !== listPath) throw Error(url);
+      if (init?.method === 'POST') {
+        writes++;
+        return json({}, 503);
+      }
+      reads++;
+      const jobs =
+        reads === 2
+          ? [
+              { ...row, status: 'staged' },
+              { ...row, id: 'new', requestedByGuardianId: 'other' },
+            ]
+          : [row];
+      return json({ familyId: family, jobs, ...(reads === 3 && { nextCursor: 'incomplete' }) });
+    });
+    const click = async (name: string) =>
+      userEvent.click(await screen.findByRole('button', { name }));
+    await screen.findByText('No lesson sources registered.');
+    const field = screen.getByLabelText('Source reference');
+    await userEvent.type(field, row.sourceRef);
+    await click('Register source');
+    await screen.findByRole('alert');
+    await click('Refresh');
+    await screen.findByText('No lesson sources registered.');
+    await userEvent.clear(field);
+    await userEvent.type(field, 'library:keep-me');
+    await click('Search all sources');
+    await screen.findByText('ingest_1 · Queued');
+    await userEvent.type(screen.getByRole('searchbox'), 'lesson');
+    await userEvent.selectOptions(screen.getByLabelText('Registered by'), 'mine');
+    await click('Unconfirmed registrations (1)');
+    await screen.findByText('Checking all references also refreshes your current search results.');
+    const check = 'Check all unconfirmed references';
+    await click(check);
+    await screen.findByText('Matching sources: 1 of 2');
+    expect(screen.getByText('ingest_1 · Staged')).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Stage source ingest_1' })).toBeNull();
+    expect(screen.getByText('Queued: 1 · Staged: 1 · Failed: 0')).toBeVisible();
+    expect(screen.getByRole('searchbox')).toHaveValue('lesson');
+    expect(screen.getByLabelText('Registered by')).toHaveValue('mine');
+    expect(field).toHaveValue('library:keep-me');
+    expect(reads).toBe(2);
+    await click(check);
+    await screen.findByText(/Could not check the complete family history/);
+    expect(screen.getByText('ingest_1 · Staged')).toBeVisible();
+    expect(screen.getByText('Matching sources: 1 of 2')).toBeVisible();
+    expect(reads).toBe(3);
+    expect(writes).toBe(1);
   });
 
   it('can find an unconfirmed registration while saving a different draft with a separate key', async () => {

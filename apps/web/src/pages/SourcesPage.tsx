@@ -94,11 +94,13 @@ function PendingRegistrations({
   draft,
   fillDraft,
   checkReference,
+  syncSearch,
 }: {
   references: string[];
   draft: string;
   fillDraft: (ref: string) => void;
   checkReference: (ref: string) => void;
+  syncSearch: ((jobs: IngestJob[]) => void) | undefined;
 }) {
   const { t } = useI18n();
   const { ingest, settings } = useSettings();
@@ -112,11 +114,19 @@ function PendingRegistrations({
         changes: Map<string, ReturnType<typeof registrationChanges>> | null;
       }
   >('idle');
+  const active = useRef(false);
+  useLayoutEffect(() => {
+    active.current = true;
+    return () => {
+      active.current = false;
+    };
+  }, []);
   async function checkAll() {
     setState('loading');
     try {
       const wanted = new Set(references);
       const jobs = await ingest.list();
+      if (!active.current) return;
       const counts = countRegistrations(
         jobs.filter((job) => wanted.has(job.sourceRef)),
         settings.guardianId.trim(),
@@ -129,6 +139,7 @@ function PendingRegistrations({
           if (rows.length) changes.set(ref, rows);
         }
       }
+      syncSearch?.(jobs);
       setState({ filter: 'all', counts, changes: typeof state === 'object' ? changes : null });
     } catch {
       setState('error');
@@ -148,6 +159,7 @@ function PendingRegistrations({
   return (
     <>
       <p>{t('sources.checkPendingHint')}</p>
+      {syncSearch && <p>{t('sources.checkUpdatesSearch')}</p>}
       <button type="button" disabled={state === 'loading'} onClick={() => void checkAll()}>
         {t('sources.checkAllPending')}
       </button>
@@ -535,6 +547,18 @@ function Sources() {
               draft={source.trim()}
               fillDraft={setSource}
               checkReference={checkReference}
+              syncSearch={
+                searching
+                  ? (jobs) => {
+                      // Reuse the validated list. A paged view must retain its cursor and rows.
+                      setPage((current) =>
+                        current?.request === anchors
+                          ? { ...sourceHistory(jobs, status, guardianId), request: anchors }
+                          : current,
+                      );
+                    }
+                  : undefined
+              }
             />
           )}
         </>

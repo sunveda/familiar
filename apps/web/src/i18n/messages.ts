@@ -70,6 +70,8 @@ export const en = {
   'sources.checkPending': 'Check {reference}',
   'sources.checkPendingHint':
     'Check fills the registration field. If you have a different draft, search the family history without replacing it.',
+  'sources.checkUpdatesSearch':
+    'Checking all references also refreshes your current search results.',
   'sources.checkAllPending': 'Check all unconfirmed references',
   'sources.checkingPending': 'Checking family history…',
   'sources.pendingUnavailable': 'Could not check the complete family history. Try checking again.',
@@ -459,6 +461,7 @@ export const ja: Record<MessageKey, string> = {
   'sources.checkPending': '{reference} を確認',
   'sources.checkPendingHint':
     '「確認」で登録欄に参照先を入力します。別の参照先を入力中の場合は、入力内容を残したまま家族の履歴を検索できます。',
+  'sources.checkUpdatesSearch': 'まとめて照合すると、現在の検索結果も更新されます。',
   'sources.checkAllPending': '未確認の参照先をまとめて照合',
   'sources.checkingPending': '家族の履歴を照合しています…',
   'sources.pendingUnavailable':
