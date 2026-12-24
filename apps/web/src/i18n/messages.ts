@@ -66,6 +66,10 @@ export const en = {
     'The lesson source service is unavailable. Try again when it is running.',
   'error.invalid_conversion_receipt': 'The review service returned an unexpected queue receipt.',
   'sources.reference': 'Source reference',
+  'sources.unconfirmed': 'Unconfirmed registrations ({count})',
+  'sources.checkPending': 'Check {reference}',
+  'sources.checkPendingHint':
+    'Choose a reference to check existing registrations without sending it again. Clear a different draft first.',
   'sources.check': 'Check existing registrations',
   'sources.checked':
     'Exact matches across all family registrations: {count}. Checking does not register a source.',
@@ -425,6 +429,10 @@ export const ja: Record<MessageKey, string> = {
   'error.ingest_unavailable': '教材サービスを利用できません。起動後にもう一度お試しください。',
   'error.invalid_conversion_receipt': 'レビューサービスから想定外の受付結果が返されました。',
   'sources.reference': '教材の参照先',
+  'sources.unconfirmed': '登録結果が未確認の参照先（{count}件）',
+  'sources.checkPending': '{reference} を確認',
+  'sources.checkPendingHint':
+    '参照先を選ぶと、再登録せずに登録状況を確認できます。別の参照先を入力中の場合は、先に入力欄を空にしてください。',
   'sources.check': '登録済みの参照先を確認',
   'sources.checked':
     '家族の全登録のうち参照先が完全に一致するものは{count}件です。確認だけでは登録されません。',

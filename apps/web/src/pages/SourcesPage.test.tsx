@@ -178,6 +178,54 @@ describe('lesson sources', () => {
     expect(screen.queryByText(/Enter an external reference/)).toBeNull();
   });
 
+  it('checks an interrupted reference without overwriting edits or retrying a write', async () => {
+    const writes: string[] = [];
+    let reads = 0;
+    mount(
+      async (url, init) => {
+        if (url === firstPagePath) return json({ familyId: family, jobs: [], nextCursor: null });
+        if (url !== listPath) throw Error(url);
+        if (init?.method === 'POST') {
+          writes.push(new Headers(init.headers).get('Idempotency-Key') ?? '');
+          return writes.length === 1 ? json({}, 503) : json({ job: row });
+        }
+        reads++;
+        return json({ familyId: family, jobs: [row] });
+      },
+      'guardian',
+      <App />,
+    );
+    const click = (name: string) => userEvent.click(screen.getByRole('button', { name }));
+    await click('Lesson sources');
+    await screen.findByText('No lesson sources registered.');
+    await userEvent.type(screen.getByLabelText('Source reference'), row.sourceRef);
+    await click('Register source');
+    await screen.findByRole('alert');
+    await click('Home');
+    await click('Lesson sources');
+    await screen.findByText('No lesson sources registered.');
+    const input = screen.getByLabelText('Source reference');
+    expect(input).toHaveValue('');
+    const review = 'Unconfirmed registrations (1)';
+    await click(review);
+    const check = 'Check ' + row.sourceRef;
+    await userEvent.type(input, 'library:another');
+    expect(screen.getByRole('button', { name: check })).toBeDisabled();
+    expect(input).toHaveValue('library:another');
+    await userEvent.clear(input);
+    await click(check);
+    await screen.findByText(/Exact matches across all family registrations: 1/);
+    expect(input).toHaveValue(row.sourceRef);
+    expect(screen.getByRole('searchbox')).toHaveValue(row.sourceRef);
+    expect(reads).toBe(1);
+    expect(writes).toHaveLength(1);
+    expect(screen.getByRole('button', { name: review })).toHaveAttribute('aria-expanded', 'false');
+    await click('Register source');
+    await screen.findByText('Registration confirmed for ingest_1.');
+    expect(writes).toEqual([writes[0], writes[0]]);
+    expect(screen.queryByRole('button', { name: review })).toBeNull();
+  });
+
   it('recovers a lost registration response with its original key and stages only on request', async () => {
     const keys: string[] = [];
     const stages: string[] = [];

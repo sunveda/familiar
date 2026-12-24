@@ -69,6 +69,7 @@ function Sources() {
   // A refresh keeps the rows mounted but makes them unavailable until this read succeeds.
   const currentPage = page?.request === anchors ? page : undefined;
   const [source, setSource] = useState(origin?.resumeCheckedReference ? origin.sourceRef : '');
+  const [showPending, setShowPending] = useState(false);
   const referenceHint = useId();
   const validSource = isExternalSourceRef(source);
   const invalidSource = !!source.trim() && !validSource;
@@ -145,6 +146,19 @@ function Sources() {
     setAnchors(nextAnchors);
   }
 
+  function checkReference(reference: string) {
+    // A fresh family read never sends the typed reference or retries a write.
+    setShowPending(false);
+    setQuery(reference.trim());
+    setExactReference(true);
+    setRepeatedOnly(false);
+    setRegistrant('all');
+    setStatus('');
+    returningSource.current = undefined;
+    setPage(undefined);
+    readPage(status ? [] : [...anchors]);
+  }
+
   async function save(target?: IngestJob) {
     if (busy || writing.current || needsRead || !currentPage || (!target && !validSource)) return;
     writing.current = true;
@@ -168,6 +182,7 @@ function Sources() {
           ...(currentPage.counts && !status && { counts: countRegistrations(jobs) }),
         });
       } else {
+        setShowPending(false);
         const ref = source.trim();
         const key = pendingRegistrations.get(ref) ?? crypto.randomUUID();
         pendingRegistrations.set(ref, key);
@@ -262,6 +277,38 @@ function Sources() {
   return (
     <>
       <p>{t('sources.description')}</p>
+      {!disabled && pendingRegistrations.size > 0 && (
+        <>
+          <button
+            type="button"
+            aria-expanded={showPending}
+            onClick={() => setShowPending(!showPending)}
+          >
+            {t('sources.unconfirmed', { count: pendingRegistrations.size })}
+          </button>
+          {showPending && (
+            <>
+              <p>{t('sources.checkPendingHint')}</p>
+              <ul className="review-list">
+                {[...pendingRegistrations.keys()].map((reference) => (
+                  <li key={reference}>
+                    <button
+                      type="button"
+                      disabled={!!source.trim() && source.trim() !== reference}
+                      onClick={() => {
+                        setSource(reference);
+                        checkReference(reference);
+                      }}
+                    >
+                      {t('sources.checkPending', { reference })}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+        </>
+      )}
       <form
         onSubmit={(e) => {
           e.preventDefault();
@@ -288,17 +335,7 @@ function Sources() {
         <button
           type="button"
           disabled={disabled || !validSource}
-          onClick={() => {
-            // A fresh family read avoids stale counts and never sends the typed reference.
-            setQuery(source.trim());
-            setExactReference(true);
-            setRepeatedOnly(false);
-            setRegistrant('all');
-            setStatus('');
-            returningSource.current = undefined;
-            setPage(undefined);
-            readPage(status ? [] : [...anchors]);
-          }}
+          onClick={() => checkReference(source)}
         >
           {t('sources.check')}
         </button>
