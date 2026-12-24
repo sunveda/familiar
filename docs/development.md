@@ -14,12 +14,15 @@ Familiar is a private repo with fail-closed stubs. Read [README](../README.md), 
 npm ci                      # or npm install
 npm run lint                # prettier --check "**/*.{js,ts,json,yml,yaml}" (markdown is ignored by .prettierignore)
 npm run format              # prettier --write (same globs)
-npm run typecheck           # tsc --noEmit in each workspace (packages/shared, apps/review-api)
-npm test                    # shared + review-api: tsc to dist-test, then node --test
+npm run typecheck           # tsc --noEmit in shared, review-api and web
+npm test                    # Node tests for shared and review-api; Vitest for web
+npm run build -w @familiar/web  # typecheck and build the guardian web client
 python3 -m compileall -q apps/ingest/src apps/convert/src
 python3 -m unittest discover -s apps/convert/tests -v
 python3 -m unittest discover -s apps/ingest/tests -v
 ```
+
+TypeScript uses Node 20 module resolution for the shared and review API workspaces. The guardian web client uses Vite’s bundler resolution.
 
 Run the Python stub servers locally: see [python-services.md](./python-services.md).
 
@@ -41,7 +44,7 @@ From [`.github/workflows/ci.yml`](../.github/workflows/ci.yml), on push to `main
 
 | Job | Steps |
 | --- | --- |
-| `lint-and-typecheck` | `npm ci`, `npm run lint`, `npm run typecheck`, `npm test` |
+| `lint-and-typecheck` | `npm ci`, `npm run lint`, `npm run typecheck`, `npm test`, production web build |
 | `python-stubs` | `compileall` on ingest/convert `src`; convert unittest; ingest unittest |
 | `git-hygiene` | Fails if `git ls-files` contains `.env*` (except `.env.example`), any `embeddings/` directory path, or files ending `.pt .pth .onnx .safetensors .gguf .npy .emb .mp4 .wav` |
 
