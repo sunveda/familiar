@@ -514,6 +514,68 @@ describe('lesson sources', () => {
     expect(screen.getByRole('button', { name: 'Check all unconfirmed references' })).toBeEnabled();
   });
 
+  it.each(['staged', 'reassigned', 'removed', 'filtered', 'draft', 'unchanged'] as const)(
+    'retains keyboard context after a delayed family check (%s)',
+    async (outcome) => {
+      let reads = 0;
+      let writes = 0;
+      let finish!: (response: Response) => void;
+      const delayed = new Promise<Response>((resolve) => {
+        finish = resolve;
+      });
+      mount(async (url, init) => {
+        if (url === firstPagePath) return json({ familyId: family, jobs: [], nextCursor: null });
+        if (url !== listPath) throw Error(url);
+        if (init?.method === 'POST') {
+          writes++;
+          return json({}, 503);
+        }
+        const jobs = outcome === 'filtered' ? [row, { ...row, id: 'duplicate' }] : [row];
+        return ++reads === 1 ? json({ familyId: family, jobs }) : delayed;
+      });
+      const click = async (name: string) =>
+        userEvent.click(await screen.findByRole('button', { name }));
+      await screen.findByText('No lesson sources registered.');
+      const draft = screen.getByLabelText('Source reference');
+      await userEvent.type(draft, row.sourceRef);
+      await click('Register source');
+      await screen.findByRole('alert');
+      await click('Refresh');
+      await screen.findByText('No lesson sources registered.');
+      await click('Search all sources');
+      await screen.findByText('ingest_1 · Queued');
+      if (outcome === 'filtered')
+        await userEvent.selectOptions(screen.getByLabelText('Registration history'), 'repeated');
+      await click('Unconfirmed registrations (1)');
+      const check = screen.getByRole('button', { name: 'Check all unconfirmed references' });
+      check.focus();
+      await userEvent.keyboard('{Enter}{Enter} ');
+      expect(check).toHaveAttribute('aria-disabled', 'true');
+      expect(check).toHaveFocus();
+      const stage = screen.getByRole('button', { name: 'Stage source ingest_1' });
+      expect(stage).toBeVisible();
+      if (outcome === 'draft') draft.focus();
+      else stage.focus();
+      const next = {
+        ...row,
+        status: outcome === 'unchanged' ? 'queued' : 'staged',
+        requestedByGuardianId: outcome === 'reassigned' ? 'another' : 'guardian',
+      };
+      await act(async () => {
+        finish(json({ familyId: family, jobs: outcome === 'removed' ? [] : [next] }));
+        await delayed;
+      });
+      expect(check).toHaveAttribute('aria-disabled', 'false');
+      if (outcome === 'draft') expect(draft).toHaveFocus();
+      else if (outcome === 'staged')
+        expect(screen.getByText('ingest_1 · Staged').closest('li')).toHaveFocus();
+      else if (outcome === 'unchanged') expect(stage).toHaveFocus();
+      else expect(screen.getByRole('heading', { name: 'Family sources' })).toHaveFocus();
+      expect(reads).toBe(2);
+      expect(writes).toBe(1);
+    },
+  );
+
   it('updates the active family search and panel together without changing the draft or sending another read', async () => {
     let reads = 0;
     let writes = 0;

@@ -9,6 +9,14 @@ import {
   type SourceRegistrant,
   type SourceSearch,
 } from '../review-navigation';
+import { PendingRegistrations } from './PendingRegistrations';
+import {
+  countRegistrations,
+  emptyCounts,
+  matchStatuses,
+  registrantOf,
+  sourceHistory,
+} from './source-history';
 import { LessonConversion } from './LessonConversion';
 import { useI18n } from '../i18n';
 import { useSettings } from '../settings-context';
@@ -33,218 +41,6 @@ const matchLabels = {
   staged: 'sources.showStaged',
   failed: 'sources.showFailed',
 } as const;
-
-const matchStatuses = ['queued', 'staged', 'failed'] as const;
-const emptyCounts = {
-  total: 0,
-  queued: 0,
-  staged: 0,
-  failed: 0,
-  mine: 0,
-  others: 0,
-  mine_queued: 0,
-  mine_staged: 0,
-  mine_failed: 0,
-};
-
-function registrantOf(job: IngestJob, guardianId: string) {
-  return job.requestedByGuardianId === guardianId ? 'mine' : 'others';
-}
-
-function countRegistrations(jobs: IngestJob[], guardianId: string) {
-  const counts = new Map<string, typeof emptyCounts>();
-  for (const job of jobs) {
-    const { sourceRef, status } = job;
-    const entry = counts.get(sourceRef) ?? { ...emptyCounts };
-    entry.total++;
-    entry[status]++;
-    const owner = registrantOf(job, guardianId);
-    entry[owner]++;
-    if (owner === 'mine') entry[`mine_${status}`]++;
-    counts.set(sourceRef, entry);
-  }
-  return counts;
-}
-
-function sourceHistory(jobs: IngestJob[], status: IngestJob['status'] | '', guardianId: string) {
-  return {
-    counts: countRegistrations(jobs, guardianId),
-    jobs: jobs.filter((item) => !status || item.status === status).reverse(),
-    nextCursor: null,
-  };
-}
-
-type PendingFilter = 'all' | 'missing' | 'changed' | IngestJob['status'];
-
-function registrationChanges(before = emptyCounts, now = emptyCounts) {
-  return matchStatuses.flatMap((status) => {
-    const mine = before[`mine_${status}`];
-    const current = now[`mine_${status}`];
-    return [
-      { owner: 'mine', status, from: mine, to: current },
-      { owner: 'others', status, from: before[status] - mine, to: now[status] - current },
-    ].filter(({ from, to }) => from !== to);
-  });
-}
-
-// Keep a snapshot only while the panel is open. Closing it or changing
-// settings unmounts the reader, so an older reply cannot refill a new panel.
-function PendingRegistrations({
-  references,
-  draft,
-  fillDraft,
-  checkReference,
-  syncSearch,
-}: {
-  references: string[];
-  draft: string;
-  fillDraft: (ref: string) => void;
-  checkReference: (ref: string) => void;
-  syncSearch: ((jobs: IngestJob[]) => void) | undefined;
-}) {
-  const { t } = useI18n();
-  const { ingest, settings } = useSettings();
-  const [state, setState] = useState<
-    | 'idle'
-    | 'loading'
-    | 'error'
-    | {
-        filter: PendingFilter;
-        counts: ReturnType<typeof countRegistrations>;
-        changes: Map<string, ReturnType<typeof registrationChanges>> | null;
-      }
-  >('idle');
-  const active = useRef(false);
-  useLayoutEffect(() => {
-    active.current = true;
-    return () => {
-      active.current = false;
-    };
-  }, []);
-  async function checkAll() {
-    setState('loading');
-    try {
-      const wanted = new Set(references);
-      const jobs = await ingest.list();
-      if (!active.current) return;
-      const counts = countRegistrations(
-        jobs.filter((job) => wanted.has(job.sourceRef)),
-        settings.guardianId.trim(),
-      );
-      // Compare adjacent complete reads only. Keep no job IDs or guardian IDs in this panel.
-      const changes = new Map<string, ReturnType<typeof registrationChanges>>();
-      if (typeof state === 'object') {
-        for (const ref of references) {
-          const rows = registrationChanges(state.counts.get(ref), counts.get(ref));
-          if (rows.length) changes.set(ref, rows);
-        }
-      }
-      syncSearch?.(jobs);
-      setState({ filter: 'all', counts, changes: typeof state === 'object' ? changes : null });
-    } catch {
-      setState('error');
-    }
-  }
-  // A reference can have matches in several states. Count it once per option.
-  const checked = typeof state === 'object' ? state : null;
-  const filter = checked?.filter ?? 'all';
-  const visible =
-    !checked || filter === 'all'
-      ? references
-      : references.filter((reference) => {
-          if (filter === 'changed') return checked.changes?.has(reference);
-          const entry = checked.counts.get(reference);
-          return filter === 'missing' ? !entry : !!entry && entry[filter] > 0;
-        });
-  return (
-    <>
-      <p>{t('sources.checkPendingHint')}</p>
-      {syncSearch && <p>{t('sources.checkUpdatesSearch')}</p>}
-      <button type="button" disabled={state === 'loading'} onClick={() => void checkAll()}>
-        {t('sources.checkAllPending')}
-      </button>
-      {state === 'loading' && <p role="status">{t('sources.checkingPending')}</p>}
-      {state === 'error' && <p role="alert">{t('sources.pendingUnavailable')}</p>}
-      {checked && (
-        <>
-          <p role="status">
-            {t('sources.pendingSummary', { found: checked.counts.size, total: references.length })}
-          </p>
-          {checked.changes && (
-            <p role="status">{t('sources.pendingChanges', { count: checked.changes.size })}</p>
-          )}
-          <label>
-            {t('sources.pendingFilter')}
-            <select
-              value={checked.filter}
-              onChange={(event) =>
-                setState({ ...checked, filter: event.target.value as PendingFilter })
-              }
-            >
-              <option value="all">
-                {t('sources.allRefs')} ({references.length})
-              </option>
-              {checked.changes && (
-                <option value="changed">
-                  {t('sources.changedCounts')} ({checked.changes.size})
-                </option>
-              )}
-              <option value="missing">
-                {t('sources.noHistory')} ({references.length - checked.counts.size})
-              </option>
-              {matchStatuses.map((status) => (
-                <option key={status} value={status}>
-                  {t(`status.${status}`)} (
-                  {[...checked.counts.values()].filter((entry) => entry[status] > 0).length})
-                </option>
-              ))}
-            </select>
-          </label>
-          <p role="status">
-            {t('sources.pendingVisible', { count: visible.length, total: references.length })}
-          </p>
-        </>
-      )}
-      <ul className="review-list">
-        {visible.map((reference) => (
-          <li key={reference}>
-            <button
-              type="button"
-              disabled={!!draft && draft !== reference}
-              onClick={() => {
-                fillDraft(reference);
-                checkReference(reference);
-              }}
-            >
-              {t('sources.checkPending', { reference })}
-            </button>
-            {draft && draft !== reference && (
-              <button type="button" onClick={() => checkReference(reference)}>
-                {t('sources.findPending', { reference })}
-              </button>
-            )}
-            {checked && (
-              <>
-                <p>{t('sources.byGuardian', checked.counts.get(reference) ?? emptyCounts)}</p>
-                <p>{t('sources.breakdown', checked.counts.get(reference) ?? emptyCounts)}</p>
-                {checked.changes?.get(reference)?.map(({ owner, status, from, to }) => (
-                  <p key={owner + status}>
-                    {t('sources.countChange', {
-                      owner: t(owner === 'mine' ? 'sources.mine' : 'sources.others'),
-                      status: t(`status.${status}`),
-                      from,
-                      to,
-                    })}
-                  </p>
-                ))}
-              </>
-            )}
-          </li>
-        ))}
-      </ul>
-    </>
-  );
-}
 
 function Sources() {
   const { t } = useI18n();
@@ -288,6 +84,8 @@ function Sources() {
   const result = useRef<HTMLParagraphElement>(null);
   const listHeading = useRef<HTMLHeadingElement>(null);
   const focusList = useRef(false);
+  const results = useRef<HTMLUListElement>(null);
+  const searchRefresh = useRef<{ item: HTMLLIElement | null } | null>(null);
   const mounted = useRef(false);
   useLayoutEffect(() => {
     mounted.current = true;
@@ -300,6 +98,21 @@ function Sources() {
   // Move focus in the same commit that reveals the refreshed rows.
   useLayoutEffect(() => {
     if (busy) return;
+    const refresh = searchRefresh.current;
+    searchRefresh.current = null;
+    if (refresh) {
+      // The original action may have been removed or hidden by the new status.
+      // The keyed item survives only when job, reference and guardian still match.
+      const { item } = refresh;
+      if (
+        item &&
+        (document.activeElement === document.body ||
+          (item.hidden && item.contains(document.activeElement)))
+      ) {
+        (item.isConnected && !item.hidden ? item : listHeading.current)?.focus();
+      }
+      return;
+    }
     if (returningSource.current && currentPage) {
       returningSource.current = undefined;
       if (
@@ -550,6 +363,10 @@ function Sources() {
               syncSearch={
                 searching
                   ? (jobs) => {
+                      const item = document.activeElement?.closest('li');
+                      searchRefresh.current = {
+                        item: item && results.current?.contains(item) ? item : null,
+                      };
                       // Reuse the validated list. A paged view must retain its cursor and rows.
                       setPage((current) =>
                         current?.request === anchors
@@ -814,7 +631,7 @@ function Sources() {
           {t(anchors.length ? 'sources.noOlder' : status ? 'sources.noMatching' : 'sources.empty')}
         </p>
       )}
-      <ul className="review-list" hidden={!currentPage} inert={!currentPage}>
+      <ul ref={results} className="review-list" hidden={!currentPage} inert={!currentPage}>
         {page?.jobs.map((item) => (
           <li
             key={sourceIdentity(item)}
