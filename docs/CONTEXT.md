@@ -31,6 +31,8 @@ Repo: https://github.com/sunveda/familiar
 
 ## Current status (2026-12-24)
 
+- [Draft PR #124](https://github.com/sunveda/familiar/pull/124) integrates [#88](https://github.com/sunveda/familiar/pull/88) with the latest guardian review and conversion checks. The TypeScript compiler moves from 5.9.3 to 7.0.2. Existing application package versions stay locked. The storage path tests now use temporary Git worktrees so they also run from a source archive.
+
 - [Draft PR #123](https://github.com/sunveda/familiar/pull/123) rechecks the selected lesson, job status and consent after a worker policy callback. Cancellation and withdrawal stop the pending mock stage. No media is processed.
 
 - [Draft PR #122](https://github.com/sunveda/familiar/pull/122) checks the recorded guardian and status change before showing a decision ID. Conflicting outcomes at the same instant withhold the receipt and lesson even when the time zones differ. Guardians can recheck a missing receipt without resending a decision.
@@ -93,6 +95,8 @@ Repo: https://github.com/sunveda/familiar
 - The guardian web client checks that each approved-lessons response follows the service’s newest-first order, including leap seconds and equal instants. [Draft PR #93](https://github.com/sunveda/familiar/pull/93)
 
 - Returning from a review decision places keyboard focus on the same lesson after the catalog rechecks its approval, including when the guardian retries an interrupted return. [Draft PR #92](https://github.com/sunveda/familiar/pull/92)
+
+- The guardian web, review API and shared workspaces use TypeScript 7.0.2 together. The combined lockfile includes the guardian app from [#87](https://github.com/sunveda/familiar/pull/87) and the compiler from [#7](https://github.com/sunveda/familiar/pull/7).
 
 - Consent history preserves chronological order across sub-millisecond grants and leap seconds when paging. From page three onward, guardians can return to the newest matching receipts in one step. Moving to older, newer or newest receipts returns keyboard focus to the selected status filter. If the remaining active receipts are withdrawn while browsing, the empty page now points to the absence of older receipts. An invalid receipt cursor directs the guardian back to a newer page. An unreadable receipt list offers a retry on the same page. The history labels the grant time and shows the withdrawal time for withdrawn receipts in both languages. [Draft PR #87](https://github.com/sunveda/familiar/pull/87)
 

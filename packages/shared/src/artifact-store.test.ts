@@ -4,7 +4,15 @@
 
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
-import { mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, test } from 'node:test';
@@ -318,14 +326,23 @@ describe('local encrypted store', () => {
     assert.deepEqual(readdirSync(rootDir), []);
   });
 
-  test('refuses a directory inside the repository tree', () => {
-    assert.throws(() =>
-      createLocalEncryptedArtifactStore({
-        rootDir: join(__dirname, '..', 'artifacts-should-not-exist'),
-        keyProvider: envKeyProvider({}),
-      }),
-    );
-  });
+  for (const marker of ['directory', 'file']) {
+    test(`refuses a nested storage path under a .git ${marker}`, () => {
+      const root = tmp();
+      const git = join(root, '.git');
+      if (marker === 'directory') mkdirSync(git);
+      else writeFileSync(git, 'gitdir: ../example/worktrees/fixture');
+      assert.throws(
+        () =>
+          createLocalEncryptedArtifactStore({
+            rootDir: join(root, 'nested', 'artifacts-should-not-exist'),
+            keyProvider: envKeyProvider({}),
+          }),
+        /artifact store directory must be outside the repository tree/,
+      );
+      assert.deepEqual(readdirSync(root), ['.git']);
+    });
+  }
 });
 
 describe('revokeAndDeleteEnrollmentArtifact', () => {
