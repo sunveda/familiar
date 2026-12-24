@@ -110,9 +110,10 @@ def queue_convert_job_in_store(
             "updatedAt": stamp,
             "errorCode": None,
         }
-        selection = _checked_selection(store, convert_job, None)
-        if isinstance(selection, str):
-            return _record_refusal(store, convert_job, selection, stamp)
+        checked = _checked_selection(store, convert_job)
+        if isinstance(checked, str):
+            return _record_refusal(store, convert_job, checked, stamp)
+        selection, _ = checked
         if not store.insert_queued_job(convert_job, selection):
             return _fail("job_already_exists")
         event = _intended_audit(
@@ -127,11 +128,9 @@ def queue_convert_job_in_store(
 
 
 def _checked_selection(
-    store: ConvertStore,
-    job: Job,
-    abuse_hook: ConvertAbuseHook | None,
-) -> QueuedSelection | str:
-    """Return the authorized selection or a short refusal reason code."""
+    store: ConvertStore, job: Job,
+) -> tuple[QueuedSelection, ConvertRequest] | str:
+    """Return the selection and its consent-checked request, or a refusal reason."""
     target = job.get("targetEnrollmentId")
     if not isinstance(target, str) or not target.strip():
         return "missing_target_enrollment"
@@ -147,7 +146,7 @@ def _checked_selection(
         job.get("familyId"), job.get("requestedByGuardianId"), target, enrollment, consent
     )
     try:
-        queue_convert_job(request, abuse_hook=abuse_hook)
+        queue_convert_job(request)
     except ConvertRefused:
         return "convertJobMayRun"
     source = job.get("sourceRef")
@@ -156,7 +155,7 @@ def _checked_selection(
     return QueuedSelection(
         job["familyId"], job["requestedByGuardianId"], target,
         enrollment["guardianId"], consent["id"], source,
-    )
+    ), request
 
 
 def _record_refusal(store: ConvertStore, job: Job, reason: str, stamp: str) -> JobResult:
@@ -174,35 +173,53 @@ def _transition(
     *, check_consent: bool = False, abuse_hook: ConvertAbuseHook | None = None,
     error_code: str | None = None,
 ) -> JobResult:
-    # Consent and enrollment writes share this process-local lock. Release it before backend work.
-    with store.lock:
-        result = _as_convert_job(store, job_id, family_id)
-        if not result["ok"]:
-            return result
-        job = result["value"]
-        if job["status"] not in allowed:
-            return _fail("illegal_job_status")
-        stamp = _now(at)
-        if check_consent:
-            original = store.queued_selection(job_id)
-            current = _checked_selection(store, job, abuse_hook)
-            if current != original:
-                reason = current if isinstance(current, str) else "selection_changed"
-                job.update(status="cancelled", errorCode="convert_refused", updatedAt=stamp)
+    stamp = _now(at)
+    # A callback can cancel the job or change consent. Never hold the store
+    # lock across it, and never commit a transition from the pre-hook snapshot.
+    hook_allowed: bool | None = None
+    while True:
+        request = None
+        with store.lock:
+            result = _as_convert_job(store, job_id, family_id)
+            if not result["ok"]:
+                return result
+            job = result["value"]
+            if job["status"] not in allowed:
+                return _fail("illegal_job_status")
+            if check_consent:
+                original = store.queued_selection(job_id)
+                checked = _checked_selection(store, job)
+                if isinstance(checked, str):
+                    reason = checked
+                elif checked[0] != original:
+                    reason = "selection_changed"
+                elif hook_allowed is False:
+                    reason = "convertJobMayRun"
+                else:
+                    request = checked[1]
+                    reason = None
+                if reason is not None:
+                    job.update(status="cancelled", errorCode="convert_refused", updatedAt=stamp)
+                    store.put_job(job)
+                    # Attribute the refusal to the original requester and target.
+                    if original is not None:
+                        job = {**job, "familyId": original.family_id,
+                               "requestedByGuardianId": original.requester_id,
+                               "targetEnrollmentId": original.enrollment_id}
+                    return _record_refusal(store, job, reason, stamp)
+            if request is None or abuse_hook is None or hook_allowed is True:
+                if next_status is None:
+                    return result
+                job.update(status=next_status, updatedAt=stamp)
+                if error_code is not None:
+                    job["errorCode"] = error_code
                 store.put_job(job)
-                # Attribute the refusal to the original requester and target.
-                if original is not None:
-                    job = {**job, "familyId": original.family_id,
-                           "requestedByGuardianId": original.requester_id,
-                           "targetEnrollmentId": original.enrollment_id}
-                return _record_refusal(store, job, reason, stamp)
-        if next_status is None:
-            return result
-        job.update(status=next_status, updatedAt=stamp)
-        if error_code is not None:
-            job["errorCode"] = error_code
-        store.put_job(job)
-        return _ok(job)
+                return _ok(job)
+
+        try:
+            hook_allowed = abuse_hook.allow_queue(request) is True
+        except Exception:  # Do not expose callback details in public results or audits.
+            hook_allowed = False
 
 
 def check_running_job(

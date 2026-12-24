@@ -61,7 +61,8 @@ class ServerTests(unittest.TestCase):
             with urlopen(Request(self.base + path, headers=headers or {})) as res:
                 return res.status, json.loads(res.read())
         except HTTPError as err:
-            return err.code, json.loads(err.read())
+            with err:
+                return err.code, json.loads(err.read())
 
     def _post(
         self, path: str, body: bytes, headers: dict[str, str] | None = None
@@ -71,7 +72,8 @@ class ServerTests(unittest.TestCase):
             with urlopen(req) as res:
                 return res.status, json.loads(res.read())
         except HTTPError as err:
-            return err.code, json.loads(err.read())
+            with err:
+                return err.code, json.loads(err.read())
 
     def test_health_is_public_and_reports_no_ml(self) -> None:
         status, body = self._get("/health")

@@ -61,6 +61,8 @@ A new receipt or replacement lesson needs a fresh job. Reusing a job ID cannot o
 
 Convert may take a **disabled / no-op** abuse hook after the consent gate. Real detection is not implemented. A hook must not allow a job the consent gate refused. Fail-closed consent always wins.
 
+The Python worker calls a configured hook once at start and once before each simulated stage. It releases the store lock so that a guardian can cancel or withdraw consent while a check is pending. After the hook returns, the worker reloads the job, checks its status, and checks the current consent and original selection again. A cancellation stands. A changed selection, withdrawn permission, callback failure or response other than an explicit boolean true prevents dispatch. The worker never includes exception text or partial stage results in the refusal. This ordering applies to the local worker and leaves the shared eligibility rules unchanged.
+
 ## `AuditEvent` emit points (in-memory stub)
 
 Process-lifetime log: [`createAuditLog`](../packages/shared/src/audit.ts). Not durable. See [audit.md](./audit.md). [`AuditEvent`](../packages/shared/src/types.ts) is metadata-only — never log biometrics. Emit at least:
