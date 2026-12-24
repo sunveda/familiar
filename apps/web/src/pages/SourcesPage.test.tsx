@@ -671,6 +671,7 @@ describe('open a conversion receipt in Review', () => {
     { locale: 'en', result: 'edited', back: 'Back to lesson source', newer: 'Newer sources' },
     { locale: 'en', result: 'uncertain', back: 'Back to lesson source', newer: 'Newer sources' },
     { locale: 'en', result: 'checked', back: 'Back to lesson source', newer: 'Newer sources' },
+    { locale: 'en', result: 'expanded', back: 'Back to lesson source', newer: 'Newer sources' },
     { locale: 'en', result: 'searched', back: 'Back to lesson source', newer: 'Newer sources' },
     { locale: 'en', result: 'original', back: 'Back to lesson source', newer: 'Newer sources' },
     { locale: 'ja', result: 'replaced', back: '元の教材ソースに戻る', newer: '新しい教材' },
@@ -681,7 +682,7 @@ describe('open a conversion receipt in Review', () => {
       const suffix = locale === 'ja' ? '&status=staged' : '';
       const calls: string[] = [];
       const api = queueServer(async (target) => queued(target));
-      const searching = ['searched', 'checked', 'edited', 'uncertain'].includes(result);
+      const searching = ['expanded', 'searched', 'checked', 'edited', 'uncertain'].includes(result);
       let searches = 0;
       let reads = 0;
       let completeRead: (() => void) | undefined;
@@ -750,7 +751,19 @@ describe('open a conversion receipt in Review', () => {
       await userEvent.click(await screen.findByRole('button', { name: 'Older sources' }));
       if (searching) {
         await screen.findByText(staged.sourceRef);
-        if (result !== 'searched') {
+        if (result === 'expanded') {
+          await userEvent.type(screen.getByLabelText('Source reference'), 'library:unrelated');
+          await userEvent.click(screen.getByRole('button', { name: 'Search all sources' }));
+          await userEvent.type(await screen.findByRole('searchbox'), row.id);
+          await userEvent.selectOptions(screen.getByLabelText('Registration history'), 'repeated');
+          await userEvent.selectOptions(screen.getByLabelText('Registered by'), 'others');
+          await userEvent.click(
+            await screen.findByRole('button', {
+              name: 'Show all registrations for this reference (' + row.id + ')',
+            }),
+          );
+          await screen.findByText('Matching sources: 3 of 15');
+        } else if (result !== 'searched') {
           await userEvent.type(
             screen.getByLabelText('Source reference'),
             '  ' + staged.sourceRef + ' ',
@@ -772,7 +785,8 @@ describe('open a conversion receipt in Review', () => {
           await userEvent.selectOptions(await screen.findByLabelText('Match by'), 'exact');
           await userEvent.type(screen.getByRole('searchbox'), staged.sourceRef);
         }
-        await userEvent.selectOptions(screen.getByLabelText('Registration history'), 'repeated');
+        if (result !== 'expanded')
+          await userEvent.selectOptions(screen.getByLabelText('Registration history'), 'repeated');
         await userEvent.selectOptions(screen.getByLabelText('Registered by'), 'mine');
       }
       await userEvent.type(await openConversion(), 'my-profile');
@@ -814,8 +828,22 @@ describe('open a conversion receipt in Review', () => {
         }
         expect(screen.getByRole('searchbox')).toHaveValue(staged.sourceRef);
         expect(screen.getByLabelText('Match by')).toHaveValue('exact');
-        expect(screen.getByLabelText('Registration history')).toHaveValue('repeated');
         expect(screen.getByLabelText('Registered by')).toHaveValue('mine');
+        if (result === 'expanded') {
+          expect(screen.getByLabelText('Registration history')).toHaveValue('all');
+          await userEvent.click(screen.getByRole('button', { name: 'Back to previous search' }));
+          const original = await within(screen.getByRole('main')).findByRole('listitem');
+          expect(original).toHaveTextContent(row.id);
+          expect(original).toHaveFocus();
+          expect(screen.getByRole('searchbox')).toHaveValue(row.id);
+          expect(screen.getByLabelText('Match by')).toHaveValue('partial');
+          expect(screen.getByLabelText('Registered by')).toHaveValue('others');
+          expect(screen.getByLabelText('Source reference')).toHaveValue('');
+          expect(JSON.stringify(localStorage)).not.toContain(row.id);
+          expect(JSON.stringify(localStorage)).not.toContain('library:unrelated');
+          expect(calls.slice(before)).toEqual(['GET ' + listPath, 'GET ' + listPath]);
+        }
+        expect(screen.getByLabelText('Registration history')).toHaveValue('repeated');
         await userEvent.click(
           screen.getByRole('button', { name: 'Close source search and return to page' }),
         );

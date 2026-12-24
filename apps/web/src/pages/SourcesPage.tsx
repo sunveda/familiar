@@ -3,7 +3,12 @@ import { isExternalSourceRef } from '../../../../packages/shared/src/source-ref'
 import { ApiError } from '../api/client';
 import type { IngestJob } from '../api/ingest';
 import { errorMessage } from '../errors';
-import { ReviewNavigation, type SourceAnchor, type SourceRegistrant } from '../review-navigation';
+import {
+  ReviewNavigation,
+  type SourceAnchor,
+  type SourceRegistrant,
+  type SourceSearch,
+} from '../review-navigation';
 import { LessonConversion } from './LessonConversion';
 import { useI18n } from '../i18n';
 import { useSettings } from '../settings-context';
@@ -67,15 +72,9 @@ function Sources() {
   const [exactReference, setExactReference] = useState(origin?.exactReference ?? false);
   const [repeatedOnly, setRepeatedOnly] = useState(origin?.repeatedOnly ?? false);
   const [registrant, setRegistrant] = useState<SourceRegistrant>(origin?.registrant ?? 'all');
-  const [previousSearch, setPreviousSearch] = useState<{
-    query: string;
-    exactReference: boolean;
-    repeatedOnly: boolean;
-    registrant: SourceRegistrant;
-    status: typeof status;
-    anchors: SourceAnchor[];
-    sourceKey: string;
-  }>();
+  const [previousSearch, setPreviousSearch] = useState<SourceSearch | undefined>(
+    origin?.previousSearch,
+  );
   const searching = query !== undefined;
   const term = query?.trim();
   const returningSource = useRef(origin?.sourceKey);
@@ -292,6 +291,7 @@ function Sources() {
                     sourceAnchors: anchors,
                     ...(query !== undefined && {
                       sourceQuery: query,
+                      ...(previousSearch && { previousSearch }),
                       // Reuse only the exact reference already in the receipt. Never carry another
                       // draft or let an uncertain registration resume without its retry key.
                       resumeCheckedReference:
