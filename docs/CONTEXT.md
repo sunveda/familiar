@@ -31,6 +31,8 @@ Repo: https://github.com/sunveda/familiar
 
 ## Current status (2026-12-24)
 
+- [Draft PR #128](https://github.com/sunveda/familiar/pull/128) lets guardians find repeated lesson references across all registration statuses. Jobs remain separate and the filter stays in memory.
+
 - [Draft PR #127](https://github.com/sunveda/familiar/pull/127) searches all family lesson registrations by reference or job ID. Search stays in memory and refuses incomplete lists.
 
 - [Draft PR #126](https://github.com/sunveda/familiar/pull/126) keeps the original lesson timestamp and shows the matching UTC date when the two calendar days differ in review queues and approved lessons.

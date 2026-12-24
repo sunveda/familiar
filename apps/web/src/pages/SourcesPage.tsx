@@ -22,6 +22,16 @@ function sourceIdentity(job: IngestJob) {
   return JSON.stringify([job.id, job.sourceRef, job.requestedByGuardianId]);
 }
 
+function sourceHistory(jobs: IngestJob[], status: IngestJob['status'] | '') {
+  const counts = new Map<string, number>();
+  for (const { sourceRef } of jobs) counts.set(sourceRef, (counts.get(sourceRef) ?? 0) + 1);
+  return {
+    counts,
+    jobs: jobs.filter((item) => !status || item.status === status).reverse(),
+    nextCursor: null,
+  };
+}
+
 function Sources() {
   const { t } = useI18n();
   const { ingest, settings } = useSettings();
@@ -29,12 +39,14 @@ function Sources() {
     jobs: IngestJob[];
     nextCursor: string | null;
     request: string[];
+    counts?: ReadonlyMap<string, number>;
   }>();
   const navigation = useContext(ReviewNavigation);
   const origin = navigation?.initialJob?.from === 'sources' ? navigation.initialJob : null;
   const [status, setStatus] = useState<IngestJob['status'] | ''>(origin?.sourceStatus ?? '');
   const [anchors, setAnchors] = useState<string[]>(origin?.sourceAnchors ?? []);
   const [query, setQuery] = useState(origin?.sourceQuery);
+  const [repeatedOnly, setRepeatedOnly] = useState(origin?.repeatedOnly ?? false);
   const searching = query !== undefined;
   const term = query?.trim();
   const returningSource = useRef(origin?.sourceKey);
@@ -74,12 +86,7 @@ function Sources() {
     async function read() {
       try {
         const loaded = searching
-          ? {
-              jobs: (await ingest.list())
-                .filter((item) => !status || item.status === status)
-                .reverse(),
-              nextCursor: null,
-            }
+          ? sourceHistory(await ingest.list(), status)
           : await ingest.listPage(anchors.at(-1), status || undefined);
         if (!current) return;
         if (loaded.nextCursor !== null && anchors.includes(loaded.nextCursor))
@@ -141,6 +148,7 @@ function Sources() {
         attempt.current = null;
         setSource('');
         setQuery(undefined);
+        setRepeatedOnly(false);
         setNotice({ job, action: 'registered' });
         readPage([], true);
         return;
@@ -157,8 +165,10 @@ function Sources() {
   }
 
   const disabled = busy || needsRead || !currentPage;
+  const registrations = (item: IngestJob) => page?.counts?.get(item.sourceRef) ?? 0;
   const matches = (item: IngestJob) =>
-    !term || item.id.includes(term) || item.sourceRef.includes(term);
+    (!repeatedOnly || registrations(item) > 1) &&
+    (!term || item.id.includes(term) || item.sourceRef.includes(term));
   const receiptOutsideList = notice && page && !page.jobs.some((row) => row.id === notice.job.id);
   function sourceAction(item: IngestJob) {
     if (item.status === 'staged')
@@ -177,7 +187,7 @@ function Sources() {
                     requestedByGuardianId: settings.guardianId.trim(),
                     sourceKey: sourceIdentity(item),
                     sourceAnchors: anchors,
-                    ...(query !== undefined && { sourceQuery: query }),
+                    ...(query !== undefined && { sourceQuery: query, repeatedOnly }),
                     sourceStatus: status,
                   })
               : undefined
@@ -249,6 +259,7 @@ function Sources() {
         disabled={busy}
         onClick={() => {
           setQuery(searching ? undefined : '');
+          setRepeatedOnly(false);
           setPage(undefined);
           returningSource.current = undefined;
           readPage([...anchors]);
@@ -257,16 +268,28 @@ function Sources() {
         {t(searching ? 'sources.closeSearch' : 'sources.searchAll')}
       </button>
       {searching && (
-        <label>
-          {t('sources.search')}
-          <input
-            type="search"
-            autoComplete="off"
-            spellCheck={false}
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-          />
-        </label>
+        <>
+          <label>
+            {t('sources.search')}
+            <input
+              type="search"
+              autoComplete="off"
+              spellCheck={false}
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+            />
+          </label>
+          <label>
+            {t('sources.history')}
+            <select
+              value={repeatedOnly ? 'repeated' : 'all'}
+              onChange={(event) => setRepeatedOnly(event.target.value === 'repeated')}
+            >
+              <option value="all">{t('sources.allRefs')}</option>
+              <option value="repeated">{t('sources.repeated')}</option>
+            </select>
+          </label>
+        </>
       )}
       <label>
         {t('sources.filter')}
@@ -341,6 +364,9 @@ function Sources() {
             }
           >
             <span>{item.sourceRef}</span>
+            {searching && registrations(item) > 1 && (
+              <small>{t('sources.times', { count: registrations(item) })}</small>
+            )}
             <span>
               {item.id} · {t(`status.${item.status}`)}
             </span>
