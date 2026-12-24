@@ -229,6 +229,7 @@ export const en = {
   'consent.guardian_preview': 'Guardian preview',
   'lang.label': 'Language',
   'home.heading': 'Welcome',
+  'home.pendingSources': 'Review unconfirmed registrations in this tab ({count})',
   'home.body':
     'Reference client for the Familiar review API. Only guardians with explicit consent can have a parent voice and face applied to family content. The server enforces every consent rule; this app only shows what the server allows.',
   'home.progress': 'Family lesson progress',
@@ -609,6 +610,7 @@ export const ja: Record<MessageKey, string> = {
   'consent.inference_on_family_content': '家族のコンテンツの変換',
   'consent.guardian_preview': '保護者によるプレビュー',
   'lang.label': '言語',
+  'home.pendingSources': 'このタブで登録結果が未確認の参照先を見る（{count}件）',
   'home.heading': 'ようこそ',
   'home.body':
     'Familiar レビューAPIのリファレンスクライアントです。明示的な同意を得た保護者のみ、家族のコンテンツに親の声と顔を適用できます。同意ルールはすべてサーバーが強制し、このアプリはサーバーが許可した内容を表示するだけです。',

@@ -59,6 +59,8 @@ export type ReviewQueue = 'pending' | 'queued' | 'stopped' | 'decided';
 export const ReviewNavigation = createContext<{
   initialJob: ReviewSelection | null;
   initialQueue: ReviewQueue;
+  showPendingSources: boolean;
+  openPendingSources: () => void;
   openList: (list: ReviewQueue | 'approved') => void;
   openJob: (selection: ReviewSelection) => void;
   backToApproved: () => void;

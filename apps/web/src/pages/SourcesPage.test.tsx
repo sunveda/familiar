@@ -226,6 +226,69 @@ describe('lesson sources', () => {
     expect(screen.queryByRole('button', { name: review })).toBeNull();
   });
 
+  it('shows only a local reminder on Home and opens references after a successful page read', async () => {
+    const calls: string[] = [];
+    let fail = false;
+    const writes: string[] = [];
+    mount(
+      async (url, init) => {
+        calls.push(url);
+        if (url === firstPagePath)
+          return fail ? json({}, 503) : json({ familyId: family, jobs: [], nextCursor: null });
+        if (url === listPath && init?.method === 'POST') {
+          writes.push(new Headers(init.headers).get('Idempotency-Key')!);
+          return json({}, 503);
+        }
+        throw Error(url);
+      },
+      'guardian',
+      <App />,
+    );
+    const click = async (name: string) =>
+      userEvent.click(await screen.findByRole('button', { name }));
+    const reminder = 'Review unconfirmed registrations in this tab (1)';
+    const panel = 'Unconfirmed registrations (1)';
+    expect(screen.queryByText(reminder)).toBeNull();
+    await click('Lesson sources');
+    await screen.findByText('No lesson sources registered.');
+    await userEvent.type(screen.getByLabelText('Source reference'), row.sourceRef);
+    await click('Register source');
+    await screen.findByRole('alert');
+    await click('Home');
+    expect(screen.getByText(reminder)).toBeVisible();
+    expect(document.body.textContent).not.toContain(row.sourceRef);
+    expect(document.body.textContent).not.toContain(writes[0]);
+    expect(calls).toEqual([firstPagePath, listPath]);
+    fail = true;
+    await click(reminder);
+    await screen.findByRole('alert');
+    expect(screen.queryByText(panel)).toBeNull();
+    expect(document.body.textContent).not.toContain(row.sourceRef);
+    fail = false;
+    await click('Refresh');
+    expect(await screen.findByRole('button', { name: panel })).toHaveAttribute(
+      'aria-expanded',
+      'true',
+    );
+    expect(screen.getByText('Check ' + row.sourceRef)).toBeVisible();
+    expect(screen.getByLabelText('Source reference')).toHaveValue('');
+    expect(calls).toEqual([firstPagePath, listPath, firstPagePath, firstPagePath]);
+    await click('Home');
+    await click('Lesson sources');
+    expect(await screen.findByRole('button', { name: panel })).toHaveAttribute(
+      'aria-expanded',
+      'false',
+    );
+    await click('Dev settings');
+    const id = screen.getByLabelText('Guardian id');
+    await userEvent.clear(id);
+    await userEvent.type(id, 'another');
+    await click('Save');
+    await click('Home');
+    expect(screen.queryByText(reminder)).toBeNull();
+    expect(writes).toHaveLength(1);
+  });
+
   it('checks interrupted references in one full read, rejects partial counts and keeps separate retries', async () => {
     const keys: string[] = [];
     let reads = 0;

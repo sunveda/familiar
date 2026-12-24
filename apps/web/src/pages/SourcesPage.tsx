@@ -176,7 +176,9 @@ function Sources() {
   // A refresh keeps the rows mounted but makes them unavailable until this read succeeds.
   const currentPage = page?.request === anchors ? page : undefined;
   const [source, setSource] = useState(origin?.resumeCheckedReference ? origin.sourceRef : '');
-  const [showPending, setShowPending] = useState(false);
+  const [showPending, setShowPending] = useState(
+    () => !!navigation?.showPendingSources && pendingRegistrations.size > 0,
+  );
   const referenceHint = useId();
   const validSource = isExternalSourceRef(source);
   const invalidSource = !!source.trim() && !validSource;
