@@ -348,7 +348,7 @@ describe('withdraw an owned consent receipt', () => {
     const calls: string[] = [];
     let count = 3;
     mount(async (url, init) => {
-      if (url.includes('?')) return json({ consents: [receipt], nextCursor: null });
+      if (url.includes('/consents?')) return json({ consents: [receipt], nextCursor: null });
       if (url.endsWith('/enrollments')) return json({ enrollments: [] });
       if (url.endsWith('/withdrawal-preview')) {
         calls.push(init!.method + ' ' + url);
@@ -364,7 +364,10 @@ describe('withdraw an owned consent receipt', () => {
       if (init?.method === 'POST') {
         calls.push('POST ' + url);
         expect(init.body).toBeUndefined();
-        return json({ consent: { ...receipt, revokedAt: withdrawnAt } });
+        return json({
+          consent: { ...receipt, revokedAt: withdrawnAt },
+          changes: { enrollmentsRevoked: 1, conversionsCancelled: 2 },
+        });
       }
       return json({ consent: receipt });
     });
@@ -384,7 +387,11 @@ describe('withdraw an owned consent receipt', () => {
     expect(calls).toEqual([read, read]);
     await userEvent.click(screen.getByRole('button', { name: 'Confirm withdrawal' }));
     expect(await screen.findByText('Withdrawn')).toBeVisible();
-    expect(calls).toEqual([read, read, 'POST ' + target + '/revoke']);
+    expect(screen.getByText('Changes made by this request').parentElement).toHaveFocus();
+    expect(screen.getByText('Enrollments revoked').nextElementSibling).toHaveTextContent('1');
+    expect(screen.getByText('Conversions cancelled').nextElementSibling).toHaveTextContent('2');
+    expect(screen.queryByText('Unfinished conversions to cancel')).toBeNull();
+    expect(calls).toEqual([read, read, 'POST ' + target + '/revoke?include=changes']);
   });
 
   it.each([
@@ -397,7 +404,7 @@ describe('withdraw an owned consent receipt', () => {
   ])('discards an invalid refresh and leaves withdrawal available (%j)', async (bad) => {
     let refresh = false;
     mount(async (url) => {
-      if (url.includes('?')) return json({ consents: [receipt], nextCursor: null });
+      if (url.includes('/consents?')) return json({ consents: [receipt], nextCursor: null });
       if (url.endsWith('/enrollments')) return json({ enrollments: [] });
       if (url.endsWith('/withdrawal-preview'))
         return json({
@@ -429,7 +436,7 @@ describe('withdraw an owned consent receipt', () => {
     });
     let reads = 0;
     mount(async (url) => {
-      if (url.includes('?')) return json({ consents: [receipt], nextCursor: null });
+      if (url.includes('/consents?')) return json({ consents: [receipt], nextCursor: null });
       if (url.endsWith('/enrollments')) return json({ enrollments: [] });
       if (url.endsWith('/withdrawal-preview')) {
         reads++;
@@ -453,9 +460,9 @@ describe('withdraw an owned consent receipt', () => {
   it('sends only the confirmed scoped withdrawal and reloads enrollment states', async () => {
     let writes = 0;
     mount(async (url, init) => {
-      if (url.includes('?')) return json({ consents: [receipt], nextCursor: null });
+      if (url.includes('/consents?')) return json({ consents: [receipt], nextCursor: null });
       if (init?.method === 'POST') {
-        expect(url).toBe(target + '/revoke');
+        expect(url).toBe(target + '/revoke?include=changes');
         expect(init.headers).toMatchObject({
           'x-family-id': 'family',
           'x-guardian-id': 'guardian',
@@ -481,6 +488,50 @@ describe('withdraw an owned consent receipt', () => {
     expect(await screen.findByText('Revoked')).toBeVisible();
     expect(screen.getByText(withdrawnAt)).toBeVisible();
     expect(screen.queryByRole('button', { name: 'Withdraw consent' })).toBeNull();
+    expect(writes).toBe(1);
+  });
+
+  it.each([
+    null,
+    { enrollmentsRevoked: 2 },
+    { enrollmentsRevoked: 0, conversionsCancelled: -1 },
+    { enrollmentsRevoked: 0.5, conversionsCancelled: 2 },
+    { enrollmentsRevoked: 0, conversionsCancelled: 2, jobId: 'unexpected' },
+  ])('keeps the receipt without presenting unverified changes (%j)', async (changes) => {
+    mount(async (url, init) => {
+      if (init?.method === 'POST')
+        return json({ consent: { ...receipt, revokedAt: withdrawnAt }, changes });
+      if (url.includes('?')) return json({ consents: [receipt], nextCursor: null });
+      if (url.endsWith('/enrollments')) return json({ enrollments: [] });
+      return json({ consent: receipt });
+    });
+    await open();
+    await userEvent.click(screen.getByRole('button', { name: 'Confirm withdrawal' }));
+    expect(await screen.findByText(withdrawnAt)).toBeVisible();
+    expect(screen.queryByText('Changes made by this request')).toBeNull();
+    expect(screen.queryByText('unexpected')).toBeNull();
+  });
+
+  it('retains confirmed zero counts after a failed follow-up read and drops them on refresh', async () => {
+    let writes = 0;
+    mount(async (url, init) => {
+      if (init?.method === 'POST') {
+        writes++;
+        return json({
+          consent: { ...receipt, revokedAt: withdrawnAt },
+          changes: { enrollmentsRevoked: 0, conversionsCancelled: 0 },
+        });
+      }
+      if (url.includes('?')) return json({ consents: [receipt], nextCursor: null });
+      if (url.endsWith('/enrollments')) return writes ? json({}, 503) : json({ enrollments: [] });
+      return json({ consent: { ...receipt, revokedAt: writes ? withdrawnAt : null } });
+    });
+    await open();
+    await userEvent.click(screen.getByRole('button', { name: 'Confirm withdrawal' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Consent was withdrawn');
+    expect(screen.getByText('Conversions cancelled').nextElementSibling).toHaveTextContent('0');
+    await userEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+    expect(screen.queryByText('Changes made by this request')).toBeNull();
     expect(writes).toBe(1);
   });
 

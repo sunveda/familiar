@@ -1,6 +1,11 @@
 import { WithdrawalImpact } from './WithdrawalImpact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { ApiError, type ReviewApiClient, type ReceiptAnchor } from '../api/client';
+import {
+  ApiError,
+  type ReviewApiClient,
+  type ReceiptAnchor,
+  type WithdrawalChanges,
+} from '../api/client';
 import type {
   ConsentPage as ReceiptList,
   ConsentRecordView,
@@ -176,7 +181,11 @@ function History({ client }: { client: ReviewApiClient }) {
 
 type Result =
   | { page: ReceiptList }
-  | { consent: ConsentRecordView; enrollments?: EnrollmentView[] | null }
+  | {
+      consent: ConsentRecordView;
+      enrollments?: EnrollmentView[] | null;
+      changes?: WithdrawalChanges;
+    }
   | { withdrawalUnknown: true }
   | { error: unknown };
 
@@ -251,9 +260,9 @@ function ReceiptResults({
     if (withdrawal !== 'confirm') return;
     setWithdrawal('sending');
     setSubmitting(true);
-    let consent: ConsentRecordView;
+    let confirmation: Awaited<ReturnType<ReviewApiClient['withdrawReceipt']>>;
     try {
-      consent = await client.withdrawReceipt(receiptId);
+      confirmation = await client.withdrawReceipt(receiptId);
     } catch (error) {
       if (error instanceof ApiError && [400, 401, 403, 404].includes(error.status))
         setResult({ error });
@@ -265,9 +274,9 @@ function ReceiptResults({
     }
     // The service has confirmed withdrawal. Show its receipt even if the second read fails.
     setCompleted(null);
-    setResult({ consent });
+    setResult(confirmation);
     const enrollments = await client.listReceiptEnrollments(receiptId).catch(() => null);
-    setResult({ consent, enrollments });
+    setResult({ ...confirmation, enrollments });
   }
 
   if (withdrawal === 'sending') return <p role="status">{t('consent.withdrawing')}</p>;
@@ -382,6 +391,17 @@ function ReceiptResults({
         <dt>{t('consent.scopes')}</dt>
         <dd>{consent.scopes.map((scope) => t(`consent.${scope}`)).join(' · ')}</dd>
       </dl>
+      {result.changes && (
+        <div role="status" ref={focusControl} tabIndex={-1}>
+          <h3>{t('consent.confirmedChanges')}</h3>
+          <dl className="withdrawal-impact">
+            <dt>{t('consent.revokedCount')}</dt>
+            <dd>{result.changes.enrollmentsRevoked}</dd>
+            <dt>{t('consent.cancelledCount')}</dt>
+            <dd>{result.changes.conversionsCancelled}</dd>
+          </dl>
+        </div>
+      )}
       <h3>{t('consent.linked')}</h3>
       {completed && (
         <p role="status" ref={focusControl} tabIndex={-1}>

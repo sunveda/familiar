@@ -6,6 +6,8 @@ The local review service publishes its OpenAPI 3.1 contract at `GET /v1/openapi.
 
 Send the current policy version, affirmative selection and chosen scopes to `POST /v1/consents` with a fresh `Idempotency-Key` per grant. A retry with the same scopes returns the current receipt, including a later withdrawal. A different selection with the same key returns 409. Call `POST /v1/consents/{id}/revoke` to withdraw a receipt. That action returns the updated receipt and preserves the original withdrawal time on retry. The unversioned family-scoped demo withdrawal still returns cascade details.
 
+For a confirmation summary, the owner can call `POST /v1/consents/{id}/revoke?include=changes`. A verified response may add `changes` with counts of enrollments revoked and conversions cancelled by that request. A repeat normally reports two zeros and retains the original withdrawal time. This response never includes job or enrollment IDs. The service omits counts for inconsistent ownership. The default response and later reads contain only the receipt.
+
 A guardian can inspect the enrollments attached to one receipt with `GET /v1/consents/{id}/enrollments`. Read the list before withdrawal to identify pending or active enrollments, then refresh it to see their current statuses. Previously deleted records retain their deletion timestamps. An owned receipt can have an empty list.
 
 Start a pending enrollment with `POST /v1/consents/{id}/enrollments`. Send an empty body and a fresh `Idempotency-Key` after selecting an active receipt with both voice and face enrollment scopes. The first successful request returns 201. A retry with the same key and receipt returns 200 with the current status, including revocation. A fresh attempt on a withdrawn receipt returns 409.

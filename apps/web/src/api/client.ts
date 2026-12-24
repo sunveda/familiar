@@ -69,6 +69,11 @@ export interface ReviewSummary {
   approved: number;
 }
 
+export interface WithdrawalChanges {
+  enrollmentsRevoked: number;
+  conversionsCancelled: number;
+}
+
 export interface WithdrawalPreview {
   receiptId: string;
   enrollments: number;
@@ -90,7 +95,7 @@ export interface ReviewApiClient {
   deleteLinkedEnrollment(id: string): Promise<string>;
   revokeLinkedEnrollment(id: string): Promise<string>;
   startEnrollment(consentId: string, key: string): Promise<EnrollmentView>;
-  withdrawReceipt(id: string): Promise<ConsentRecordView>;
+  withdrawReceipt(id: string): Promise<{ consent: ConsentRecordView; changes?: WithdrawalChanges }>;
   listReceiptEnrollments(id: string): Promise<EnrollmentView[]>;
   activeEnrollmentIds(): Promise<string[]>;
   queueConversion(sourceId: string, targetEnrollmentId: string, key: string): Promise<string>;
@@ -587,10 +592,20 @@ export function createReviewApiClient(opts: ClientOptions): ReviewApiClient {
       return counts;
     },
     async withdrawReceipt(id) {
-      const record = await request('POST', '/v1/consents/' + enc(id) + '/revoke');
+      const record = await request('POST', '/v1/consents/' + enc(id) + '/revoke?include=changes');
       const receipt = readReceipt(record.body, id);
       if (receipt.revokedAt === null) throw new ApiError(502, 'invalid_withdrawal_receipt', null);
-      return receipt;
+      // A confirmed receipt is authoritative even if the optional counts are unavailable.
+      const changes = (record.body as { changes?: WithdrawalChanges }).changes;
+      if (
+        changes &&
+        Object.keys(changes).length === 2 &&
+        [changes.enrollmentsRevoked, changes.conversionsCancelled].every(
+          (n) => Number.isSafeInteger(n) && n >= 0,
+        )
+      )
+        return { consent: receipt, changes };
+      return { consent: receipt };
     },
     async activeEnrollmentIds() {
       const { body } = await request('GET', '/v1/enrollments');

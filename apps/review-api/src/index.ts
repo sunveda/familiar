@@ -499,7 +499,28 @@ export function createRouter(
         return;
       }
       if (withdrawOwnReceipt) {
-        json(res, 200, { consent: result.value.consent });
+        const { consent, revokedEnrollments, cancelledJobIds } = result.value;
+        const include = new URLSearchParams(req.url?.slice(url.length)).getAll('include');
+        // Report only committed work. Withhold counts on inconsistent ownership
+        // without preventing withdrawal or exposing identifiers from the cascade.
+        const summarize =
+          include.length === 1 &&
+          include[0] === 'changes' &&
+          store
+            .listEnrollmentsByConsent(id)
+            .every(
+              (item) =>
+                item.familyId !== consent.familyId || item.guardianId === consent.guardianId,
+            );
+        json(res, 200, {
+          consent,
+          ...(summarize && {
+            changes: {
+              enrollmentsRevoked: revokedEnrollments.length,
+              conversionsCancelled: cancelledJobIds.length,
+            },
+          }),
+        });
         return;
       }
       const { consent, revokedEnrollments, cancelledJobIds, intendedAudit } = result.value;

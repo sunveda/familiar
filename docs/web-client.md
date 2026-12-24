@@ -106,6 +106,8 @@ If the result is uncertain, **Retry the same enrollment** reuses the original re
 
 Open the consent receipt, choose **Activate sample enrollment** beside a pending enrollment and check its ID. **Confirm sample activation** asks the local service to check consent again and store a fixed test marker. The browser sends an empty request body. It never opens a camera, microphone or file picker.
 
+On successful withdrawal, the confirmation shows the counts of enrollments revoked and conversions cancelled by that request. The service counts actual changes even when a prior preview differs. An unavailable summary never invalidates a confirmed receipt. Refreshing the receipt discards the summary. No lesson removal count is inferred from the earlier preview.
+
 After confirmation, the client reloads the receipt and its enrollments. If the response was interrupted, choose **Refresh** to read the current status before trying again. A later withdrawal or deletion appears in that read. The review queue and any child-facing release still require their own decisions.
 
 ### Register and stage a lesson source

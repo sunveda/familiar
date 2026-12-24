@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Familiar local guardian API",
-    "version": "1.14.0",
+    "version": "1.15.0",
     "description": "Synthetic local review service. The two demo headers are claimed identifiers. Production guardian authentication is pending."
   },
   "servers": [
@@ -375,6 +375,16 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "include",
+            "in": "query",
+            "required": false,
+            "description": "Request counts of changes made by this withdrawal only.",
+            "schema": {
+              "type": "string",
+              "enum": ["changes"]
+            }
           }
         ],
         "responses": {
@@ -383,14 +393,16 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "allOf": [
-                    {
-                      "$ref": "#/components/schemas/ConsentDetail"
-                    },
-                    {
-                      "type": "object",
-                      "properties": {
-                        "consent": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["consent"],
+                  "properties": {
+                    "consent": {
+                      "allOf": [
+                        {
+                          "$ref": "#/components/schemas/ConsentReceipt"
+                        },
+                        {
                           "type": "object",
                           "properties": {
                             "revokedAt": {
@@ -399,9 +411,25 @@
                             }
                           }
                         }
+                      ]
+                    },
+                    "changes": {
+                      "type": "object",
+                      "description": "Returned only when requested and ownership of linked enrollments is consistent. Repeating a completed withdrawal normally changes nothing.",
+                      "additionalProperties": false,
+                      "required": ["enrollmentsRevoked", "conversionsCancelled"],
+                      "properties": {
+                        "enrollmentsRevoked": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "conversionsCancelled": {
+                          "type": "integer",
+                          "minimum": 0
+                        }
                       }
                     }
-                  ]
+                  }
                 }
               }
             },
