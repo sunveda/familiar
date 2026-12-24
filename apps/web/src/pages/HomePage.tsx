@@ -6,11 +6,17 @@ import { useSettings } from '../settings-context';
 
 export function HomePage() {
   const { t } = useI18n();
-  const { hasAuth, settings } = useSettings();
+  const { hasAuth, settings, pendingRegistrations } = useSettings();
+  const navigation = useContext(ReviewNavigation);
   return (
     <section aria-labelledby="home-h">
       <h2 id="home-h">{t('home.heading')}</h2>
       <p>{t('home.body')}</p>
+      {hasAuth && navigation && pendingRegistrations.size > 0 && (
+        <button type="button" onClick={navigation.openPendingSources}>
+          {t('home.pendingSources', { count: pendingRegistrations.size })}
+        </button>
+      )}
       {hasAuth && <FamilyProgress key={JSON.stringify(settings)} />}
       {!hasAuth && <p className="warn">{t('home.needSettings')}</p>}
     </section>

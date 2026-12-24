@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import type { FetchLike } from '../api/client';
@@ -154,6 +154,623 @@ describe('lesson sources', () => {
     expect(keys.every(Boolean)).toBe(true);
     expect(new Set(keys).size).toBe(3);
   });
+  it('keeps local paths off the wire even on direct submission and clears the hint after an edit', async () => {
+    const calls: string[] = [];
+    mount(async (url, init) => {
+      calls.push(init?.method + ' ' + url);
+      return json({ familyId: family, jobs: [], nextCursor: null });
+    });
+    await screen.findByText('No lesson sources registered.');
+    const ref = screen.getByLabelText('Source reference');
+    const submit = screen.getByRole('button', { name: 'Register source' });
+    await userEvent.type(ref, 'file:/private/lesson.mp4');
+    expect(submit).toBeDisabled();
+    expect(ref).toHaveAttribute('aria-invalid', 'true');
+    expect(ref).toHaveAccessibleDescription(/Enter an external reference/);
+    await userEvent.keyboard('{Enter}');
+    fireEvent.submit(ref.closest('form')!);
+    expect(calls).toEqual(['GET ' + firstPagePath]);
+    expect(screen.queryByText(/A previous registration was not confirmed/)).toBeNull();
+    await userEvent.clear(ref);
+    await userEvent.type(ref, '  library:demo/test  ');
+    expect(submit).toBeEnabled();
+    expect(ref).not.toHaveAttribute('aria-invalid', 'true');
+    expect(screen.queryByText(/Enter an external reference/)).toBeNull();
+  });
+
+  it('checks an interrupted reference without overwriting edits or retrying a write', async () => {
+    const writes: string[] = [];
+    let reads = 0;
+    mount(
+      async (url, init) => {
+        if (url === firstPagePath) return json({ familyId: family, jobs: [], nextCursor: null });
+        if (url !== listPath) throw Error(url);
+        if (init?.method === 'POST') {
+          writes.push(new Headers(init.headers).get('Idempotency-Key') ?? '');
+          return writes.length === 1 ? json({}, 503) : json({ job: row });
+        }
+        reads++;
+        return json({ familyId: family, jobs: [row] });
+      },
+      'guardian',
+      <App />,
+    );
+    const click = (name: string) => userEvent.click(screen.getByRole('button', { name }));
+    await click('Lesson sources');
+    await screen.findByText('No lesson sources registered.');
+    await userEvent.type(screen.getByLabelText('Source reference'), row.sourceRef);
+    await click('Register source');
+    await screen.findByRole('alert');
+    await click('Home');
+    await click('Lesson sources');
+    await screen.findByText('No lesson sources registered.');
+    const input = screen.getByLabelText('Source reference');
+    expect(input).toHaveValue('');
+    const review = 'Unconfirmed registrations (1)';
+    await click(review);
+    const check = 'Check ' + row.sourceRef;
+    await userEvent.type(input, 'library:another');
+    expect(screen.getByRole('button', { name: check })).toBeDisabled();
+    expect(input).toHaveValue('library:another');
+    await userEvent.clear(input);
+    await click(check);
+    await screen.findByText(/Exact matches across all family registrations: 1/);
+    expect(input).toHaveValue(row.sourceRef);
+    expect(screen.getByRole('searchbox')).toHaveValue(row.sourceRef);
+    expect(reads).toBe(1);
+    expect(writes).toHaveLength(1);
+    expect(screen.getByRole('button', { name: review })).toHaveAttribute('aria-expanded', 'false');
+    await click('Register source');
+    await screen.findByText('Registration confirmed for ingest_1.');
+    expect(writes).toEqual([writes[0], writes[0]]);
+    expect(screen.queryByRole('button', { name: review })).toBeNull();
+  });
+
+  it('shows only a local reminder on Home and opens references after a successful page read', async () => {
+    const calls: string[] = [];
+    let fail = false;
+    const writes: string[] = [];
+    mount(
+      async (url, init) => {
+        calls.push(url);
+        if (url === firstPagePath)
+          return fail ? json({}, 503) : json({ familyId: family, jobs: [], nextCursor: null });
+        if (url === listPath && init?.method === 'POST') {
+          writes.push(new Headers(init.headers).get('Idempotency-Key')!);
+          return json({}, 503);
+        }
+        throw Error(url);
+      },
+      'guardian',
+      <App />,
+    );
+    const click = async (name: string) =>
+      userEvent.click(await screen.findByRole('button', { name }));
+    const reminder = 'Review unconfirmed registrations in this tab (1)';
+    const panel = 'Unconfirmed registrations (1)';
+    expect(screen.queryByText(reminder)).toBeNull();
+    await click('Lesson sources');
+    await screen.findByText('No lesson sources registered.');
+    await userEvent.type(screen.getByLabelText('Source reference'), row.sourceRef);
+    await click('Register source');
+    await screen.findByRole('alert');
+    await click('Home');
+    expect(screen.getByText(reminder)).toBeVisible();
+    expect(document.body.textContent).not.toContain(row.sourceRef);
+    expect(document.body.textContent).not.toContain(writes[0]);
+    expect(calls).toEqual([firstPagePath, listPath]);
+    fail = true;
+    await click(reminder);
+    await screen.findByRole('alert');
+    expect(screen.queryByText(panel)).toBeNull();
+    expect(document.body.textContent).not.toContain(row.sourceRef);
+    fail = false;
+    await click('Refresh');
+    expect(await screen.findByRole('button', { name: panel })).toHaveAttribute(
+      'aria-expanded',
+      'true',
+    );
+    expect(screen.getByText('Check ' + row.sourceRef)).toBeVisible();
+    expect(screen.getByLabelText('Source reference')).toHaveValue('');
+    expect(calls).toEqual([firstPagePath, listPath, firstPagePath, firstPagePath]);
+    await click('Home');
+    await click('Lesson sources');
+    expect(await screen.findByRole('button', { name: panel })).toHaveAttribute(
+      'aria-expanded',
+      'false',
+    );
+    await click('Dev settings');
+    const id = screen.getByLabelText('Guardian id');
+    await userEvent.clear(id);
+    await userEvent.type(id, 'another');
+    await click('Save');
+    await click('Home');
+    expect(screen.queryByText(reminder)).toBeNull();
+    expect(writes).toHaveLength(1);
+  });
+
+  it('checks interrupted references in one full read, rejects partial counts and keeps separate retries', async () => {
+    const keys: string[] = [];
+    let reads = 0;
+    const second = 'library:demo/lesson-10';
+    const draft = 'library:separate';
+    mount(async (url, init) => {
+      if (url === firstPagePath) return json({ familyId: family, jobs: [], nextCursor: null });
+      if (url !== listPath) throw Error(url);
+      if (init?.method === 'POST') {
+        keys.push(new Headers(init.headers).get('Idempotency-Key')!);
+        if (keys.length <= 2) return json({}, 503);
+        return json({ job: { ...row, sourceRef: JSON.parse(String(init.body)).sourceRef } });
+      }
+      reads++;
+      return json({
+        familyId: family,
+        jobs: [
+          row,
+          { ...row, id: 'two', requestedByGuardianId: 'other-id', status: 'failed' },
+          { ...row, id: 'extra', sourceRef: second + '0' },
+        ],
+        ...(reads === 2 && { nextCursor: 'more' }),
+      });
+    });
+    const click = async (name: string) =>
+      userEvent.click(await screen.findByRole('button', { name }));
+    await screen.findByText('No lesson sources registered.');
+    const input = screen.getByLabelText('Source reference');
+    for (const ref of [row.sourceRef, second]) {
+      await userEvent.clear(input);
+      await userEvent.type(input, ref);
+      await click('Register source');
+      await screen.findByRole('alert');
+      await click('Refresh');
+      await screen.findByText('No lesson sources registered.');
+    }
+    await userEvent.clear(input);
+    await userEvent.type(input, draft);
+    const menu = 'Unconfirmed registrations (2)';
+    const check = 'Check all unconfirmed references';
+    await click(menu);
+    expect(reads).toBe(0);
+    await click(check);
+    await screen.findByText(/Family history contains 1 of 2 references/);
+    expect(reads).toBe(1);
+    expect(keys).toHaveLength(2);
+    expect(keys[0]).toBeTruthy();
+    expect(keys[1]).not.toBe(keys[0]);
+    for (const [ref, count] of [
+      [row.sourceRef, 1],
+      [second, 0],
+    ] as const) {
+      const item = screen.getByRole('button', { name: 'Check ' + ref }).closest('li')!;
+      expect(
+        within(item).getByText('Registered by you: ' + count + ' · By other guardians: ' + count),
+      ).toBeVisible();
+    }
+    expect(screen.queryByText(/other-id/)).toBeNull();
+    expect(screen.getByText('Queued: 1 · Staged: 0 · Failed: 1')).toBeVisible();
+    const summary = screen.getByText('Matches by status and guardian');
+    const breakdown = summary.closest('details')!;
+    expect(breakdown).not.toHaveAttribute('open');
+    await userEvent.click(summary);
+    expect(within(breakdown).getByText('Queued · Me (1)')).toBeVisible();
+    expect(within(breakdown).getByText('Failed · Other guardians (1)')).toBeVisible();
+    expect(breakdown).not.toHaveTextContent('other-id');
+    expect(breakdown).not.toHaveTextContent('Queued · Other guardians');
+    expect(within(breakdown).queryByRole('button')).toBeNull();
+    expect(input).toHaveValue(draft);
+    expect(keys).toHaveLength(2);
+    expect(reads).toBe(1);
+    const filterLabel = 'Filter by family history';
+    const filter = screen.getByLabelText(filterLabel);
+    expect(within(filter).getByRole('option', { name: 'No exact match (1)' })).toBeTruthy();
+    for (const [option, expected] of [
+      ['missing', [second]],
+      ['failed', [row.sourceRef]],
+      ['staged', []],
+      ['queued', [row.sourceRef]],
+      ['all', [row.sourceRef, second]],
+    ] as const) {
+      await userEvent.selectOptions(filter, option);
+      expect(
+        screen.getByText('Showing ' + expected.length + ' of 2 unconfirmed references.'),
+      ).toBeVisible();
+      expect(
+        screen
+          .queryAllByRole('button', { name: /^Check library:/ })
+          .map((button) => button.textContent),
+      ).toEqual(expected.map((ref) => 'Check ' + ref));
+    }
+    expect(keys).toHaveLength(2);
+    expect(reads).toBe(1);
+    expect(input).toHaveValue(draft);
+    await userEvent.selectOptions(filter, 'missing');
+    await click(check);
+    await screen.findByText(/Could not check the complete family history/);
+    expect(screen.queryByText(/Registered by you/)).toBeNull();
+    expect(screen.queryByLabelText(filterLabel)).toBeNull();
+    expect(screen.queryByText(/Queued: 1/)).toBeNull();
+    expect(screen.getAllByRole('button', { name: /^Check library:/ })).toHaveLength(2);
+    expect(input).toHaveValue(draft);
+    expect(screen.queryByRole('searchbox')).toBeNull();
+    await click(check);
+    await screen.findByText(/Family history contains 1 of 2 references/);
+    expect(reads).toBe(3);
+    expect(screen.getByLabelText(filterLabel)).toHaveValue('all');
+    await click(menu);
+    await click(menu);
+    expect(screen.queryByText(/Family history contains/)).toBeNull();
+    await userEvent.clear(input);
+    await click('Check ' + second);
+    await screen.findByText(/Exact matches across all family registrations: 0/);
+    await click('Register source');
+    await screen.findByText('Registration confirmed for ingest_1.');
+    expect(keys).toEqual([keys[0], keys[1], keys[1]]);
+    await click('Unconfirmed registrations (1)');
+    expect(screen.getByRole('button', { name: 'Check ' + row.sourceRef })).toBeEnabled();
+  });
+
+  it('groups interrupted references by the guardians with an exact registration, once each', async () => {
+    const refs = ['library:a', 'library:b', 'library:c', 'library:d'];
+    let reads = 0;
+    let writes = 0;
+    const job = (id: string, ref: string, guardian = 'guardian') => ({
+      ...row,
+      id,
+      sourceRef: ref,
+      requestedByGuardianId: guardian,
+    });
+    let jobs = [
+      job('one', 'library:a'),
+      job('two', 'library:a'),
+      job('three', 'library:b', 'other-private'),
+      job('four', 'library:b', 'third-private'),
+      job('five', 'library:c'),
+      job('six', 'library:c', 'other-private'),
+      job('seven', 'library:different'),
+    ];
+    mount(async (url, init) => {
+      if (url === firstPagePath) return json({ familyId: family, jobs: [], nextCursor: null });
+      if (url !== listPath) throw Error(url);
+      if (init?.method === 'POST') {
+        writes++;
+        return json({}, 503);
+      }
+      reads++;
+      return json({ familyId: family, jobs });
+    });
+    const click = async (name: string) =>
+      userEvent.click(await screen.findByRole('button', { name }));
+    await screen.findByText('No lesson sources registered.');
+    const input = screen.getByLabelText('Source reference');
+    for (const ref of refs) {
+      fireEvent.change(input, { target: { value: ref } });
+      await click('Register source');
+      await screen.findByRole('alert');
+      await click('Refresh');
+      await screen.findByText('No lesson sources registered.');
+    }
+    fireEvent.change(input, { target: { value: 'library:draft' } });
+    await click('Unconfirmed registrations (4)');
+    const check = 'Check all unconfirmed references';
+    await click(check);
+    const label = 'Filter by family history';
+    const filter = await screen.findByLabelText(label);
+    expect(screen.queryByText('Matches by status and guardian')).toBeNull();
+    for (const [option, ref] of [
+      ['Only you (1)', 'library:a'],
+      ['Only other guardians (1)', 'library:b'],
+      ['You and other guardians (1)', 'library:c'],
+      ['No exact match (1)', 'library:d'],
+    ] as const) {
+      await userEvent.selectOptions(filter, within(filter).getByRole('option', { name: option }));
+      expect(screen.getByRole('button', { name: /^Find library:/ })).toHaveTextContent(
+        'Find ' + ref + ' in family history',
+      );
+      expect(screen.getByText('Showing 1 of 4 unconfirmed references.')).toBeVisible();
+    }
+    expect(reads).toBe(1);
+    jobs = [...jobs, job('eight', 'library:b'), job('nine', 'library:d', 'other-private')];
+    await click(check);
+    const updated = await screen.findByLabelText(label);
+    expect(updated).toHaveValue('all');
+    expect(within(updated).getByRole('option', { name: 'No exact match (0)' })).toBeVisible();
+    await userEvent.selectOptions(
+      updated,
+      within(updated).getByRole('option', { name: 'You and other guardians (2)' }),
+    );
+    expect(screen.getAllByRole('button', { name: /^Find library:/ })).toHaveLength(2);
+    expect(screen.queryByText(/other-private|third-private/)).toBeNull();
+    expect(input).toHaveValue('library:draft');
+    expect(reads).toBe(2);
+    expect(writes).toBe(4);
+  });
+
+  it('compares only adjacent complete checks by status and guardian without assuming a successful request', async () => {
+    const second = 'library:another-lesson';
+    let writes = 0;
+    let reads = 0;
+    let incomplete = false;
+    const other = {
+      ...row,
+      id: 'two',
+      requestedByGuardianId: 'private-other-id',
+      status: 'staged',
+    };
+    let jobs = [row, other];
+    mount(async (url, init) => {
+      if (url === firstPagePath) return json({ familyId: family, jobs: [], nextCursor: null });
+      if (url !== listPath) throw Error(url);
+      if (init?.method === 'POST') {
+        writes++;
+        return json({}, 503);
+      }
+      reads++;
+      return json({ familyId: family, jobs, ...(incomplete && { nextCursor: 'more' }) });
+    });
+    const click = async (name: string) =>
+      userEvent.click(await screen.findByRole('button', { name }));
+    await screen.findByText('No lesson sources registered.');
+    const input = screen.getByLabelText('Source reference');
+    for (const ref of [row.sourceRef, second]) {
+      await userEvent.clear(input);
+      await userEvent.type(input, ref);
+      await click('Register source');
+      await screen.findByRole('alert');
+      await click('Refresh');
+      await screen.findByText('No lesson sources registered.');
+    }
+    await click('Unconfirmed registrations (2)');
+    const check = 'Check all unconfirmed references';
+    const changed = /References with different counts since the last check/;
+    await click(check);
+    await screen.findByText(/Family history contains 1 of 2 references/);
+    expect(screen.queryByText(changed)).toBeNull();
+    // Both owner totals and both status totals stay equal, but who staged a lesson changes.
+    jobs = [
+      { ...row, status: 'staged' },
+      { ...other, status: 'queued' },
+    ];
+    await click(check);
+    expect(await screen.findByText(changed)).toHaveTextContent('check: 1.');
+    expect(screen.getByText('Registered by you · Queued · Previously 1, now 0')).toBeVisible();
+    expect(
+      screen.getByText('Registered by another guardian · Queued · Previously 0, now 1'),
+    ).toBeVisible();
+    expect(screen.queryByText(/private-other-id/)).toBeNull();
+    await userEvent.selectOptions(screen.getByLabelText('Filter by family history'), 'changed');
+    expect(screen.queryByRole('button', { name: 'Check ' + second })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Check ' + row.sourceRef })).toBeDisabled();
+    expect(reads).toBe(2);
+    jobs = [{ ...row, sourceRef: second }];
+    await click(check);
+    expect(await screen.findByText(changed)).toHaveTextContent('check: 2.');
+    expect(screen.getByText('Registered by you · Staged · Previously 1, now 0')).toBeVisible();
+    expect(screen.getByText('Registered by you · Queued · Previously 0, now 1')).toBeVisible();
+    await click(check);
+    expect(await screen.findByText(changed)).toHaveTextContent('check: 0.');
+    expect(screen.queryByText(/Previously/)).toBeNull();
+    incomplete = true;
+    await click(check);
+    await screen.findByText(/Could not check the complete family history/);
+    incomplete = false;
+    jobs = [];
+    await click(check);
+    await screen.findByText(/Family history contains 0 of 2 references/);
+    expect(screen.queryByText(changed)).toBeNull();
+    expect(screen.queryByRole('option', { name: /Changed counts/ })).toBeNull();
+    expect(input).toHaveValue(second);
+    expect(writes).toBe(2);
+    expect(reads).toBe(6);
+  });
+
+  it('ignores a full history reply after the interrupted request panel is closed and reopened', async () => {
+    let reads = 0;
+    let finish!: (response: Response) => void;
+    const delayed = new Promise<Response>((resolve) => {
+      finish = resolve;
+    });
+    mount(async (url, init) => {
+      if (url === firstPagePath) return json({ familyId: family, jobs: [], nextCursor: null });
+      if (url !== listPath) throw Error(url);
+      if (init?.method === 'POST') return json({}, 503);
+      if (++reads === 1) return json({ familyId: family, jobs: [{ ...row, status: 'staged' }] });
+      return delayed;
+    });
+    const click = async (name: string) =>
+      userEvent.click(await screen.findByRole('button', { name }));
+    await screen.findByText('No lesson sources registered.');
+    await userEvent.type(screen.getByLabelText('Source reference'), row.sourceRef);
+    await click('Register source');
+    await screen.findByRole('alert');
+    await click('Refresh');
+    await screen.findByText('No lesson sources registered.');
+    await click('Search all sources');
+    await screen.findByText('ingest_1 · Staged');
+    const menu = 'Unconfirmed registrations (1)';
+    await click(menu);
+    await click('Check all unconfirmed references');
+    expect(screen.getByText('Checking family history…')).toBeVisible();
+    await click(menu);
+    await click(menu);
+    await act(async () => {
+      finish(json({ familyId: family, jobs: [row] }));
+      await delayed;
+    });
+    expect(screen.queryByText(/Family history contains/)).toBeNull();
+    expect(screen.getByText('ingest_1 · Staged')).toBeVisible();
+    expect(screen.queryByText('ingest_1 · Queued')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Check all unconfirmed references' })).toBeEnabled();
+  });
+
+  it.each(['staged', 'reassigned', 'removed', 'filtered', 'draft', 'unchanged'] as const)(
+    'retains keyboard context after a delayed family check (%s)',
+    async (outcome) => {
+      let reads = 0;
+      let writes = 0;
+      let finish!: (response: Response) => void;
+      const delayed = new Promise<Response>((resolve) => {
+        finish = resolve;
+      });
+      mount(async (url, init) => {
+        if (url === firstPagePath) return json({ familyId: family, jobs: [], nextCursor: null });
+        if (url !== listPath) throw Error(url);
+        if (init?.method === 'POST') {
+          writes++;
+          return json({}, 503);
+        }
+        const jobs = outcome === 'filtered' ? [row, { ...row, id: 'duplicate' }] : [row];
+        return ++reads === 1 ? json({ familyId: family, jobs }) : delayed;
+      });
+      const click = async (name: string) =>
+        userEvent.click(await screen.findByRole('button', { name }));
+      await screen.findByText('No lesson sources registered.');
+      const draft = screen.getByLabelText('Source reference');
+      await userEvent.type(draft, row.sourceRef);
+      await click('Register source');
+      await screen.findByRole('alert');
+      await click('Refresh');
+      await screen.findByText('No lesson sources registered.');
+      await click('Search all sources');
+      await screen.findByText('ingest_1 · Queued');
+      if (outcome === 'filtered')
+        await userEvent.selectOptions(screen.getByLabelText('Registration history'), 'repeated');
+      await click('Unconfirmed registrations (1)');
+      const check = screen.getByRole('button', { name: 'Check all unconfirmed references' });
+      check.focus();
+      await userEvent.keyboard('{Enter}{Enter} ');
+      expect(check).toHaveAttribute('aria-disabled', 'true');
+      expect(check).toHaveFocus();
+      const stage = screen.getByRole('button', { name: 'Stage source ingest_1' });
+      expect(stage).toBeVisible();
+      if (outcome === 'draft') draft.focus();
+      else stage.focus();
+      const next = {
+        ...row,
+        status: outcome === 'unchanged' ? 'queued' : 'staged',
+        requestedByGuardianId: outcome === 'reassigned' ? 'another' : 'guardian',
+      };
+      await act(async () => {
+        finish(json({ familyId: family, jobs: outcome === 'removed' ? [] : [next] }));
+        await delayed;
+      });
+      expect(check).toHaveAttribute('aria-disabled', 'false');
+      if (outcome === 'draft') expect(draft).toHaveFocus();
+      else if (outcome === 'staged')
+        expect(screen.getByText('ingest_1 · Staged').closest('li')).toHaveFocus();
+      else if (outcome === 'unchanged') expect(stage).toHaveFocus();
+      else expect(screen.getByRole('heading', { name: 'Family sources' })).toHaveFocus();
+      expect(reads).toBe(2);
+      expect(writes).toBe(1);
+    },
+  );
+
+  it('updates the active family search and panel together without changing the draft or sending another read', async () => {
+    let reads = 0;
+    let writes = 0;
+    mount(async (url, init) => {
+      if (url === firstPagePath) return json({ familyId: family, jobs: [], nextCursor: null });
+      if (url !== listPath) throw Error(url);
+      if (init?.method === 'POST') {
+        writes++;
+        return json({}, 503);
+      }
+      reads++;
+      const jobs =
+        reads === 2
+          ? [
+              { ...row, status: 'staged' },
+              { ...row, id: 'new', requestedByGuardianId: 'other' },
+            ]
+          : [row];
+      return json({ familyId: family, jobs, ...(reads === 3 && { nextCursor: 'incomplete' }) });
+    });
+    const click = async (name: string) =>
+      userEvent.click(await screen.findByRole('button', { name }));
+    await screen.findByText('No lesson sources registered.');
+    const field = screen.getByLabelText('Source reference');
+    await userEvent.type(field, row.sourceRef);
+    await click('Register source');
+    await screen.findByRole('alert');
+    await click('Refresh');
+    await screen.findByText('No lesson sources registered.');
+    await userEvent.clear(field);
+    await userEvent.type(field, 'library:keep-me');
+    await click('Search all sources');
+    await screen.findByText('ingest_1 · Queued');
+    await userEvent.type(screen.getByRole('searchbox'), 'lesson');
+    await userEvent.selectOptions(screen.getByLabelText('Registered by'), 'mine');
+    await click('Unconfirmed registrations (1)');
+    await screen.findByText('Checking all references also refreshes your current search results.');
+    const check = 'Check all unconfirmed references';
+    await click(check);
+    await screen.findByText('Matching sources: 1 of 2');
+    expect(screen.getByText('ingest_1 · Staged')).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Stage source ingest_1' })).toBeNull();
+    expect(screen.getByText('Queued: 1 · Staged: 1 · Failed: 0')).toBeVisible();
+    expect(screen.getByRole('searchbox')).toHaveValue('lesson');
+    expect(screen.getByLabelText('Registered by')).toHaveValue('mine');
+    expect(field).toHaveValue('library:keep-me');
+    expect(reads).toBe(2);
+    await click(check);
+    await screen.findByText(/Could not check the complete family history/);
+    expect(screen.getByText('ingest_1 · Staged')).toBeVisible();
+    expect(screen.getByText('Matching sources: 1 of 2')).toBeVisible();
+    expect(reads).toBe(3);
+    expect(writes).toBe(1);
+  });
+
+  it('can find an unconfirmed registration while saving a different draft with a separate key', async () => {
+    const writes: { ref: string; key: string | null }[] = [];
+    const draft = 'library:separate';
+    const requests: string[] = [];
+    mount(async (url, init) => {
+      requests.push(url);
+      if (url === firstPagePath) return json({ familyId: family, jobs: [], nextCursor: null });
+      if (url !== listPath) throw Error(url);
+      if (init?.method !== 'POST')
+        return json({ familyId: family, jobs: [{ ...row, requestedByGuardianId: 'other' }] });
+      const ref = JSON.parse(String(init.body)).sourceRef;
+      writes.push({ ref, key: new Headers(init.headers).get('Idempotency-Key') });
+      if (writes.length === 1) return json({}, 503);
+      return json({ job: ref === draft ? { ...row, id: 'separate', sourceRef: draft } : row });
+    });
+    const click = async (name: string) =>
+      userEvent.click(await screen.findByRole('button', { name }));
+    await screen.findByText('No lesson sources registered.');
+    const input = screen.getByLabelText('Source reference');
+    await userEvent.type(input, row.sourceRef);
+    await click('Register source');
+    await screen.findByRole('alert');
+    await click('Refresh');
+    await screen.findByText('No lesson sources registered.');
+    await userEvent.clear(input);
+    await userEvent.type(input, draft);
+    const menu = 'Unconfirmed registrations (1)';
+    await click(menu);
+    const before = requests.length;
+    await click('Find ' + row.sourceRef + ' in family history');
+    await screen.findByText(/This registration is still unconfirmed/);
+    expect(screen.getByText('Matching sources: 1 of 1')).toBeVisible();
+    expect(screen.getByRole('searchbox')).toHaveValue(row.sourceRef);
+    expect(screen.getByLabelText('Match by')).toHaveValue('exact');
+    expect(input).toHaveValue(draft);
+    expect(requests.slice(before)).toEqual([listPath]);
+    expect(writes).toHaveLength(1);
+    await click('Register source');
+    await screen.findByText('Registration confirmed for separate.');
+    expect(screen.queryByText(/This registration is still unconfirmed/)).toBeNull();
+    await click(menu);
+    await click('Check ' + row.sourceRef);
+    await screen.findByText(/Exact matches across all family registrations: 1/);
+    await click('Register source');
+    await screen.findByText('Registration confirmed for ingest_1.');
+    expect(writes.map((w) => w.ref)).toEqual([row.sourceRef, draft, row.sourceRef]);
+    expect(writes[0]!.key).toBeTruthy();
+    expect(writes[1]!.key).toBeTruthy();
+    expect(writes[1]!.key).not.toEqual(writes[0]!.key);
+    expect(writes[2]!.key).toEqual(writes[0]!.key);
+  });
+
   it('recovers a lost registration response with its original key and stages only on request', async () => {
     const keys: string[] = [];
     const stages: string[] = [];
@@ -599,6 +1216,7 @@ describe('open a conversion receipt in Review', () => {
     { locale: 'en', result: 'edited', back: 'Back to lesson source', newer: 'Newer sources' },
     { locale: 'en', result: 'uncertain', back: 'Back to lesson source', newer: 'Newer sources' },
     { locale: 'en', result: 'checked', back: 'Back to lesson source', newer: 'Newer sources' },
+    { locale: 'en', result: 'expanded', back: 'Back to lesson source', newer: 'Newer sources' },
     { locale: 'en', result: 'searched', back: 'Back to lesson source', newer: 'Newer sources' },
     { locale: 'en', result: 'original', back: 'Back to lesson source', newer: 'Newer sources' },
     { locale: 'ja', result: 'replaced', back: '元の教材ソースに戻る', newer: '新しい教材' },
@@ -609,7 +1227,7 @@ describe('open a conversion receipt in Review', () => {
       const suffix = locale === 'ja' ? '&status=staged' : '';
       const calls: string[] = [];
       const api = queueServer(async (target) => queued(target));
-      const searching = ['searched', 'checked', 'edited', 'uncertain'].includes(result);
+      const searching = ['expanded', 'searched', 'checked', 'edited', 'uncertain'].includes(result);
       let searches = 0;
       let reads = 0;
       let completeRead: (() => void) | undefined;
@@ -678,7 +1296,19 @@ describe('open a conversion receipt in Review', () => {
       await userEvent.click(await screen.findByRole('button', { name: 'Older sources' }));
       if (searching) {
         await screen.findByText(staged.sourceRef);
-        if (result !== 'searched') {
+        if (result === 'expanded') {
+          await userEvent.type(screen.getByLabelText('Source reference'), 'library:unrelated');
+          await userEvent.click(screen.getByRole('button', { name: 'Search all sources' }));
+          await userEvent.type(await screen.findByRole('searchbox'), row.id);
+          await userEvent.selectOptions(screen.getByLabelText('Registration history'), 'repeated');
+          await userEvent.selectOptions(screen.getByLabelText('Registered by'), 'others');
+          await userEvent.click(
+            await screen.findByRole('button', {
+              name: 'Show all registrations for this reference (' + row.id + ')',
+            }),
+          );
+          await screen.findByText('Matching sources: 3 of 15');
+        } else if (result !== 'searched') {
           await userEvent.type(
             screen.getByLabelText('Source reference'),
             '  ' + staged.sourceRef + ' ',
@@ -700,7 +1330,8 @@ describe('open a conversion receipt in Review', () => {
           await userEvent.selectOptions(await screen.findByLabelText('Match by'), 'exact');
           await userEvent.type(screen.getByRole('searchbox'), staged.sourceRef);
         }
-        await userEvent.selectOptions(screen.getByLabelText('Registration history'), 'repeated');
+        if (result !== 'expanded')
+          await userEvent.selectOptions(screen.getByLabelText('Registration history'), 'repeated');
         await userEvent.selectOptions(screen.getByLabelText('Registered by'), 'mine');
       }
       await userEvent.type(await openConversion(), 'my-profile');
@@ -742,8 +1373,22 @@ describe('open a conversion receipt in Review', () => {
         }
         expect(screen.getByRole('searchbox')).toHaveValue(staged.sourceRef);
         expect(screen.getByLabelText('Match by')).toHaveValue('exact');
-        expect(screen.getByLabelText('Registration history')).toHaveValue('repeated');
         expect(screen.getByLabelText('Registered by')).toHaveValue('mine');
+        if (result === 'expanded') {
+          expect(screen.getByLabelText('Registration history')).toHaveValue('all');
+          await userEvent.click(screen.getByRole('button', { name: 'Back to previous search' }));
+          const original = await within(screen.getByRole('main')).findByRole('listitem');
+          expect(original).toHaveTextContent(row.id);
+          expect(original).toHaveFocus();
+          expect(screen.getByRole('searchbox')).toHaveValue(row.id);
+          expect(screen.getByLabelText('Match by')).toHaveValue('partial');
+          expect(screen.getByLabelText('Registered by')).toHaveValue('others');
+          expect(screen.getByLabelText('Source reference')).toHaveValue('');
+          expect(JSON.stringify(localStorage)).not.toContain(row.id);
+          expect(JSON.stringify(localStorage)).not.toContain('library:unrelated');
+          expect(calls.slice(before)).toEqual(['GET ' + listPath, 'GET ' + listPath]);
+        }
+        expect(screen.getByLabelText('Registration history')).toHaveValue('repeated');
         await userEvent.click(
           screen.getByRole('button', { name: 'Close source search and return to page' }),
         );
@@ -1009,6 +1654,79 @@ it('returns from search to a confirmed registration after the newest page arrive
   expect(writes).toBe(1);
 });
 
+it('opens every registration from one repeated row without changing a draft or sending a reference', async () => {
+  const jobs = [
+    row,
+    { ...staged, requestedByGuardianId: 'other' },
+    { ...row, id: 'similar', sourceRef: row.sourceRef + '0' },
+  ];
+  const requests: string[] = [];
+  mount(async (url, init) => {
+    requests.push(init?.method + ' ' + url);
+    if (url === firstPagePath) return json({ familyId: family, jobs: [row], nextCursor: null });
+    if (url === listPath) return json({ familyId: family, jobs });
+    return json({}, 503);
+  });
+  const click = async (name: string) =>
+    userEvent.click(await screen.findByRole('button', { name }));
+  await screen.findByText(row.sourceRef);
+  const draft = screen.getByLabelText('Source reference');
+  await userEvent.type(draft, 'library:private-draft');
+  await click('Search all sources');
+  await screen.findByText('Matching sources: 3 of 3');
+  await userEvent.selectOptions(screen.getByLabelText('Source status'), 'staged');
+  await screen.findByText('Matching sources: 1 of 1');
+  await userEvent.selectOptions(screen.getByLabelText('Registered by'), 'others');
+  await userEvent.selectOptions(screen.getByLabelText('Registration history'), 'repeated');
+  await userEvent.type(screen.getByRole('searchbox'), 'staged/a');
+  const reads = requests.length;
+  await click('Show all registrations for this reference (staged/a)');
+  await screen.findByText('Matching sources: 2 of 3');
+  expect(screen.getByRole('heading', { name: 'Family sources' })).toHaveFocus();
+  expect(screen.getByRole('searchbox')).toHaveValue(row.sourceRef);
+  expect(screen.getByLabelText('Registered by')).toHaveValue('all');
+  expect(screen.getByLabelText('Registration history')).toHaveValue('all');
+  expect(screen.getByLabelText('Source status')).toHaveValue('');
+  expect(screen.getByLabelText('Match by')).toHaveValue('exact');
+  expect(screen.getAllByRole('listitem')).toHaveLength(2);
+  expect(screen.queryByRole('button', { name: /Show all registrations/ })).toBeNull();
+  expect(draft).toHaveValue('library:private-draft');
+  expect(requests.slice(reads)).toEqual(['GET ' + listPath]);
+  await click('Back to previous search');
+  await screen.findByText('Matching sources: 1 of 1');
+  expect(screen.getByRole('listitem')).toHaveFocus();
+  expect(screen.getByRole('searchbox')).toHaveValue('staged/a');
+  expect(screen.getByLabelText('Registered by')).toHaveValue('others');
+  expect(screen.getByLabelText('Registration history')).toHaveValue('repeated');
+  expect(screen.getByLabelText('Source status')).toHaveValue('staged');
+  expect(screen.getByLabelText('Match by')).toHaveValue('partial');
+  expect(screen.queryByRole('button', { name: 'Back to previous search' })).toBeNull();
+  expect(draft).toHaveValue('library:private-draft');
+  expect(requests.slice(reads)).toEqual(['GET ' + listPath, 'GET ' + listPath]);
+});
+
+it('rereads the previous family search and falls back to its heading when the original row disappears', async () => {
+  let jobs = [row, staged];
+  mount(async (url) => {
+    if (url === firstPagePath) return json({ familyId: family, jobs: [row], nextCursor: null });
+    if (url === listPath) return json({ familyId: family, jobs });
+    return json({}, 503);
+  });
+  const click = async (name: string) =>
+    userEvent.click(await screen.findByRole('button', { name }));
+  await screen.findByText(row.sourceRef);
+  await click('Search all sources');
+  await screen.findByText('Matching sources: 2 of 2');
+  await click('Show all registrations for this reference (staged/a)');
+  await screen.findByText('Matching sources: 2 of 2');
+  jobs = [row];
+  await click('Back to previous search');
+  await screen.findByText('Matching sources: 1 of 1');
+  expect(screen.getByRole('heading', { name: 'Family sources' })).toHaveFocus();
+  expect(screen.getByRole('searchbox')).toHaveValue('');
+  expect(screen.getByRole('listitem')).not.toHaveTextContent('staged/a');
+});
+
 it('counts exact references across family statuses and clears local choices when search closes', async () => {
   const calls: string[] = [];
   const jobs = [
@@ -1125,6 +1843,92 @@ it('checks a draft against all statuses and guardians without submitting it or c
   );
 });
 
+it('checks registrations by guardian across statuses without exposing IDs or submitting the draft', async () => {
+  const jobs = [
+    row,
+    { ...staged, requestedByGuardianId: 'private-other' },
+    { ...row, id: 'failed', requestedByGuardianId: 'private-third', status: 'failed' },
+    { ...row, id: 'near', sourceRef: row.sourceRef + '0' },
+  ];
+  const requests: string[] = [];
+  mount(async (url, init) => {
+    requests.push(init?.method + ' ' + url);
+    if (url === firstPagePath) return json({ familyId: family, jobs: [row], nextCursor: null });
+    if (url === listPath) return json({ familyId: family, jobs });
+    return json({}, 503);
+  });
+  const click = (name: string) => userEvent.click(screen.getByRole('button', { name }));
+  await screen.findByText(row.sourceRef);
+  const input = screen.getByLabelText('Source reference');
+  await userEvent.type(input, '  ' + row.sourceRef + ' ');
+  await click('Check existing registrations');
+  await screen.findByText(/Registered by you: 1 · By other guardians: 2/);
+  await click('Show queued family matches');
+  await screen.findByText('Matching sources: 1 of 2');
+  await userEvent.selectOptions(screen.getByLabelText('Registration history'), 'repeated');
+  jobs.push({ ...row, id: 'new-own', status: 'failed' });
+  await click('Show matches from other guardians');
+  await screen.findByText('Matching sources: 2 of 5');
+  expect(screen.getByText(/Registered by you: 2 · By other guardians: 2/)).toBeVisible();
+  expect(screen.getByLabelText('Registered by')).toHaveValue('others');
+  expect(screen.getByLabelText('Source status')).toHaveValue('');
+  expect(screen.getByLabelText('Registration history')).toHaveValue('all');
+  expect(screen.queryByRole('button', { name: 'Show matches from other guardians' })).toBeNull();
+  expect(document.body.textContent).not.toMatch(/private-other|private-third/);
+  jobs.splice(1, 2);
+  await click('Show my matches');
+  await screen.findByText(/Registered by you: 2 · By other guardians: 0/);
+  expect(screen.getByLabelText('Registered by')).toHaveValue('mine');
+  expect(screen.getByLabelText('Match by')).toHaveValue('exact');
+  expect(screen.getByRole('searchbox')).toHaveValue(row.sourceRef);
+  expect(input).toHaveValue('  ' + row.sourceRef + ' ');
+  expect(screen.queryByRole('button', { name: 'Show my matches' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Show matches from other guardians' })).toBeNull();
+  await userEvent.type(input, 'x');
+  expect(screen.queryByText(/By other guardians:/)).toBeNull();
+  expect(requests).toEqual(['GET ' + firstPagePath, ...Array(4).fill('GET ' + listPath)]);
+});
+
+it('opens exact matches for a guardian group and status together and refreshes both counts', async () => {
+  const jobs = [
+    row,
+    staged,
+    { ...staged, id: 'other-ready', requestedByGuardianId: 'other' },
+    { ...row, id: 'other-failed', status: 'failed', requestedByGuardianId: 'other' },
+    { ...row, id: 'near', sourceRef: row.sourceRef + '0' },
+  ];
+  const requests: string[] = [];
+  mount(async (url, init) => {
+    requests.push(init?.method + ' ' + url);
+    if (url === firstPagePath) return json({ familyId: family, jobs: [row], nextCursor: null });
+    if (url === listPath) return json({ familyId: family, jobs });
+    return json({}, 503);
+  });
+  await screen.findByText(row.sourceRef);
+  const draft = screen.getByLabelText('Source reference');
+  await userEvent.type(draft, row.sourceRef);
+  await userEvent.click(screen.getByRole('button', { name: 'Check existing registrations' }));
+  const open = async () =>
+    userEvent.click(await screen.findByText('Matches by status and guardian'));
+  await open();
+  expect(screen.getByText('Staged · Other guardians (1)')).toBeVisible();
+  expect(screen.queryByText('Failed · Me (0)')).toBeNull();
+  await userEvent.click(screen.getByText('Staged · Me (1)'));
+  await screen.findByText('Matching sources: 1 of 2');
+  expect(screen.getByLabelText('Registered by')).toHaveValue('mine');
+  expect(screen.getByLabelText('Source status')).toHaveValue('staged');
+  await open();
+  expect(screen.getByText('Staged · Me (1)')).toBeDisabled();
+  jobs.splice(2, 2);
+  await userEvent.click(screen.getByText('Failed · Other guardians (1)'));
+  await screen.findByText(/Registered by you: 2 · By other guardians: 0/);
+  expect(screen.queryByText('Matches by status and guardian')).toBeNull();
+  expect(screen.getByLabelText('Registered by')).toHaveValue('others');
+  expect(screen.getByLabelText('Source status')).toHaveValue('failed');
+  expect(draft).toHaveValue(row.sourceRef);
+  expect(requests).toEqual(['GET ' + firstPagePath, ...Array(3).fill('GET ' + listPath)]);
+});
+
 it('finds staged family matches across filters and refreshes counts after staging', async () => {
   const jobs = [
     row,
@@ -1151,6 +1955,16 @@ it('finds staged family matches across filters and refreshes counts after stagin
   await screen.findByText(/Queued: 1 · Staged: 1 · Failed: 1/);
   await userEvent.selectOptions(screen.getByLabelText('Registered by'), 'mine');
   await userEvent.selectOptions(screen.getByLabelText('Registration history'), 'repeated');
+  await click('Show failed family matches');
+  await screen.findByText('Matching sources: 1 of 1');
+  expect(screen.getByLabelText('Source status')).toHaveValue('failed');
+  expect(screen.queryByRole('button', { name: 'Show failed family matches' })).toBeNull();
+  expect(screen.getByLabelText('Registered by')).toHaveValue('all');
+  expect(screen.getByLabelText('Registration history')).toHaveValue('all');
+  await click('Show queued family matches');
+  await screen.findByRole('button', { name: 'Stage source ingest_1' });
+  expect(screen.getByLabelText('Source status')).toHaveValue('queued');
+  expect(screen.queryByRole('button', { name: 'Show queued family matches' })).toBeNull();
   await click('Show staged family matches');
   await screen.findByText('Matching sources: 1 of 2');
   expect(screen.getByLabelText('Registered by')).toHaveValue('all');
@@ -1165,9 +1979,86 @@ it('finds staged family matches across filters and refreshes counts after stagin
   await screen.findByText('Matching sources: 3 of 4');
   await click('Stage source ingest_1');
   await screen.findByText(/Queued: 0 · Staged: 2 · Failed: 1/);
+  expect(screen.queryByRole('button', { name: 'Show queued family matches' })).toBeNull();
   expect(writes).toEqual(['/ingest-api/jobs/ingest_1/stage']);
   await userEvent.clear(input);
   expect(screen.queryByRole('button', { name: 'Show staged family matches' })).toBeNull();
+});
+
+it('restores a filtered search after checking and rechecking a typed draft without taking focus back', async () => {
+  const calls: string[] = [];
+  let release: (() => void) | undefined;
+  let hold = false;
+  mount(async (url, init) => {
+    calls.push(init?.method + ' ' + url);
+    if (url === firstPagePath) return json({ familyId: family, jobs: [row], nextCursor: null });
+    if (url !== listPath) throw Error(url);
+    if (hold)
+      await new Promise<void>((resolve) => {
+        release = resolve;
+      });
+    return json({ familyId: family, jobs: [row, staged] });
+  });
+  const click = async (name: string) =>
+    userEvent.click(await screen.findByRole('button', { name }));
+  await screen.findByText(row.sourceRef);
+  await click('Search all sources');
+  await screen.findByText('Matching sources: 2 of 2');
+  await userEvent.type(screen.getByRole('searchbox'), 'staged/a');
+  await userEvent.selectOptions(screen.getByLabelText('Registered by'), 'mine');
+  await userEvent.selectOptions(screen.getByLabelText('Source status'), 'staged');
+  await screen.findByText('Matching sources: 1 of 1');
+  const draft = screen.getByLabelText('Source reference');
+  await userEvent.type(draft, 'library:unregistered');
+  for (let i = 0; i < 2; i++) {
+    await click('Check existing registrations');
+    await screen.findByText(/Exact matches across all family registrations: 0/);
+  }
+  hold = true;
+  await click('Back to previous search');
+  await waitFor(() => expect(release).toBeDefined());
+  expect(screen.getByRole('heading', { name: 'Family sources' })).toHaveFocus();
+  const search = screen.getByRole('searchbox');
+  search.focus();
+  expect(search).toHaveFocus();
+  await act(async () => {
+    release!();
+  });
+  await screen.findByText('Matching sources: 1 of 1');
+  expect(search).toHaveFocus();
+  expect(draft).toHaveValue('library:unregistered');
+  expect(screen.getByRole('searchbox')).toHaveValue('staged/a');
+  expect(screen.getByLabelText('Match by')).toHaveValue('partial');
+  expect(screen.getByLabelText('Registered by')).toHaveValue('mine');
+  expect(screen.getByLabelText('Source status')).toHaveValue('staged');
+  expect(screen.queryByRole('button', { name: 'Back to previous search' })).toBeNull();
+  expect(calls).toEqual(['GET ' + firstPagePath, ...Array(5).fill('GET ' + listPath)]);
+});
+
+it('keeps the older page when a guardian shortcut leaves the source status unchanged', async () => {
+  const calls: string[] = [];
+  mount(async (url, init) => {
+    calls.push(init?.method + ' ' + url);
+    if (url === firstPagePath)
+      return json({ familyId: family, jobs: sources.slice(0, 10), nextCursor: olderAnchor });
+    if (url === olderPagePath)
+      return json({ familyId: family, jobs: sources.slice(10), nextCursor: null });
+    if (url === listPath) return json({ familyId: family, jobs: sources });
+    throw Error(url);
+  });
+  const click = async (name: string) =>
+    userEvent.click(await screen.findByRole('button', { name }));
+  await screen.findByText('library:lesson-12');
+  await click('Older sources');
+  await screen.findByText('library:lesson-1');
+  await userEvent.type(screen.getByLabelText('Source reference'), 'library:lesson-12');
+  await click('Check existing registrations');
+  await click('Show my matches');
+  await screen.findByText('Matching sources: 1 of 12');
+  await click('Close source search and return to page');
+  await screen.findByText('library:lesson-1');
+  expect(visibleSources()).toEqual(['library:lesson-2', 'library:lesson-1']);
+  expect(calls.at(-1)).toBe('GET ' + olderPagePath);
 });
 
 it('blocks a non-adjacent duplicate registration on an older page and recovers without blocking full searches', async () => {

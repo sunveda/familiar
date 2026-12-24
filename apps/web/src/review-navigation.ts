@@ -17,6 +17,16 @@ export interface SourceAnchor {
 
 export type SourceRegistrant = 'all' | 'mine' | 'others';
 
+export interface SourceSearch {
+  query: string;
+  exactReference: boolean;
+  repeatedOnly: boolean;
+  registrant: SourceRegistrant;
+  status: IngestJob['status'] | '';
+  anchors: SourceAnchor[];
+  sourceKey?: string;
+}
+
 export type ReviewSelection =
   | {
       id: string;
@@ -27,6 +37,7 @@ export type ReviewSelection =
       sourceKey: string;
       sourceAnchors: SourceAnchor[];
       sourceQuery?: string;
+      previousSearch?: SourceSearch;
       resumeCheckedReference?: boolean;
       exactReference?: boolean;
       repeatedOnly?: boolean;
@@ -48,6 +59,8 @@ export type ReviewQueue = 'pending' | 'queued' | 'stopped' | 'decided';
 export const ReviewNavigation = createContext<{
   initialJob: ReviewSelection | null;
   initialQueue: ReviewQueue;
+  showPendingSources: boolean;
+  openPendingSources: () => void;
   openList: (list: ReviewQueue | 'approved') => void;
   openJob: (selection: ReviewSelection) => void;
   backToApproved: () => void;

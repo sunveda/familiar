@@ -29,8 +29,9 @@ Repo: https://github.com/sunveda/familiar
 - **Auth:** stub tenancy only (`docs/auth-tenancy.md`). Production IdP / OIDC / JWT **blocked**
 - Safety rails required: consent records, enrollment scope, fail-closed family checks — see README + CONTRIBUTING
 
-## Current status (2026-12-24)
+## Current status (2026-12-25)
 
+- [Draft PR #132](https://github.com/sunveda/familiar/pull/132) validates external references and filters exact family matches by status and guardian. One read now checks all interrupted references and refreshes active search results without changing filters, the draft or retry keys. Matches leave each request unconfirmed. Mixed results now show counts by status for you and for other guardians without a second read. Home shows a tab-local count. Filter by status or see which references were registered by you alone, other guardians alone, both or neither. Consecutive checks compare counts in memory. If a focused action disappears, focus follows the same lesson or the results heading.
 - [Draft PR #131](https://github.com/sunveda/familiar/pull/131) shows exact registration counts by status and lets a guardian find staged family matches without registering the lesson again. Returning from Review restores the matching checked reference and refreshes family counts. Interrupted registrations keep their retry key across navigation within the same settings session.
 
 - [Draft PR #130](https://github.com/sunveda/familiar/pull/130) checks an exact lesson reference across family registrations before saving. The check sends no typed reference and writes nothing. Older pages reject repeated registration IDs from any preceding page.

@@ -62,7 +62,8 @@ button.danger {
   border-color: #a00;
   color: #a00;
 }
-button:disabled {
+button:disabled,
+button[aria-disabled='true'] {
   opacity: 0.5;
   cursor: not-allowed;
 }

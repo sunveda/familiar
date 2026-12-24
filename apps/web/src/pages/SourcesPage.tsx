@@ -1,9 +1,23 @@
-import { useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { RegistrationBreakdown } from './RegistrationBreakdown';
+import { useContext, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { isExternalSourceRef } from '../../../../packages/shared/src/source-ref';
 import { ApiError } from '../api/client';
 import type { IngestJob } from '../api/ingest';
 import { errorMessage } from '../errors';
-import { ReviewNavigation, type SourceAnchor, type SourceRegistrant } from '../review-navigation';
+import {
+  ReviewNavigation,
+  type SourceAnchor,
+  type SourceRegistrant,
+  type SourceSearch,
+} from '../review-navigation';
+import { PendingRegistrations } from './PendingRegistrations';
+import {
+  countRegistrations,
+  emptyCounts,
+  matchStatuses,
+  registrantOf,
+  sourceHistory,
+} from './source-history';
 import { LessonConversion } from './LessonConversion';
 import { useI18n } from '../i18n';
 import { useSettings } from '../settings-context';
@@ -23,26 +37,11 @@ function sourceIdentity(job: IngestJob) {
   return JSON.stringify([job.id, job.sourceRef, job.requestedByGuardianId]);
 }
 
-const emptyCounts = { total: 0, queued: 0, staged: 0, failed: 0 };
-
-function countRegistrations(jobs: IngestJob[]) {
-  const counts = new Map<string, typeof emptyCounts>();
-  for (const { sourceRef, status } of jobs) {
-    const entry = counts.get(sourceRef) ?? { ...emptyCounts };
-    entry.total++;
-    entry[status]++;
-    counts.set(sourceRef, entry);
-  }
-  return counts;
-}
-
-function sourceHistory(jobs: IngestJob[], status: IngestJob['status'] | '') {
-  return {
-    counts: countRegistrations(jobs),
-    jobs: jobs.filter((item) => !status || item.status === status).reverse(),
-    nextCursor: null,
-  };
-}
+const matchLabels = {
+  queued: 'sources.showQueued',
+  staged: 'sources.showStaged',
+  failed: 'sources.showFailed',
+} as const;
 
 function Sources() {
   const { t } = useI18n();
@@ -53,6 +52,7 @@ function Sources() {
     request: SourceAnchor[];
     counts?: ReadonlyMap<string, typeof emptyCounts>;
   }>();
+  const guardianId = settings.guardianId.trim();
   const navigation = useContext(ReviewNavigation);
   const origin = navigation?.initialJob?.from === 'sources' ? navigation.initialJob : null;
   const [status, setStatus] = useState<IngestJob['status'] | ''>(origin?.sourceStatus ?? '');
@@ -61,6 +61,9 @@ function Sources() {
   const [exactReference, setExactReference] = useState(origin?.exactReference ?? false);
   const [repeatedOnly, setRepeatedOnly] = useState(origin?.repeatedOnly ?? false);
   const [registrant, setRegistrant] = useState<SourceRegistrant>(origin?.registrant ?? 'all');
+  const [previousSearch, setPreviousSearch] = useState<SourceSearch | undefined>(
+    origin?.previousSearch,
+  );
   const searching = query !== undefined;
   const term = query?.trim();
   const returningSource = useRef(origin?.sourceKey);
@@ -69,6 +72,12 @@ function Sources() {
   // A refresh keeps the rows mounted but makes them unavailable until this read succeeds.
   const currentPage = page?.request === anchors ? page : undefined;
   const [source, setSource] = useState(origin?.resumeCheckedReference ? origin.sourceRef : '');
+  const [showPending, setShowPending] = useState(
+    () => !!navigation?.showPendingSources && pendingRegistrations.size > 0,
+  );
+  const referenceHint = useId();
+  const validSource = isExternalSourceRef(source);
+  const invalidSource = !!source.trim() && !validSource;
   const [busy, setBusy] = useState(true);
   const [needsRead, setNeedsRead] = useState(false);
   const [error, setError] = useState<{ cause: unknown }>();
@@ -76,6 +85,8 @@ function Sources() {
   const result = useRef<HTMLParagraphElement>(null);
   const listHeading = useRef<HTMLHeadingElement>(null);
   const focusList = useRef(false);
+  const results = useRef<HTMLUListElement>(null);
+  const searchRefresh = useRef<{ item: HTMLLIElement | null } | null>(null);
   const mounted = useRef(false);
   useLayoutEffect(() => {
     mounted.current = true;
@@ -88,6 +99,21 @@ function Sources() {
   // Move focus in the same commit that reveals the refreshed rows.
   useLayoutEffect(() => {
     if (busy) return;
+    const refresh = searchRefresh.current;
+    searchRefresh.current = null;
+    if (refresh) {
+      // The original action may have been removed or hidden by the new status.
+      // The keyed item survives only when job, reference and guardian still match.
+      const { item } = refresh;
+      if (
+        item &&
+        (document.activeElement === document.body ||
+          (item.hidden && item.contains(document.activeElement)))
+      ) {
+        (item.isConnected && !item.hidden ? item : listHeading.current)?.focus();
+      }
+      return;
+    }
     if (returningSource.current && currentPage) {
       returningSource.current = undefined;
       if (
@@ -106,7 +132,7 @@ function Sources() {
     async function read() {
       try {
         const loaded = searching
-          ? sourceHistory(await ingest.list(), status)
+          ? sourceHistory(await ingest.list(), status, guardianId)
           : await ingest.listPage(anchors.at(-1)?.cursor, status || undefined);
         if (!current) return;
         // Full-family searches intentionally include registrations on previous pages.
@@ -127,7 +153,7 @@ function Sources() {
     return () => {
       current = false;
     };
-  }, [ingest, anchors, status, searching]);
+  }, [ingest, anchors, status, searching, guardianId]);
 
   function readPage(nextAnchors: SourceAnchor[], keepReceipt = false) {
     if (returningSource.current) returnTrigger.current = document.activeElement;
@@ -142,8 +168,57 @@ function Sources() {
     setAnchors(nextAnchors);
   }
 
+  function restoreSearch() {
+    if (!previousSearch || busy) return;
+    setQuery(previousSearch.query);
+    setExactReference(previousSearch.exactReference);
+    setRepeatedOnly(previousSearch.repeatedOnly);
+    setRegistrant(previousSearch.registrant);
+    setStatus(previousSearch.status);
+    setPage(undefined);
+    readPage([...previousSearch.anchors]);
+    // Keep focus on a persistent element during the read. If the user moves
+    // away, the existing focus guard leaves their new selection alone.
+    listHeading.current?.focus();
+    focusList.current = false;
+    returnTrigger.current = listHeading.current;
+    returningSource.current = previousSearch.sourceKey;
+    setPreviousSearch(undefined);
+  }
+
+  function checkReference(reference: string, originRow?: IngestJob) {
+    // Rechecking a draft must not overwrite the way back to the original search.
+    const alreadyShowingAll =
+      exactReference &&
+      term === reference.trim() &&
+      !repeatedOnly &&
+      registrant === 'all' &&
+      !status;
+    if (query !== undefined && (originRow || (!previousSearch && !alreadyShowingAll))) {
+      setPreviousSearch({
+        query,
+        exactReference,
+        repeatedOnly,
+        registrant,
+        status,
+        anchors,
+        ...(originRow && { sourceKey: sourceIdentity(originRow) }),
+      });
+    }
+    // A fresh family read never sends the typed reference or retries a write.
+    setShowPending(false);
+    setQuery(reference.trim());
+    setExactReference(true);
+    setRepeatedOnly(false);
+    setRegistrant('all');
+    setStatus('');
+    returningSource.current = undefined;
+    setPage(undefined);
+    readPage(status ? [] : [...anchors]);
+  }
+
   async function save(target?: IngestJob) {
-    if (busy || writing.current || needsRead || !currentPage) return;
+    if (busy || writing.current || needsRead || !currentPage || (!target && !validSource)) return;
     writing.current = true;
     setBusy(true);
     setError(undefined);
@@ -162,9 +237,10 @@ function Sources() {
         setPage({
           ...currentPage,
           jobs,
-          ...(currentPage.counts && !status && { counts: countRegistrations(jobs) }),
+          ...(currentPage.counts && !status && { counts: countRegistrations(jobs, guardianId) }),
         });
       } else {
+        setShowPending(false);
         const ref = source.trim();
         const key = pendingRegistrations.get(ref) ?? crypto.randomUUID();
         pendingRegistrations.set(ref, key);
@@ -174,6 +250,7 @@ function Sources() {
         pendingRegistrations.delete(ref);
         setSource('');
         setQuery(undefined);
+        setPreviousSearch(undefined);
         setExactReference(false);
         setRepeatedOnly(false);
         setRegistrant('all');
@@ -196,16 +273,20 @@ function Sources() {
 
   const disabled = busy || needsRead || !currentPage;
   const checked =
-    exactReference &&
-    isExternalSourceRef(source) &&
-    term === source.trim() &&
-    currentPage?.counts &&
-    !disabled
+    exactReference && validSource && term === source.trim() && currentPage?.counts && !disabled
       ? (currentPage.counts.get(term) ?? emptyCounts)
       : undefined;
   const registrations = (item: IngestJob) => page?.counts?.get(item.sourceRef)?.total ?? 0;
-  const registeredBy = (item: IngestJob) =>
-    item.requestedByGuardianId === settings.guardianId.trim() ? 'mine' : 'others';
+  const registeredBy = (item: IngestJob) => registrantOf(item, guardianId);
+
+  function showMatches(nextStatus: typeof status, nextRegistrant: SourceRegistrant) {
+    setRegistrant(nextRegistrant);
+    setRepeatedOnly(false);
+    setStatus(nextStatus);
+    returningSource.current = undefined;
+    setPage(undefined);
+    readPage(nextStatus === status ? [...anchors] : []);
+  }
   const matches = (item: IngestJob) =>
     (registrant === 'all' || registeredBy(item) === registrant) &&
     (!repeatedOnly || registrations(item) > 1) &&
@@ -227,11 +308,13 @@ function Sources() {
                     from: 'sources',
                     sourceRef: item.sourceRef,
                     targetEnrollmentId,
-                    requestedByGuardianId: settings.guardianId.trim(),
+                    requestedByGuardianId: guardianId,
                     sourceKey: sourceIdentity(item),
                     sourceAnchors: anchors,
                     ...(query !== undefined && {
                       sourceQuery: query,
+                      // A search interrupted by a typed check stays on this page.
+                      ...(previousSearch?.sourceKey && { previousSearch }),
                       // Reuse only the exact reference already in the receipt. Never carry another
                       // draft or let an uncertain registration resume without its retry key.
                       resumeCheckedReference:
@@ -263,6 +346,41 @@ function Sources() {
   return (
     <>
       <p>{t('sources.description')}</p>
+      {!disabled && pendingRegistrations.size > 0 && (
+        <>
+          <button
+            type="button"
+            aria-expanded={showPending}
+            onClick={() => setShowPending(!showPending)}
+          >
+            {t('sources.unconfirmed', { count: pendingRegistrations.size })}
+          </button>
+          {showPending && (
+            <PendingRegistrations
+              references={[...pendingRegistrations.keys()]}
+              draft={source.trim()}
+              fillDraft={setSource}
+              checkReference={checkReference}
+              syncSearch={
+                searching
+                  ? (jobs) => {
+                      const item = document.activeElement?.closest('li');
+                      searchRefresh.current = {
+                        item: item && results.current?.contains(item) ? item : null,
+                      };
+                      // Reuse the validated list. A paged view must retain its cursor and rows.
+                      setPage((current) =>
+                        current?.request === anchors
+                          ? { ...sourceHistory(jobs, status, guardianId), request: anchors }
+                          : current,
+                      );
+                    }
+                  : undefined
+              }
+            />
+          )}
+        </>
+      )}
       <form
         onSubmit={(e) => {
           e.preventDefault();
@@ -275,6 +393,8 @@ function Sources() {
         <label>
           {t('sources.reference')}
           <input
+            aria-invalid={invalidSource || undefined}
+            aria-describedby={invalidSource ? referenceHint : undefined}
             value={source}
             onChange={(e) => setSource(e.target.value)}
             placeholder="library:demo/lesson-1"
@@ -283,20 +403,11 @@ function Sources() {
             required
           />
         </label>
+        {invalidSource && <p id={referenceHint}>{t('error.invalid_source_ref')}</p>}
         <button
           type="button"
-          disabled={disabled || !isExternalSourceRef(source)}
-          onClick={() => {
-            // A fresh family read avoids stale counts and never sends the typed reference.
-            setQuery(source.trim());
-            setExactReference(true);
-            setRepeatedOnly(false);
-            setRegistrant('all');
-            setStatus('');
-            returningSource.current = undefined;
-            setPage(undefined);
-            readPage(status ? [] : [...anchors]);
-          }}
+          disabled={disabled || !validSource}
+          onClick={() => checkReference(source)}
         >
           {t('sources.check')}
         </button>
@@ -308,28 +419,41 @@ function Sources() {
                 <>
                   <br />
                   {t('sources.breakdown', checked)}
+                  <br />
+                  {t('sources.byGuardian', checked)}
                 </>
               )}
             </p>
-            {checked.staged > 0 &&
-              (status !== 'staged' || registrant !== 'all' || repeatedOnly) && (
+            {matchStatuses.map((target) =>
+              checked[target] > 0 && (status !== target || registrant !== 'all' || repeatedOnly) ? (
+                <button key={target} type="button" onClick={() => showMatches(target, 'all')}>
+                  {t(matchLabels[target])}
+                </button>
+              ) : null,
+            )}
+            {(['mine', 'others'] as const).map((target) =>
+              checked[target] > 0 && (status || registrant !== target || repeatedOnly) ? (
+                <button key={target} type="button" onClick={() => showMatches('', target)}>
+                  {t(target === 'mine' ? 'sources.showMine' : 'sources.showOthers')}
+                </button>
+              ) : null,
+            )}
+            <RegistrationBreakdown
+              counts={checked}
+              renderEntry={(key, owner, label) => (
                 <button
+                  key={key + owner}
                   type="button"
-                  onClick={() => {
-                    setRegistrant('all');
-                    setRepeatedOnly(false);
-                    setStatus('staged');
-                    returningSource.current = undefined;
-                    setPage(undefined);
-                    readPage([]);
-                  }}
+                  disabled={status === key && registrant === owner && !repeatedOnly}
+                  onClick={() => showMatches(key, owner)}
                 >
-                  {t('sources.showStaged')}
+                  {label}
                 </button>
               )}
+            />
           </>
         )}
-        <button type="submit" disabled={disabled || !source.trim()}>
+        <button type="submit" disabled={disabled || !validSource}>
           {t('sources.register')}
         </button>
       </form>
@@ -359,6 +483,7 @@ function Sources() {
         type="button"
         disabled={busy}
         onClick={() => {
+          setPreviousSearch(undefined);
           setQuery(searching ? undefined : '');
           setExactReference(false);
           setRepeatedOnly(false);
@@ -370,6 +495,17 @@ function Sources() {
       >
         {t(searching ? 'sources.closeSearch' : 'sources.searchAll')}
       </button>
+      {currentPage &&
+        !disabled &&
+        exactReference &&
+        term &&
+        term !== source.trim() &&
+        pendingRegistrations.has(term) && <p role="status">{t('sources.pendingHistory')}</p>}
+      {previousSearch && searching && (
+        <button type="button" disabled={busy} onClick={restoreSearch}>
+          {t('sources.restoreSearch')}
+        </button>
+      )}
       {searching && (
         <>
           <label>
@@ -482,7 +618,7 @@ function Sources() {
           {t(anchors.length ? 'sources.noOlder' : status ? 'sources.noMatching' : 'sources.empty')}
         </p>
       )}
-      <ul className="review-list" hidden={!currentPage} inert={!currentPage}>
+      <ul ref={results} className="review-list" hidden={!currentPage} inert={!currentPage}>
         {page?.jobs.map((item) => (
           <li
             key={sourceIdentity(item)}
@@ -498,7 +634,19 @@ function Sources() {
             <span>{item.sourceRef}</span>
             <small>{t(registeredBy(item) === 'mine' ? 'sources.mine' : 'sources.others')}</small>
             {searching && registrations(item) > 1 && (
-              <small>{t('sources.times', { count: registrations(item) })}</small>
+              <>
+                <small>{t('sources.times', { count: registrations(item) })}</small>
+                {(!exactReference || status || registrant !== 'all' || repeatedOnly) && (
+                  <button
+                    type="button"
+                    disabled={disabled}
+                    aria-label={t('sources.allForJob', { id: item.id })}
+                    onClick={() => checkReference(item.sourceRef, item)}
+                  >
+                    {t('sources.allForReference')}
+                  </button>
+                )}
+              </>
             )}
             <span>
               {item.id} · {t(`status.${item.status}`)}
