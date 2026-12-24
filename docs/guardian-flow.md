@@ -41,6 +41,8 @@ Delete **nulls** `artifactRef`. This repo never stores sample bytes.
 
 ## Review (guardian only)
 
+Use **Search all pending reviews** or the queued demo list to find a lesson by its original request date. Both UTC dates are inclusive. The filters use the job creation time even if the status changed later. They combine with text and enrollment in the current tab, and returning from a lesson keeps the selection. Closing search restores the previous pending page and clears the dates. The history views continue to use the last status update.
+
 [`apps/review-api`](../apps/review-api/) is a JSON stub:
 
 - List jobs for a family

@@ -723,6 +723,7 @@ describe('guardian review', () => {
       const next = { ...job, id: 'lesson/next' };
       const other = { ...job, id: 'other', sourceRef: 'library:other' };
       const near = { ...job, id: 'near', targetEnrollmentId: 'enrollment-10' };
+      const earlier = { ...job, id: 'earlier', createdAt: '2026-11-27T23:59:59Z' };
       const calls: string[] = [];
       let decided = false;
       mount(async (url, init) => {
@@ -731,7 +732,7 @@ describe('guardian review', () => {
         if (url === queuePath)
           return json({
             familyId: 'family',
-            jobs: decided ? [other, near, next] : [job, other, near, next],
+            jobs: decided ? [other, near, earlier, next] : [job, other, near, earlier, next],
           });
         if (url.endsWith('/job%2Fa')) return json(job);
         if (url.endsWith('/job%2Fa/preview'))
@@ -761,6 +762,10 @@ describe('guardian review', () => {
       const exactLabel = ja ? '対象の登録ID（完全一致）' : 'Exact enrollment ID';
       await userEvent.selectOptions(await screen.findByLabelText(exactLabel), 'enrollment-1');
       expect(screen.queryByRole('button', { name: near.id })).toBeNull();
+      fireEvent.change(screen.getByLabelText(ja ? '依頼日（開始・UTC）' : 'Requested from (UTC)'), {
+        target: { value: '2026-11-28' },
+      });
+      expect(screen.queryByRole('button', { name: earlier.id })).toBeNull();
       await userEvent.click(await button(job.id));
       await userEvent.click(await button(ja ? 'デモジョブを却下' : 'Reject demo job'));
       expect(screen.queryByRole('button', { name: advance })).toBeNull();
@@ -1584,4 +1589,77 @@ describe('search across pending review pages', () => {
     expect(screen.getByRole('searchbox')).toHaveValue('');
     expect(screen.queryByRole('button', { name: queued.id })).toBeNull();
   });
+});
+
+describe('guardian request dates', () => {
+  it.each(['pending', 'queued'] as const)(
+    'filters %s by request instant without sending dates',
+    async (view) => {
+      const base = view === 'queued' ? queued : job;
+      const match = {
+        ...base,
+        id: 'inside',
+        createdAt: '2026-11-29T08:59:59.999999+09:00',
+        updatedAt: '2026-12-01T05:00:00Z',
+      };
+      const rows = [
+        { ...match, id: 'before', createdAt: '2026-11-28T08:59:59+09:00' },
+        { ...match, id: 'start', createdAt: '2026-11-28T00:00:00Z' },
+        match,
+        { ...match, id: 'after', createdAt: '2026-11-29T00:00:00Z' },
+        { ...match, id: 'other', targetEnrollmentId: 'other' },
+      ];
+      const reads: string[] = [];
+      mount(async (url, init) => {
+        reads.push((init?.method ?? 'GET') + ' ' + url);
+        if (url === pendingPath) return json({ familyId: 'family', jobs: [job], nextCursor: null });
+        if (url === queuePath) return json({ familyId: 'family', jobs: rows });
+        if (url === queuePath + '/inside') return json(match);
+        throw Error(url);
+      });
+      await screen.findByRole('button', { name: job.id });
+      const button = (name: string) => screen.getByRole('button', { name });
+      const missing = (name: string) => expect(screen.queryByRole('button', { name })).toBeNull();
+      const open = () => userEvent.click(button('Search all pending reviews'));
+      if (view === 'queued')
+        await userEvent.selectOptions(screen.getByLabelText('Show jobs'), view);
+      else await open();
+      await screen.findByRole('button', { name: 'inside' });
+      const change = (label: string, value: string) =>
+        fireEvent.change(screen.getByLabelText(label), { target: { value } });
+      const from = 'Requested from (UTC)';
+      const through = 'Requested through (UTC)';
+      change(from, '2026-11-28');
+      change(through, '2026-11-28');
+      missing('before');
+      missing('after');
+      expect(button('start')).toBeVisible();
+      await userEvent.selectOptions(screen.getByLabelText('Exact enrollment ID'), 'enrollment-1');
+      missing('other');
+      change(from, '2026-11-29');
+      expect(screen.getByRole('alert')).toHaveTextContent('Start date');
+      missing('inside');
+      change(from, '2026-11-28');
+      await userEvent.type(screen.getByRole('searchbox'), 'inside');
+      missing('start');
+      expect(button('inside')).toBeVisible();
+      expect(reads).toEqual(['GET ' + pendingPath, 'GET ' + queuePath]);
+      if (view === 'pending') {
+        await userEvent.click(button('inside'));
+        await userEvent.click(await screen.findByRole('button', { name: 'Back to queue' }));
+        await screen.findByRole('button', { name: 'inside' });
+        expect(screen.getByLabelText(through)).toHaveValue('2026-11-28');
+        await userEvent.click(button('Close search and return to page'));
+        await screen.findByRole('button', { name: job.id });
+        expect(screen.queryByLabelText(from)).toBeNull();
+        await open();
+        await screen.findByRole('button', { name: 'before' });
+        expect(screen.getByLabelText(from)).toHaveValue('');
+      } else {
+        await userEvent.click(button('Clear dates'));
+        expect(screen.getByLabelText(from)).toHaveFocus();
+        expect(screen.getByRole('searchbox')).toHaveValue('inside');
+      }
+    },
+  );
 });

@@ -22,6 +22,12 @@ export function utcWindow(dates?: DateRange | null) {
   };
 }
 
+const dateLabels = {
+  approved: ['approved.from', 'approved.through'],
+  updated: ['review.updatedFrom', 'review.updatedThrough'],
+  requested: ['review.requestedFrom', 'review.requestedThrough'],
+} as const;
+
 export function DateFields({
   dates,
   invalidRange,
@@ -31,7 +37,7 @@ export function DateFields({
   dates: DateRange;
   invalidRange: boolean;
   update: (fields: Partial<DateRange>) => void;
-  kind: 'approved' | 'updated';
+  kind: 'approved' | 'updated' | 'requested';
 }) {
   const { t } = useI18n();
   const fromInput = useRef<HTMLInputElement>(null);
@@ -40,7 +46,7 @@ export function DateFields({
     <>
       <div className="row">
         <label>
-          {t(kind === 'approved' ? 'approved.from' : 'review.updatedFrom')}
+          {t(dateLabels[kind][0])}
           <input
             ref={fromInput}
             type="date"
@@ -53,7 +59,7 @@ export function DateFields({
           />
         </label>
         <label>
-          {t(kind === 'approved' ? 'approved.through' : 'review.updatedThrough')}
+          {t(dateLabels[kind][1])}
           <input
             type="date"
             max="9999-12-31"
