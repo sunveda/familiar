@@ -347,14 +347,43 @@ describe('lesson sources', () => {
       ).toBeVisible();
     }
     expect(screen.queryByText(/other-id/)).toBeNull();
+    expect(screen.getByText('Queued: 1 · Staged: 0 · Failed: 1')).toBeVisible();
+    const filterLabel = 'Filter by family history';
+    const filter = screen.getByLabelText(filterLabel);
+    expect(within(filter).getByRole('option', { name: 'No exact match (1)' })).toBeTruthy();
+    for (const [option, expected] of [
+      ['missing', [second]],
+      ['failed', [row.sourceRef]],
+      ['staged', []],
+      ['queued', [row.sourceRef]],
+      ['all', [row.sourceRef, second]],
+    ] as const) {
+      await userEvent.selectOptions(filter, option);
+      expect(
+        screen.getByText('Showing ' + expected.length + ' of 2 unconfirmed references.'),
+      ).toBeVisible();
+      expect(
+        screen
+          .queryAllByRole('button', { name: /^Check library:/ })
+          .map((button) => button.textContent),
+      ).toEqual(expected.map((ref) => 'Check ' + ref));
+    }
+    expect(keys).toHaveLength(2);
+    expect(reads).toBe(1);
+    expect(input).toHaveValue(draft);
+    await userEvent.selectOptions(filter, 'missing');
     await click(check);
     await screen.findByText(/Could not check the complete family history/);
     expect(screen.queryByText(/Registered by you/)).toBeNull();
+    expect(screen.queryByLabelText(filterLabel)).toBeNull();
+    expect(screen.queryByText(/Queued: 1/)).toBeNull();
+    expect(screen.getAllByRole('button', { name: /^Check library:/ })).toHaveLength(2);
     expect(input).toHaveValue(draft);
     expect(screen.queryByRole('searchbox')).toBeNull();
     await click(check);
     await screen.findByText(/Family history contains 1 of 2 references/);
     expect(reads).toBe(3);
+    expect(screen.getByLabelText(filterLabel)).toHaveValue('all');
     await click(menu);
     await click(menu);
     expect(screen.queryByText(/Family history contains/)).toBeNull();

@@ -31,7 +31,7 @@ Repo: https://github.com/sunveda/familiar
 
 ## Current status (2026-12-25)
 
-- [Draft PR #132](https://github.com/sunveda/familiar/pull/132) validates external references and filters exact family matches by status and guardian. One read now checks all interrupted references without changing the draft, search or retry keys. Matches leave each request unconfirmed. Home shows a tab-local count and opens the list only on request.
+- [Draft PR #132](https://github.com/sunveda/familiar/pull/132) validates external references and filters exact family matches by status and guardian. One read now checks all interrupted references without changing the draft, search or retry keys. Matches leave each request unconfirmed. Home shows a tab-local count. After a complete read, filter unconfirmed references by matching status or lack of an exact match without another request.
 - [Draft PR #131](https://github.com/sunveda/familiar/pull/131) shows exact registration counts by status and lets a guardian find staged family matches without registering the lesson again. Returning from Review restores the matching checked reference and refreshes family counts. Interrupted registrations keep their retry key across navigation within the same settings session.
 
 - [Draft PR #130](https://github.com/sunveda/familiar/pull/130) checks an exact lesson reference across family registrations before saving. The check sends no typed reference and writes nothing. Older pages reject repeated registration IDs from any preceding page.

@@ -74,6 +74,8 @@ function sourceHistory(jobs: IngestJob[], status: IngestJob['status'] | '', guar
   };
 }
 
+type PendingFilter = 'all' | 'missing' | IngestJob['status'];
+
 // Keep a snapshot only while the panel is open. Closing it or changing
 // settings unmounts the reader, so an older reply cannot refill a new panel.
 function PendingRegistrations({
@@ -90,7 +92,10 @@ function PendingRegistrations({
   const { t } = useI18n();
   const { ingest, settings } = useSettings();
   const [state, setState] = useState<
-    'idle' | 'loading' | 'error' | { found: number; counts: ReturnType<typeof countRegistrations> }
+    | 'idle'
+    | 'loading'
+    | 'error'
+    | { filter: PendingFilter; counts: ReturnType<typeof countRegistrations> }
   >('idle');
   async function checkAll() {
     setState('loading');
@@ -101,11 +106,21 @@ function PendingRegistrations({
         jobs.filter((job) => wanted.has(job.sourceRef)),
         settings.guardianId.trim(),
       );
-      setState({ found: counts.size, counts });
+      setState({ filter: 'all', counts });
     } catch {
       setState('error');
     }
   }
+  // A reference can have matches in several states. Count it once per option.
+  const checked = typeof state === 'object' ? state : null;
+  const filter = checked?.filter ?? 'all';
+  const visible =
+    !checked || filter === 'all'
+      ? references
+      : references.filter((reference) => {
+          const entry = checked.counts.get(reference);
+          return filter === 'missing' ? !entry : !!entry && entry[filter] > 0;
+        });
   return (
     <>
       <p>{t('sources.checkPendingHint')}</p>
@@ -114,13 +129,40 @@ function PendingRegistrations({
       </button>
       {state === 'loading' && <p role="status">{t('sources.checkingPending')}</p>}
       {state === 'error' && <p role="alert">{t('sources.pendingUnavailable')}</p>}
-      {typeof state === 'object' && (
-        <p role="status">
-          {t('sources.pendingSummary', { found: state.found, total: references.length })}
-        </p>
+      {checked && (
+        <>
+          <p role="status">
+            {t('sources.pendingSummary', { found: checked.counts.size, total: references.length })}
+          </p>
+          <label>
+            {t('sources.pendingFilter')}
+            <select
+              value={checked.filter}
+              onChange={(event) =>
+                setState({ ...checked, filter: event.target.value as PendingFilter })
+              }
+            >
+              <option value="all">
+                {t('sources.allRefs')} ({references.length})
+              </option>
+              <option value="missing">
+                {t('sources.noHistory')} ({references.length - checked.counts.size})
+              </option>
+              {matchStatuses.map((status) => (
+                <option key={status} value={status}>
+                  {t(`status.${status}`)} (
+                  {[...checked.counts.values()].filter((entry) => entry[status] > 0).length})
+                </option>
+              ))}
+            </select>
+          </label>
+          <p role="status">
+            {t('sources.pendingVisible', { count: visible.length, total: references.length })}
+          </p>
+        </>
       )}
       <ul className="review-list">
-        {references.map((reference) => (
+        {visible.map((reference) => (
           <li key={reference}>
             <button
               type="button"
@@ -137,8 +179,11 @@ function PendingRegistrations({
                 {t('sources.findPending', { reference })}
               </button>
             )}
-            {typeof state === 'object' && (
-              <p>{t('sources.byGuardian', state.counts.get(reference) ?? emptyCounts)}</p>
+            {checked && (
+              <>
+                <p>{t('sources.byGuardian', checked.counts.get(reference) ?? emptyCounts)}</p>
+                <p>{t('sources.breakdown', checked.counts.get(reference) ?? emptyCounts)}</p>
+              </>
             )}
           </li>
         ))}
