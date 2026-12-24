@@ -23,11 +23,22 @@ function sourceIdentity(job: IngestJob) {
   return JSON.stringify([job.id, job.sourceRef, job.requestedByGuardianId]);
 }
 
+const emptyCounts = { total: 0, queued: 0, staged: 0, failed: 0 };
+
+function countRegistrations(jobs: IngestJob[]) {
+  const counts = new Map<string, typeof emptyCounts>();
+  for (const { sourceRef, status } of jobs) {
+    const entry = counts.get(sourceRef) ?? { ...emptyCounts };
+    entry.total++;
+    entry[status]++;
+    counts.set(sourceRef, entry);
+  }
+  return counts;
+}
+
 function sourceHistory(jobs: IngestJob[], status: IngestJob['status'] | '') {
-  const counts = new Map<string, number>();
-  for (const { sourceRef } of jobs) counts.set(sourceRef, (counts.get(sourceRef) ?? 0) + 1);
   return {
-    counts,
+    counts: countRegistrations(jobs),
     jobs: jobs.filter((item) => !status || item.status === status).reverse(),
     nextCursor: null,
   };
@@ -40,7 +51,7 @@ function Sources() {
     jobs: IngestJob[];
     nextCursor: string | null;
     request: SourceAnchor[];
-    counts?: ReadonlyMap<string, number>;
+    counts?: ReadonlyMap<string, typeof emptyCounts>;
   }>();
   const navigation = useContext(ReviewNavigation);
   const origin = navigation?.initialJob?.from === 'sources' ? navigation.initialJob : null;
@@ -140,9 +151,12 @@ function Sources() {
           readPage([...anchors], true);
           return;
         }
+        const jobs = currentPage.jobs.map((row) => (row.id === job.id ? job : row));
+        // A queued-only view reloads above. All-status search already has the full family list.
         setPage({
           ...currentPage,
-          jobs: currentPage.jobs.map((row) => (row.id === job.id ? job : row)),
+          jobs,
+          ...(currentPage.counts && !status && { counts: countRegistrations(jobs) }),
         });
       } else {
         const ref = source.trim();
@@ -171,7 +185,15 @@ function Sources() {
   }
 
   const disabled = busy || needsRead || !currentPage;
-  const registrations = (item: IngestJob) => page?.counts?.get(item.sourceRef) ?? 0;
+  const checked =
+    exactReference &&
+    isExternalSourceRef(source) &&
+    term === source.trim() &&
+    currentPage?.counts &&
+    !disabled
+      ? (currentPage.counts.get(term) ?? emptyCounts)
+      : undefined;
+  const registrations = (item: IngestJob) => page?.counts?.get(item.sourceRef)?.total ?? 0;
   const registeredBy = (item: IngestJob) =>
     item.requestedByGuardianId === settings.guardianId.trim() ? 'mine' : 'others';
   const matches = (item: IngestJob) =>
@@ -261,15 +283,35 @@ function Sources() {
         >
           {t('sources.check')}
         </button>
-        {exactReference &&
-          isExternalSourceRef(source) &&
-          term === source.trim() &&
-          currentPage?.counts &&
-          !disabled && (
+        {checked && (
+          <>
             <p role="status">
-              {t('sources.checked', { count: currentPage.counts.get(term) ?? 0 })}
+              {t('sources.checked', { count: checked.total })}
+              {checked.total > 0 && (
+                <>
+                  <br />
+                  {t('sources.breakdown', checked)}
+                </>
+              )}
             </p>
-          )}
+            {checked.staged > 0 &&
+              (status !== 'staged' || registrant !== 'all' || repeatedOnly) && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setRegistrant('all');
+                    setRepeatedOnly(false);
+                    setStatus('staged');
+                    returningSource.current = undefined;
+                    setPage(undefined);
+                    readPage([]);
+                  }}
+                >
+                  {t('sources.showStaged')}
+                </button>
+              )}
+          </>
+        )}
         <button type="submit" disabled={disabled || !source.trim()}>
           {t('sources.register')}
         </button>

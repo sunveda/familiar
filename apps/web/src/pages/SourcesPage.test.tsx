@@ -987,6 +987,51 @@ it('checks a draft against all statuses and guardians without submitting it or c
   );
 });
 
+it('finds staged family matches across filters and refreshes counts after staging', async () => {
+  const jobs = [
+    row,
+    { ...staged, requestedByGuardianId: 'other' },
+    { ...row, id: 'broken', status: 'failed' },
+    { ...staged, id: 'partial', sourceRef: row.sourceRef + '0' },
+  ];
+  const writes: string[] = [];
+  mount(async (url, init) => {
+    if (init?.method === 'POST') {
+      writes.push(url);
+      jobs[0] = { ...row, status: 'staged' };
+      return json({ job: jobs[0] });
+    }
+    if (url === firstPagePath) return json({ familyId: family, jobs: [row], nextCursor: null });
+    if (url === listPath) return json({ familyId: family, jobs });
+    return json({}, 503);
+  });
+  const click = (name: string) => userEvent.click(screen.getByRole('button', { name }));
+  await screen.findByText(row.sourceRef);
+  const input = screen.getByLabelText('Source reference');
+  await userEvent.type(input, row.sourceRef);
+  await click('Check existing registrations');
+  await screen.findByText(/Queued: 1 · Staged: 1 · Failed: 1/);
+  await userEvent.selectOptions(screen.getByLabelText('Registered by'), 'mine');
+  await userEvent.selectOptions(screen.getByLabelText('Registration history'), 'repeated');
+  await click('Show staged family matches');
+  await screen.findByText('Matching sources: 1 of 2');
+  expect(screen.getByLabelText('Registered by')).toHaveValue('all');
+  expect(screen.getByLabelText('Registration history')).toHaveValue('all');
+  expect(
+    screen.getByRole('button', { name: 'Choose a parent profile for staged/a' }),
+  ).toBeEnabled();
+  expect(screen.queryByRole('button', { name: 'Show staged family matches' })).toBeNull();
+  expect(input).toHaveValue(row.sourceRef);
+  expect(writes).toEqual([]);
+  await userEvent.selectOptions(screen.getByLabelText('Source status'), '');
+  await screen.findByText('Matching sources: 3 of 4');
+  await click('Stage source ingest_1');
+  await screen.findByText(/Queued: 0 · Staged: 2 · Failed: 1/);
+  expect(writes).toEqual(['/ingest-api/jobs/ingest_1/stage']);
+  await userEvent.clear(input);
+  expect(screen.queryByRole('button', { name: 'Show staged family matches' })).toBeNull();
+});
+
 it('blocks a non-adjacent duplicate registration on an older page and recovers without blocking full searches', async () => {
   const jobs = Array.from({ length: 21 }, (_, i) => ({
     ...row,
