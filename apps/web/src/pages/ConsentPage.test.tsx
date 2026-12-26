@@ -541,7 +541,7 @@ describe('withdraw an owned consent receipt', () => {
     expect([reads, writes]).toEqual([6, 0]);
   });
 
-  it.each(['same', 'changed', 'failed', 'pending', 'cancelled', 'unverified'] as const)(
+  it.each(['same', 'changed', 'failed', 'pending', 'cancelled', 'returned', 'unverified'] as const)(
     'compares only the visible estimate and confirmed changes (%s)',
     async (scenario) => {
       let reads = 0;
@@ -578,6 +578,10 @@ describe('withdraw an owned consent receipt', () => {
       await click('Check what would change');
       await screen.findByText('Enrollments to revoke');
       if (scenario === 'failed' || scenario === 'pending') await click('Check again');
+      if (scenario === 'returned') {
+        fireEvent(window, new Event('pagehide'));
+        fireEvent(window, new Event('pageshow'));
+      }
       if (scenario === 'cancelled') {
         await click('Cancel');
         await click('Withdraw consent');
@@ -595,6 +599,67 @@ describe('withdraw an owned consent receipt', () => {
       if (scenario === 'unverified') expect(screen.queryByText('Enrollments revoked')).toBeNull();
       await click('Refresh');
       expect(screen.queryByText(/^Last estimate /)).toBeNull();
+    },
+  );
+
+  it.each([200, 503])(
+    'drops a late preview (%s) when a guardian returns and requests fresh counts',
+    async (status) => {
+      let reads = 0,
+        writes = 0;
+      let finish!: (value: Response) => void;
+      const pending = new Promise<Response>((resolve) => (finish = resolve));
+      const estimate = {
+        receiptId: receipt.id,
+        enrollments: 2,
+        conversions: 0,
+        approvedLessons: 3,
+      };
+      mount(async (url, init) => {
+        if (url.includes('/consents?')) return json({ consents: [receipt], nextCursor: null });
+        if (url.endsWith('/enrollments')) return json({ enrollments: [] });
+        if (url.endsWith('/withdrawal-preview')) {
+          if (++reads === 2) return pending;
+          return json({ ...estimate, enrollments: reads });
+        }
+        if (init?.method === 'POST') writes++;
+        return json({ consent: receipt });
+      });
+      await open();
+      const click = (name: string) => userEvent.click(screen.getByRole('button', { name }));
+      await click('Check what would change');
+      await screen.findByText('Enrollments to revoke');
+      const hidden = vi.spyOn(document, 'hidden', 'get');
+      try {
+        hidden.mockReturnValue(true);
+        fireEvent(document, new Event('visibilitychange'));
+        expect(screen.queryByText('Enrollments to revoke')).toBeNull();
+        await click('Confirm withdrawal');
+        await click('Check again');
+        hidden.mockReturnValue(false);
+        fireEvent(document, new Event('visibilitychange'));
+        expect(screen.getByText(/Previous counts were cleared/)).toBeVisible();
+        expect([reads, writes]).toEqual([1, 0]);
+        await click('Check again');
+        fireEvent(window, new Event('pagehide'));
+        fireEvent(window, new Event('pageshow'));
+        fireEvent(window, new Event('pageshow'));
+        expect([reads, writes]).toEqual([2, 0]);
+        await click('Check again');
+        await screen.findByText('Enrollments to revoke');
+        await act(async () => {
+          finish(json(estimate, status));
+          await pending;
+        });
+        await userEvent.tab();
+        expect(screen.getByText('Enrollments to revoke').nextElementSibling).toHaveTextContent('3');
+        expect(screen.queryByText(/^Previously /)).toBeNull();
+        expect(screen.queryByText(/Previous counts were cleared/)).toBeNull();
+        expect([reads, writes]).toEqual([3, 0]);
+        expect(screen.getByRole('button', { name: 'Confirm withdrawal' })).toBeEnabled();
+      } finally {
+        hidden.mockRestore();
+      }
     },
   );
 

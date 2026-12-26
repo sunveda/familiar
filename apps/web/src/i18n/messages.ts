@@ -269,6 +269,8 @@ export const en = {
   'consent.previousCount': 'Previously {count}',
   'consent.lastEstimate': 'Last estimate {count}',
   'consent.countsUnchanged': 'All three counts are unchanged since the last check.',
+  'consent.impactExpired':
+    'Previous counts were cleared when you left this page. Check again or continue with withdrawal.',
   'consent.impactUnavailable': 'The counts could not be verified. You can still withdraw consent.',
   'consent.impactSnapshot':
     'Current counts can change before you confirm. Approved lessons would leave the family list. Their review history stays recorded.',
@@ -717,6 +719,8 @@ export const ja: Record<MessageKey, string> = {
   'consent.previousCount': '前回は{count}件',
   'consent.lastEstimate': '直前の見込みは{count}件',
   'consent.countsUnchanged': '前回の確認から3項目の件数に変更はありません。',
+  'consent.impactExpired':
+    '画面を離れたため、前回の件数を消去しました。もう一度確認するか、このまま同意を撤回できます。',
   'consent.impactUnavailable': '件数を確認できませんでした。このまま同意を撤回することもできます。',
   'consent.impactSnapshot':
     '確定前に件数が変わる場合があります。対象の承認済みレッスンは家族の一覧から消えますが、レビュー履歴は残ります。',
