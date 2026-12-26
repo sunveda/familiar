@@ -1,5 +1,13 @@
+import { WithdrawalImpact } from './WithdrawalImpact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { ApiError, type ReviewApiClient, type ReceiptAnchor } from '../api/client';
+import {
+  ApiError,
+  matchesConfirmedTime,
+  type ReviewApiClient,
+  type ReceiptAnchor,
+  type WithdrawalChanges,
+  type WithdrawalPreview,
+} from '../api/client';
 import type {
   ConsentPage as ReceiptList,
   ConsentRecordView,
@@ -50,10 +58,6 @@ function enrollmentOperations(
   if (item.status !== 'revoked') actions.push({ id: item.id, action: 'revoke' });
   actions.push({ id: item.id, action: 'delete' });
   return actions;
-}
-
-function focusCancel(button: HTMLButtonElement | null) {
-  button?.focus();
 }
 
 export function ConsentPage() {
@@ -175,7 +179,12 @@ function History({ client }: { client: ReviewApiClient }) {
 
 type Result =
   | { page: ReceiptList }
-  | { consent: ConsentRecordView; enrollments?: EnrollmentView[] | null }
+  | {
+      consent: ConsentRecordView;
+      enrollments?: EnrollmentView[] | null;
+      changes?: WithdrawalChanges;
+      estimate?: Pick<WithdrawalPreview, 'enrollments' | 'conversions'>;
+    }
   | { withdrawalUnknown: true }
   | { error: unknown };
 
@@ -197,6 +206,19 @@ function ReceiptDates({ receipt }: { receipt: ConsentRecordView }) {
       )}
     </>
   );
+}
+
+// Only receipt history may omit the linked list. Enrollment operations still
+// require the full, validated pair from receiptDetails.
+async function readHistoryReceipt(client: ReviewApiClient, id: string) {
+  const [consent, enrollments] = await Promise.all([
+    client.getReceipt(id),
+    client.listReceiptEnrollments(id).catch((error: unknown) => {
+      if (error instanceof ApiError && (error.status === 0 || error.status >= 500)) return null;
+      throw error;
+    }),
+  ]);
+  return { consent, enrollments };
 }
 
 function ReceiptResults({
@@ -225,6 +247,7 @@ function ReceiptResults({
   const [operation, setOperation] = useState<EnrollmentOperation | null>(null);
   const [starting, setStarting] = useState(false);
   const [startedId, setStartedId] = useState<string | null>(null);
+  const [deletionFilter, setDeletionFilter] = useState('all');
   const restoreWithdrawFocus = useRef(false);
   const [withdrawal, setWithdrawal] = useState<'idle' | 'confirm' | 'sending'>('idle');
   useEffect(() => {
@@ -232,7 +255,7 @@ function ReceiptResults({
     const read =
       id === null
         ? client.listReceipts(anchors, status).then((page) => ({ page }))
-        : client.receiptDetails(id);
+        : readHistoryReceipt(client, id);
     read.then(
       (data) => {
         if (current) setResult(data);
@@ -246,13 +269,13 @@ function ReceiptResults({
     };
   }, [client, anchors, id, status]);
 
-  async function withdraw(receiptId: string) {
+  async function withdraw(receiptId: string, preview?: WithdrawalPreview) {
     if (withdrawal !== 'confirm') return;
     setWithdrawal('sending');
     setSubmitting(true);
-    let consent: ConsentRecordView;
+    let confirmation: Awaited<ReturnType<ReviewApiClient['withdrawReceipt']>>;
     try {
-      consent = await client.withdrawReceipt(receiptId);
+      confirmation = await client.withdrawReceipt(receiptId);
     } catch (error) {
       if (error instanceof ApiError && [400, 401, 403, 404].includes(error.status))
         setResult({ error });
@@ -264,9 +287,15 @@ function ReceiptResults({
     }
     // The service has confirmed withdrawal. Show its receipt even if the second read fails.
     setCompleted(null);
-    setResult({ consent });
+    // Compare the two counts that the service actually confirms. A preview
+    // never establishes the outcome of this request or a lesson count.
+    const estimate =
+      confirmation.changes && preview?.receiptId === receiptId
+        ? { enrollments: preview.enrollments, conversions: preview.conversions }
+        : undefined;
+    setResult({ ...confirmation, estimate });
     const enrollments = await client.listReceiptEnrollments(receiptId).catch(() => null);
-    setResult({ consent, enrollments });
+    setResult({ ...confirmation, estimate, enrollments });
   }
 
   if (withdrawal === 'sending') return <p role="status">{t('consent.withdrawing')}</p>;
@@ -317,6 +346,14 @@ function ReceiptResults({
     );
   }
   const { consent, enrollments } = result;
+  const withdrawn = consent.revokedAt !== null;
+  const remaining = enrollments?.filter((item) => item.status !== 'deleted');
+  const visible =
+    !withdrawn || deletionFilter === 'all'
+      ? enrollments
+      : deletionFilter === 'remaining'
+        ? remaining
+        : enrollments?.filter((item) => item.status === 'deleted');
   if (operation)
     return (
       <EnrollmentAction
@@ -330,9 +367,9 @@ function ReceiptResults({
           // Keep the confirmed time on screen if the separate receipt read fails.
           const details = await client.receiptDetails(consent.id).catch(() => null);
           const item = details?.enrollments.find((e) => e.id === operation.id);
-          if (!details || !item) return;
+          if (!details || !item) return false;
           if (operation.action === 'activate') {
-            if (item.status === 'pending' || item.modality !== operation.modality) return;
+            if (item.status === 'pending' || item.modality !== operation.modality) return false;
             setResult(details);
             setCompleted(
               item.status === 'active' && details.consent.revokedAt === null
@@ -340,17 +377,19 @@ function ReceiptResults({
                 : null,
             );
             setOperation(null);
-            return;
+            return true;
           }
           if (
             operation.action === 'delete'
-              ? item.status !== 'deleted'
-              : item.status !== 'revoked' && item.status !== 'deleted'
+              ? item.status !== 'deleted' || !matchesConfirmedTime(item.deletedAt, at)
+              : (item.status !== 'revoked' && item.status !== 'deleted') ||
+                !matchesConfirmedTime(item.revokedAt, at)
           )
-            return;
+            return false;
           setResult(details);
           setCompleted({ ...operation, at });
           setOperation(null);
+          return true;
         }}
         setSubmitting={setSubmitting}
       />
@@ -381,7 +420,50 @@ function ReceiptResults({
         <dt>{t('consent.scopes')}</dt>
         <dd>{consent.scopes.map((scope) => t(`consent.${scope}`)).join(' · ')}</dd>
       </dl>
+      {result.changes && (
+        <div role="status" ref={focusControl} tabIndex={-1}>
+          <h3>{t('consent.confirmedChanges')}</h3>
+          <dl className="withdrawal-impact">
+            <dt>{t('consent.revokedCount')}</dt>
+            <dd>
+              {result.changes.enrollmentsRevoked}
+              {result.estimate &&
+                result.estimate.enrollments !== result.changes.enrollmentsRevoked && (
+                  <small>{t('consent.lastEstimate', { count: result.estimate.enrollments })}</small>
+                )}
+            </dd>
+            <dt>{t('consent.cancelledCount')}</dt>
+            <dd>
+              {result.changes.conversionsCancelled}
+              {result.estimate &&
+                result.estimate.conversions !== result.changes.conversionsCancelled && (
+                  <small>{t('consent.lastEstimate', { count: result.estimate.conversions })}</small>
+                )}
+            </dd>
+          </dl>
+        </div>
+      )}
       <h3>{t('consent.linked')}</h3>
+      {withdrawn && !!enrollments?.length && remaining && (
+        <>
+          <p>{t('consent.separateDeletion')}</p>
+          <label>
+            {t('consent.deletionFilter')}
+            <select
+              value={deletionFilter}
+              onChange={(event) => setDeletionFilter(event.currentTarget.value)}
+            >
+              <option value="all">{t('consent.allLinked', { count: enrollments.length })}</option>
+              <option value="remaining">
+                {t('consent.remainingLinked', { count: remaining.length })}
+              </option>
+              <option value="deleted">
+                {t('consent.deletedLinked', { count: enrollments.length - remaining.length })}
+              </option>
+            </select>
+          </label>
+        </>
+      )}
       {completed && (
         <p role="status" ref={focusControl} tabIndex={-1}>
           {t(operationCopy[completed.action].done, {
@@ -394,10 +476,12 @@ function ReceiptResults({
       {enrollments === undefined ? (
         <p role="status">{t('consent.loading')}</p>
       ) : enrollments === null ? (
-        <p role="alert">{t('consent.linkedUnavailable')}</p>
-      ) : enrollments.length ? (
+        <p role="alert">
+          {t(withdrawn ? 'consent.linkedUnavailable' : 'consent.linkedReadFailed')}
+        </p>
+      ) : visible?.length ? (
         <ul className="review-list">
-          {enrollments.map((item) => (
+          {visible.map((item) => (
             <li key={item.id}>
               <span>{item.id}</span>
               <span>{t(`consent.${item.status}`)}</span>
@@ -431,10 +515,15 @@ function ReceiptResults({
             </li>
           ))}
         </ul>
+      ) : enrollments.length ? (
+        <p role="status">
+          {t(deletionFilter === 'remaining' ? 'consent.noneRemaining' : 'consent.noneDeleted')}
+        </p>
       ) : (
         <p>{t('consent.noLinked')}</p>
       )}
       {withdrawal === 'idle' &&
+        enrollments != null &&
         consent.revokedAt === null &&
         consent.scopes.includes('voice_enrollment') &&
         consent.scopes.includes('face_enrollment') && (
@@ -444,23 +533,16 @@ function ReceiptResults({
         )}
       {consent.revokedAt === null &&
         (withdrawal === 'confirm' ? (
-          <fieldset>
-            <legend>{t('consent.withdrawPrompt', { id: consent.id })}</legend>
-            <p>{t('consent.withdrawEffect')}</p>
-            <button
-              type="button"
-              ref={focusCancel}
-              onClick={() => {
-                restoreWithdrawFocus.current = true;
-                setWithdrawal('idle');
-              }}
-            >
-              {t('review.cancel')}
-            </button>{' '}
-            <button type="button" onClick={() => withdraw(consent.id)}>
-              {t('consent.withdrawConfirm')}
-            </button>
-          </fieldset>
+          <WithdrawalImpact
+            key={consent.id}
+            receiptId={consent.id}
+            client={client}
+            onCancel={() => {
+              restoreWithdrawFocus.current = true;
+              setWithdrawal('idle');
+            }}
+            onConfirm={(preview) => withdraw(consent.id, preview)}
+          />
         ) : (
           <button
             type="button"

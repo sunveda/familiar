@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Familiar local guardian API",
-    "version": "1.13.0",
+    "version": "1.15.0",
     "description": "Synthetic local review service. The two demo headers are claimed identifiers. Production guardian authentication is pending."
   },
   "servers": [
@@ -375,6 +375,16 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "include",
+            "in": "query",
+            "required": false,
+            "description": "Request counts of changes made by this withdrawal only.",
+            "schema": {
+              "type": "string",
+              "enum": ["changes"]
+            }
           }
         ],
         "responses": {
@@ -383,14 +393,16 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "allOf": [
-                    {
-                      "$ref": "#/components/schemas/ConsentDetail"
-                    },
-                    {
-                      "type": "object",
-                      "properties": {
-                        "consent": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["consent"],
+                  "properties": {
+                    "consent": {
+                      "allOf": [
+                        {
+                          "$ref": "#/components/schemas/ConsentReceipt"
+                        },
+                        {
                           "type": "object",
                           "properties": {
                             "revokedAt": {
@@ -399,9 +411,25 @@
                             }
                           }
                         }
+                      ]
+                    },
+                    "changes": {
+                      "type": "object",
+                      "description": "Returned only when requested and ownership of linked enrollments is consistent. Repeating a completed withdrawal normally changes nothing.",
+                      "additionalProperties": false,
+                      "required": ["enrollmentsRevoked", "conversionsCancelled"],
+                      "properties": {
+                        "enrollmentsRevoked": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "conversionsCancelled": {
+                          "type": "integer",
+                          "minimum": 0
+                        }
                       }
                     }
-                  ]
+                  }
                 }
               }
             },
@@ -2063,6 +2091,107 @@
           }
         }
       }
+    },
+    "/consents/{id}/withdrawal-preview": {
+      "get": {
+        "operationId": "previewConsentWithdrawal",
+        "summary": "Preview the effects of withdrawing an active receipt owned by the acting guardian.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Opaque receipt identifier encoded as a single path segment.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "How many enrollments would be revoked, unfinished conversions cancelled and eligible lessons removed from the family list.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["receiptId", "enrollments", "conversions", "approvedLessons"],
+                  "properties": {
+                    "receiptId": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "enrollments": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "conversions": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "approvedLessons": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "description": "Enrollment metadata is private.",
+                "schema": {
+                  "type": "string",
+                  "enum": ["private, no-store"]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/IdentityRequired"
+          },
+          "400": {
+            "description": "The identifier is malformed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["error"],
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "enum": ["invalid_resource_id"]
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No active receipt and matching enrollment ownership could be confirmed for this guardian and family.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["error"],
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "enum": ["not_found"]
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        },
+        "description": "Read-only counts at the time of the request. Withdrawal rechecks the current state. No job IDs, source references or media are returned."
+      }
     }
   },
   "components": {
@@ -2699,11 +2828,29 @@
             }
           },
           "catalogStatus": {
-            "properties": { "kind": { "const": "convert" }, "status": { "const": "approved" } },
-            "if": { "properties": { "catalogStatus": { "const": "listed" } } },
+            "properties": {
+              "kind": {
+                "const": "convert"
+              },
+              "status": {
+                "const": "approved"
+              }
+            },
+            "if": {
+              "properties": {
+                "catalogStatus": {
+                  "const": "listed"
+                }
+              }
+            },
             "then": {
               "required": ["decisionAuditId"],
-              "properties": { "sourceRef": { "type": "string", "minLength": 1 } }
+              "properties": {
+                "sourceRef": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
             }
           },
           "decisionAuditId": {

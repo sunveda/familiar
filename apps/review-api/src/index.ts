@@ -26,6 +26,7 @@ import {
   toJobView,
   mediaNotServedBody,
   rejectJob,
+  previewConsentWithdrawal,
   revokeConsentInStore,
   revokeEnrollmentInStore,
 } from './flow';
@@ -258,7 +259,7 @@ export function createRouter(
       queueRead ??
       /^\/(families|jobs|enrollments|consents)\/([^/]+)(?:\/([^/]+))?\/?$/.exec(url) ??
       /^\/v1\/(ingest-jobs)\/([^/]+)\/(conversions)\/?$/.exec(url) ??
-      /^\/v1\/(consents)\/([^/]+)(?:\/(revoke|enrollments))?\/?$/.exec(url) ??
+      /^\/v1\/(consents)\/([^/]+)(?:\/(revoke|enrollments|withdrawal-preview))?\/?$/.exec(url) ??
       /^\/v1\/(enrollments)\/([^/]+)(?:\/(revoke|delete|activate-sample))?\/?$/.exec(url);
     if (!resource) {
       json(res, 404, { error: 'not_found' });
@@ -457,17 +458,28 @@ export function createRouter(
       return;
     }
 
+    const previewWithdrawal =
+      method === 'GET' && action === 'withdrawal-preview' && url.startsWith('/v1/');
     const withdrawOwnReceipt = method === 'POST' && action === 'revoke' && url.startsWith('/v1/');
     const readLinkedEnrollments =
       method === 'GET' && action === 'enrollments' && url.startsWith('/v1/');
     if (
       collection === 'consents' &&
-      ((method === 'GET' && !action) || readLinkedEnrollments || withdrawOwnReceipt)
+      ((method === 'GET' && !action) ||
+        readLinkedEnrollments ||
+        previewWithdrawal ||
+        withdrawOwnReceipt)
     ) {
       res.setHeader('Cache-Control', 'private, no-store');
       const consent = store.getConsent(id);
       if (!consent || consent.familyId !== ctx.familyId || consent.guardianId !== ctx.guardianId) {
         json(res, 404, { error: 'not_found' });
+        return;
+      }
+      if (previewWithdrawal) {
+        const preview = previewConsentWithdrawal(store, consent);
+        if (!preview) json(res, 404, { error: 'not_found' });
+        else json(res, 200, preview);
         return;
       }
       if (readLinkedEnrollments) {
@@ -487,7 +499,28 @@ export function createRouter(
         return;
       }
       if (withdrawOwnReceipt) {
-        json(res, 200, { consent: result.value.consent });
+        const { consent, revokedEnrollments, cancelledJobIds } = result.value;
+        const include = new URLSearchParams(req.url?.slice(url.length)).getAll('include');
+        // Report only committed work. Withhold counts on inconsistent ownership
+        // without preventing withdrawal or exposing identifiers from the cascade.
+        const summarize =
+          include.length === 1 &&
+          include[0] === 'changes' &&
+          store
+            .listEnrollmentsByConsent(id)
+            .every(
+              (item) =>
+                item.familyId !== consent.familyId || item.guardianId === consent.guardianId,
+            );
+        json(res, 200, {
+          consent,
+          ...(summarize && {
+            changes: {
+              enrollmentsRevoked: revokedEnrollments.length,
+              conversionsCancelled: cancelledJobIds.length,
+            },
+          }),
+        });
         return;
       }
       const { consent, revokedEnrollments, cancelledJobIds, intendedAudit } = result.value;

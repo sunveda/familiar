@@ -344,12 +344,294 @@ describe('withdraw an owned consent receipt', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Withdraw consent' }));
   };
 
+  it.each(['offline', 'unavailable', 'duplicate'])(
+    'keeps withdrawal available on a verified receipt when linked data is %s',
+    async (failure) => {
+      const owned = { ...receipt, scopes: ['voice_enrollment', 'face_enrollment'] };
+      const item = { id: 'unverified', status: 'active' };
+      const writes: string[] = [];
+      mount(async (url, init) => {
+        if (init?.method === 'POST') {
+          writes.push(url);
+          return json({ consent: { ...owned, revokedAt: withdrawnAt } });
+        }
+        if (url.includes('?')) return json({ consents: [owned], nextCursor: null });
+        if (url.endsWith('/enrollments')) {
+          if (failure === 'offline') throw new TypeError('offline');
+          if (failure === 'unavailable') return json({}, 503);
+          return json({ enrollments: [item, item] });
+        }
+        return json({ consent: owned });
+      });
+      await userEvent.click(await screen.findByRole('button', { name: receipt.id }));
+      expect(await screen.findByRole('alert')).toHaveTextContent('You can still withdraw consent');
+      expect(screen.queryByText(item.id)).toBeNull();
+      expect(screen.queryByRole('button', { name: /enrollment/i })).toBeNull();
+      await userEvent.click(screen.getByRole('button', { name: 'Withdraw consent' }));
+      expect(writes).toEqual([]);
+      await userEvent.click(screen.getByRole('button', { name: 'Confirm withdrawal' }));
+      expect(await screen.findByRole('alert')).toHaveTextContent('Consent was withdrawn');
+      expect(writes).toEqual([target + '/revoke?include=changes']);
+      expect(screen.queryByRole('button', { name: 'Withdraw consent' })).toBeNull();
+    },
+  );
+
+  it.each([401, 403, 404])(
+    'withholds the receipt when the linked read returns %i',
+    async (status) => {
+      mount(async (url) => {
+        if (url.includes('?')) return json({ consents: [receipt], nextCursor: null });
+        if (url.endsWith('/enrollments')) return json({}, status);
+        return json({ consent: receipt });
+      });
+      await userEvent.click(await screen.findByRole('button', { name: receipt.id }));
+      expect(await screen.findByRole('alert')).toBeVisible();
+      expect(screen.queryByText(receipt.policyVersion)).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Withdraw consent' })).toBeNull();
+    },
+  );
+
+  it.each([
+    [206, receipt],
+    [200, { ...receipt, guardianId: 'someone else' }],
+    [200, { ...receipt, familyId: 'another family' }],
+    [200, { ...receipt, id: 'different receipt' }],
+  ] as const)(
+    'requires a verified receipt even when the enrollment list is offline (%i, %o)',
+    async (status, consent) => {
+      mount(async (url) => {
+        if (url.includes('?')) return json({ consents: [receipt], nextCursor: null });
+        if (url.endsWith('/enrollments')) throw new TypeError('offline');
+        return json({ consent }, status);
+      });
+      await userEvent.click(await screen.findByRole('button', { name: receipt.id }));
+      expect(await screen.findByRole('alert')).toHaveTextContent('invalid_receipt_details');
+      expect(screen.queryByRole('button', { name: 'Withdraw consent' })).toBeNull();
+    },
+  );
+
+  it('checks current counts on demand and never submits the preview with withdrawal', async () => {
+    const calls: string[] = [];
+    let count = 3;
+    mount(async (url, init) => {
+      if (url.includes('/consents?')) return json({ consents: [receipt], nextCursor: null });
+      if (url.endsWith('/enrollments')) return json({ enrollments: [] });
+      if (url.endsWith('/withdrawal-preview')) {
+        calls.push(init!.method + ' ' + url);
+        expect(init?.cache).toBe('no-store');
+        expect(init?.body).toBeUndefined();
+        return json({
+          receiptId: receipt.id,
+          enrollments: 0,
+          conversions: count,
+          approvedLessons: 1,
+        });
+      }
+      if (init?.method === 'POST') {
+        calls.push('POST ' + url);
+        expect(init.body).toBeUndefined();
+        return json({
+          consent: { ...receipt, revokedAt: withdrawnAt },
+          changes: { enrollmentsRevoked: 1, conversionsCancelled: 2 },
+        });
+      }
+      return json({ consent: receipt });
+    });
+    await open();
+    expect(calls).toEqual([]);
+    await userEvent.click(screen.getByRole('button', { name: 'Check what would change' }));
+    const counts = await screen.findByText('Unfinished conversions to cancel');
+    expect(counts.nextElementSibling).toHaveTextContent('3');
+    expect(screen.getByText('Enrollments to revoke').nextElementSibling).toHaveTextContent('0');
+    expect(screen.getByText('Approved lessons to hide').nextElementSibling).toHaveTextContent('1');
+    count = 4;
+    await userEvent.click(screen.getByRole('button', { name: 'Check again' }));
+    expect(await screen.findByText('Previously 3')).toBeVisible();
+    expect(screen.getAllByText(/^Previously /)).toHaveLength(1);
+    expect(
+      (await screen.findByText('Unfinished conversions to cancel')).nextElementSibling,
+    ).toHaveTextContent('4');
+    const read = 'GET ' + target + '/withdrawal-preview';
+    expect(calls).toEqual([read, read]);
+    await userEvent.click(screen.getByRole('button', { name: 'Confirm withdrawal' }));
+    expect(await screen.findByText('Withdrawn')).toBeVisible();
+    expect(screen.getByText('Changes made by this request').parentElement).toHaveFocus();
+    expect(screen.getByText('Enrollments revoked').nextElementSibling).toHaveTextContent('1');
+    expect(screen.getByText('Conversions cancelled').nextElementSibling).toHaveTextContent('2');
+    expect(screen.getByText('Last estimate 0')).toBeVisible();
+    expect(screen.getByText('Last estimate 4')).toBeVisible();
+    expect(screen.getAllByText(/^Last estimate /)).toHaveLength(2);
+    expect(screen.queryByText('Unfinished conversions to cancel')).toBeNull();
+    expect(calls).toEqual([read, read, 'POST ' + target + '/revoke?include=changes']);
+  });
+
+  it.each([
+    { receiptId: 'someone-else' },
+    { enrollments: -1 },
+    { conversions: 0.5 },
+    { approvedLessons: '4' },
+    { approvedLessons: Number.MAX_SAFE_INTEGER + 1 },
+    { jobIds: ['private-job'] },
+  ])('discards an invalid refresh and leaves withdrawal available (%j)', async (bad) => {
+    let refresh = false;
+    mount(async (url) => {
+      if (url.includes('/consents?')) return json({ consents: [receipt], nextCursor: null });
+      if (url.endsWith('/enrollments')) return json({ enrollments: [] });
+      if (url.endsWith('/withdrawal-preview'))
+        return json({
+          receiptId: receipt.id,
+          enrollments: 1,
+          conversions: 2,
+          approvedLessons: 3,
+          ...(refresh ? bad : {}),
+        });
+      return json({ consent: receipt });
+    });
+    await open();
+    await userEvent.click(screen.getByRole('button', { name: 'Check what would change' }));
+    expect(await screen.findByText('Approved lessons to hide')).toBeVisible();
+    refresh = true;
+    await userEvent.click(screen.getByRole('button', { name: 'Check again' }));
+    expect(await screen.findByText(/counts could not be verified/)).toBeVisible();
+    expect(screen.queryByText('Approved lessons to hide')).toBeNull();
+    expect(screen.queryByText('private-job')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Confirm withdrawal' })).toBeEnabled();
+    await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(screen.getByRole('button', { name: 'Withdraw consent' })).toHaveFocus();
+  });
+
+  it('compares successive verified previews, drops stale counts and never writes', async () => {
+    let reads = 0;
+    let writes = 0;
+    const snapshots = [[2, 0, 1], [0, 1, 1], [0, 1, 1], null, [4, 2, 0], [4, 2, 0]];
+    mount(async (url, init) => {
+      if (init?.method === 'POST') writes++;
+      if (url.includes('/consents?')) return json({ consents: [receipt], nextCursor: null });
+      if (url.endsWith('/enrollments')) return json({ enrollments: [] });
+      if (url.endsWith('/withdrawal-preview')) {
+        const next = snapshots[reads++];
+        if (!next) return json({}, 503);
+        const [enrollments, conversions, approvedLessons] = next;
+        return json({ receiptId: receipt.id, enrollments, conversions, approvedLessons });
+      }
+      return json({ consent: receipt });
+    });
+    await open();
+    const check = () => userEvent.click(screen.getByRole('button', { name: /^Check / }));
+    await check();
+    expect(await screen.findByText('Approved lessons to hide')).toBeVisible();
+    expect(screen.queryByText(/^Previously /)).toBeNull();
+    await check();
+    expect(await screen.findByText('Previously 2')).toBeVisible();
+    expect(screen.getByText('Previously 0')).toBeVisible();
+    expect(screen.queryByText('Previously 1')).toBeNull();
+    await check();
+    expect(await screen.findByText(/counts are unchanged/)).toBeVisible();
+    expect(screen.queryByText(/^Previously /)).toBeNull();
+    await check();
+    expect(await screen.findByText(/counts could not be verified/)).toBeVisible();
+    await check();
+    expect(await screen.findByText('Approved lessons to hide')).toBeVisible();
+    expect(screen.queryByText(/^Previously /)).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Withdraw consent' }));
+    await check();
+    expect(await screen.findByText('Approved lessons to hide')).toBeVisible();
+    expect(screen.queryByText(/counts are unchanged/)).toBeNull();
+    expect([reads, writes]).toEqual([6, 0]);
+  });
+
+  it.each(['same', 'changed', 'failed', 'pending', 'cancelled', 'unverified'] as const)(
+    'compares only the visible estimate and confirmed changes (%s)',
+    async (scenario) => {
+      let reads = 0;
+      let writes = 0;
+      let finish!: (value: Response) => void;
+      const pending = new Promise<Response>((resolve) => (finish = resolve));
+      const estimate = {
+        receiptId: receipt.id,
+        enrollments: 3,
+        conversions: 0,
+        approvedLessons: 7,
+      };
+      mount(async (url, init) => {
+        if (url.includes('/consents?')) return json({ consents: [receipt], nextCursor: null });
+        if (url.endsWith('/enrollments')) return writes ? json({}, 503) : json({ enrollments: [] });
+        if (url.endsWith('/withdrawal-preview')) {
+          if (++reads === 1) return json(estimate);
+          return scenario === 'failed' ? json({}, 503) : pending;
+        }
+        if (init?.method === 'POST') {
+          writes++;
+          return json({
+            consent: { ...receipt, revokedAt: withdrawnAt },
+            changes: {
+              enrollmentsRevoked: scenario === 'same' ? 3 : 0,
+              conversionsCancelled: scenario === 'unverified' ? -1 : 0,
+            },
+          });
+        }
+        return json({ consent: receipt });
+      });
+      await open();
+      const click = (name: string) => userEvent.click(screen.getByRole('button', { name }));
+      await click('Check what would change');
+      await screen.findByText('Enrollments to revoke');
+      if (scenario === 'failed' || scenario === 'pending') await click('Check again');
+      if (scenario === 'cancelled') {
+        await click('Cancel');
+        await click('Withdraw consent');
+      }
+      await click('Confirm withdrawal');
+      await screen.findByRole('alert');
+      finish(json(estimate));
+      await userEvent.tab();
+      expect(screen.getByText('Withdrawn')).toBeVisible();
+      expect(writes).toBe(1);
+      if (scenario === 'changed') {
+        expect(screen.getByText('Last estimate 3')).toBeVisible();
+        expect(screen.getAllByText(/^Last estimate /)).toHaveLength(1);
+      } else expect(screen.queryByText(/^Last estimate /)).toBeNull();
+      if (scenario === 'unverified') expect(screen.queryByText('Enrollments revoked')).toBeNull();
+      await click('Refresh');
+      expect(screen.queryByText(/^Last estimate /)).toBeNull();
+    },
+  );
+
+  it('ignores a late preview after cancelling and reopening the prompt', async () => {
+    let finish!: (value: Response) => void;
+    const pending = new Promise<Response>((resolve) => {
+      finish = resolve;
+    });
+    let reads = 0;
+    mount(async (url) => {
+      if (url.includes('/consents?')) return json({ consents: [receipt], nextCursor: null });
+      if (url.endsWith('/enrollments')) return json({ enrollments: [] });
+      if (url.endsWith('/withdrawal-preview')) {
+        reads++;
+        return pending;
+      }
+      return json({ consent: receipt });
+    });
+    await open();
+    await userEvent.click(screen.getByRole('button', { name: 'Check what would change' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Checking linked work…' }));
+    expect(reads).toBe(1);
+    expect(screen.getByRole('button', { name: 'Confirm withdrawal' })).toBeEnabled();
+    await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Withdraw consent' }));
+    finish(json({ receiptId: receipt.id, enrollments: 1, conversions: 9, approvedLessons: 2 }));
+    await userEvent.tab();
+    expect(screen.getByRole('button', { name: 'Check what would change' })).toBeVisible();
+    expect(screen.queryByText('Approved lessons to hide')).toBeNull();
+  });
+
   it('sends only the confirmed scoped withdrawal and reloads enrollment states', async () => {
     let writes = 0;
     mount(async (url, init) => {
-      if (url.includes('?')) return json({ consents: [receipt], nextCursor: null });
+      if (url.includes('/consents?')) return json({ consents: [receipt], nextCursor: null });
       if (init?.method === 'POST') {
-        expect(url).toBe(target + '/revoke');
+        expect(url).toBe(target + '/revoke?include=changes');
         expect(init.headers).toMatchObject({
           'x-family-id': 'family',
           'x-guardian-id': 'guardian',
@@ -375,6 +657,78 @@ describe('withdraw an owned consent receipt', () => {
     expect(await screen.findByText('Revoked')).toBeVisible();
     expect(screen.getByText(withdrawnAt)).toBeVisible();
     expect(screen.queryByRole('button', { name: 'Withdraw consent' })).toBeNull();
+    expect(writes).toBe(1);
+  });
+
+  it.each([
+    null,
+    { enrollmentsRevoked: 2 },
+    { enrollmentsRevoked: 0, conversionsCancelled: -1 },
+    { enrollmentsRevoked: 0.5, conversionsCancelled: 2 },
+    { enrollmentsRevoked: 0, conversionsCancelled: 2, jobId: 'unexpected' },
+  ])('keeps the receipt without presenting unverified changes (%j)', async (changes) => {
+    mount(async (url, init) => {
+      if (init?.method === 'POST')
+        return json({ consent: { ...receipt, revokedAt: withdrawnAt }, changes });
+      if (url.includes('?')) return json({ consents: [receipt], nextCursor: null });
+      if (url.endsWith('/enrollments')) return json({ enrollments: [] });
+      return json({ consent: receipt });
+    });
+    await open();
+    await userEvent.click(screen.getByRole('button', { name: 'Confirm withdrawal' }));
+    expect(await screen.findByText(withdrawnAt)).toBeVisible();
+    expect(screen.queryByText('Changes made by this request')).toBeNull();
+    expect(screen.queryByText('unexpected')).toBeNull();
+  });
+
+  it('retains confirmed zero counts after a failed follow-up read and drops them on refresh', async () => {
+    let writes = 0;
+    mount(async (url, init) => {
+      if (init?.method === 'POST') {
+        writes++;
+        return json({
+          consent: { ...receipt, revokedAt: withdrawnAt },
+          changes: { enrollmentsRevoked: 0, conversionsCancelled: 0 },
+        });
+      }
+      if (url.includes('?')) return json({ consents: [receipt], nextCursor: null });
+      if (url.endsWith('/enrollments')) return writes ? json({}, 503) : json({ enrollments: [] });
+      return json({ consent: { ...receipt, revokedAt: writes ? withdrawnAt : null } });
+    });
+    await open();
+    await userEvent.click(screen.getByRole('button', { name: 'Confirm withdrawal' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Consent was withdrawn');
+    expect(screen.getByText('Conversions cancelled').nextElementSibling).toHaveTextContent('0');
+    await userEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+    expect(screen.queryByText('Changes made by this request')).toBeNull();
+    expect(writes).toBe(1);
+  });
+
+  it.each([201, 202, 206])('does not confirm a withdrawal from HTTP %i', async (status) => {
+    let writes = 0;
+    mount(async (url, init) => {
+      if (init?.method === 'POST') {
+        writes++;
+        return json(
+          {
+            consent: { ...receipt, revokedAt: withdrawnAt },
+            changes: { enrollmentsRevoked: 1, conversionsCancelled: 2 },
+          },
+          status,
+        );
+      }
+      if (url.includes('?')) return json({ consents: [receipt], nextCursor: null });
+      if (url.endsWith('/enrollments')) return json({ enrollments: [] });
+      return json({ consent: { ...receipt, revokedAt: writes ? withdrawnAt : null } });
+    });
+    await open();
+    await userEvent.click(screen.getByRole('button', { name: 'Confirm withdrawal' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('outcome is unknown');
+    expect(screen.queryByText('Withdrawn')).toBeNull();
+    expect(screen.queryByText('Changes made by this request')).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+    expect(await screen.findByText('Withdrawn')).toBeVisible();
+    expect(screen.queryByText('Changes made by this request')).toBeNull();
     expect(writes).toBe(1);
   });
 
@@ -849,6 +1203,31 @@ describe('revoke one linked enrollment', () => {
     expect(writes).toBe(1);
   });
 
+  it.each([null, '2026-11-29', '2026-11-29T12:10:00.000001Z'])(
+    'keeps a confirmed revocation separate from a conflicting reload time %s',
+    async (time) => {
+      let writes = 0;
+      mount(async (url, init) => {
+        if (url.includes('?')) return json({ consents: [receipt], nextCursor: null });
+        if (init?.method === 'POST') {
+          writes++;
+          return json({ enrollment: revoked });
+        }
+        if (url.endsWith('/enrollments'))
+          return json({
+            enrollments: [writes ? { ...revoked, revokedAt: time } : enrollment, sibling],
+          });
+        return json({ consent: receipt });
+      });
+      await open();
+      await confirm();
+      expect(await screen.findByText(/could not verify the updated enrollment list/)).toBeVisible();
+      expect(screen.getByText(revokedAt)).toBeVisible();
+      expect(screen.queryByText('sibling')).toBeNull();
+      expect(writes).toBe(1);
+    },
+  );
+
   it('keeps the confirmed time when the follow-up read fails, then refreshes without a repeat write', async () => {
     let writes = 0;
     let failRead = true;
@@ -923,6 +1302,117 @@ describe('delete a linked enrollment', () => {
     await userEvent.click(await screen.findByRole('button', { name: receipt.id }));
     await userEvent.click(await remove());
   }
+
+  it.each([
+    ['2026-11-30T01:00:00.0000010+09:00', true],
+    ['2026-11-30T01:00:00.0000020+09:00', false],
+  ] as const)(
+    'matches a confirmed deletion against %s at full precision',
+    async (time, matches) => {
+      const confirmed = '2026-11-29T16:00:00.000001Z';
+      let writes = 0;
+      let refreshed = false;
+      mount(async (url, init) => {
+        if (url.includes('?')) return json({ consents: [receipt], nextCursor: null });
+        if (init?.method === 'POST') {
+          writes++;
+          return json({ enrollment: { ...deleted, deletedAt: confirmed } });
+        }
+        if (url.endsWith('/enrollments')) {
+          const item = writes
+            ? { ...deleted, deletedAt: refreshed ? confirmed : time }
+            : { id, status: 'pending' };
+          return json({ enrollments: [item, sibling] });
+        }
+        return json({ consent: receipt });
+      });
+      await open();
+      await confirm();
+      if (matches) {
+        expect(await screen.findByText('sibling')).toBeVisible();
+        expect(screen.queryByText(/could not verify the updated enrollment list/)).toBeNull();
+      } else {
+        expect(
+          await screen.findByText(/could not verify the updated enrollment list/),
+        ).toBeVisible();
+        expect(screen.queryByText('sibling')).toBeNull();
+        expect(screen.queryByText(time)).toBeNull();
+        expect(screen.getByText(confirmed)).toBeVisible();
+        refreshed = true;
+        await userEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+        expect(await screen.findByText('sibling')).toBeVisible();
+      }
+      expect(writes).toBe(1);
+    },
+  );
+
+  it('filters locally and keeps the selection through a separate deletion', async () => {
+    const withdrawn = { ...receipt, revokedAt: receipt.grantedAt };
+    let writes = 0;
+    let reads = 0;
+    mount(async (url, init) => {
+      if (init?.method === 'POST') {
+        expect(url).toBe('/api/v1/enrollments/' + encodeURIComponent(id) + '/delete');
+        writes++;
+        return json({ enrollment: deleted });
+      }
+      reads++;
+      if (url.includes('?')) return json({ consents: [withdrawn], nextCursor: null });
+      if (url.endsWith('/enrollments'))
+        return json({
+          enrollments: [
+            writes ? deleted : { id, status: 'revoked' },
+            { ...deleted, id: 'older', deletedAt: '2026-01-08T12:00:00Z' },
+          ],
+        });
+      return json({ consent: withdrawn });
+    });
+    await userEvent.click(await screen.findByRole('button', { name: receipt.id }));
+    const filter = () => screen.findByRole('combobox', { name: 'Filter by deletion status' });
+    expect(await filter()).toHaveValue('all');
+    expect(screen.getByRole('option', { name: 'Not deleted (1)' })).toBeInTheDocument();
+    const initial = reads;
+    await userEvent.selectOptions(await filter(), 'deleted');
+    expect(screen.getByText('older')).toBeVisible();
+    expect(screen.queryByRole('button', { name: /Delete enrollment/ })).toBeNull();
+    await userEvent.selectOptions(await filter(), 'remaining');
+    expect(screen.queryByText('older')).toBeNull();
+    await userEvent.click(await remove());
+    await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(await remove()).toHaveFocus();
+    expect(await filter()).toHaveValue('remaining');
+    expect([reads, writes]).toEqual([initial, 0]);
+    await userEvent.click(await remove());
+    await confirm();
+    expect(await screen.findByText('All linked enrollments are marked as deleted.')).toBeVisible();
+    expect(await filter()).toHaveValue('remaining');
+    expect(screen.getByRole('option', { name: 'Deleted (2)' })).toBeInTheDocument();
+    expect(screen.getByText(deletedAt).closest('[role="status"]')).toHaveFocus();
+    await userEvent.selectOptions(await filter(), 'deleted');
+    expect(screen.getByText('older')).toBeVisible();
+    expect(screen.getByText(id)).toBeVisible();
+    expect(writes).toBe(1);
+    await userEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+    expect(await filter()).toHaveValue('all');
+  });
+
+  it.each([
+    { rows: [deleted, { id, status: 'revoked' }], status: 200 },
+    { rows: [{ id: ' ', status: 'revoked' }], status: 200 },
+    { rows: [{ id, status: 'revoked', deletedAt }], status: 200 },
+    { rows: [deleted], status: 206 },
+  ])('withholds ambiguous enrollment counts and actions %j', async ({ rows, status }) => {
+    const withdrawn = { ...receipt, revokedAt: receipt.grantedAt };
+    mount(async (url) => {
+      if (url.includes('?')) return json({ consents: [withdrawn], nextCursor: null });
+      if (url.endsWith('/enrollments')) return json({ enrollments: rows }, status);
+      return json({ consent: withdrawn });
+    });
+    await userEvent.click(await screen.findByRole('button', { name: receipt.id }));
+    expect(await screen.findByRole('alert')).toBeVisible();
+    expect(screen.queryByRole('combobox', { name: 'Filter by deletion status' })).toBeNull();
+    expect(screen.queryByText(id)).toBeNull();
+  });
 
   it('can cancel on a withdrawn receipt and retry a cleanup failure for the selected enrollment only', async () => {
     let writes = 0;

@@ -62,11 +62,25 @@ The filter stays on this device and applies to **Open next match**. Opening a jo
 
 ## Inspect consent and linked enrollments
 
+**Check again** shows the previous value beneath each changed count. If all three counts match the previous check, the preview says so. Equal totals can still refer to different lessons or enrollments. The comparison uses only the last two successful reads in this prompt. A failed read or closing the prompt clears the comparison.
+
+If the receipt is verified but the linked list is unavailable or incomplete, you can still withdraw active consent. **Refresh** to try loading the list again. Enrollment actions and counts stay hidden until a complete list is available. If access is denied or the receipt cannot be verified, no withdrawal action appears.
+
+After choosing **Withdraw consent**, select **Check what would change** to see how many enrollments, unfinished conversions and approved lessons are affected. **Check again** refreshes the counts. This check is optional. A failed refresh clears earlier results. **Cancel** discards the preview and returns focus to **Withdraw consent**. Only **Confirm withdrawal** sends the withdrawal request.
+
+On successful withdrawal, the confirmation shows the counts of enrollments revoked and conversions cancelled by that request. If a count differs from the last visible estimate, the receipt shows that estimate below the confirmed number. A pending, failed or cancelled check leaves no estimate. An unavailable summary never invalidates a confirmed receipt. Refreshing the receipt discards the summary and estimates. No lesson removal count is inferred from the earlier preview.
+
+Only a verified HTTP 200 withdrawal receipt confirms completion. If the service accepts the request but does not confirm completion, use **Refresh** to check the recorded status before trying again. This read does not repeat the withdrawal.
+
+On a withdrawn receipt, **Filter by deletion status** shows all linked enrollments, those not deleted, or those marked as deleted. The counts describe the latest complete enrollment list. They do not establish whether a sample was stored. Switching views sends no requests. **Delete enrollment** still requires its own confirmation. Cancelling preserves your filter. After a confirmed deletion, the refreshed counts reflect the returned list. **Refresh** resets the filter to all enrollments.
+
 With the local demo settings above, open **Consent & enrollment** and select `demo-consent`. Its details show the policy version, consent date, agreed purposes and current statuses of linked enrollments. The seeded receipt links to `demo-enrollment`. Choose **Withdraw consent** to review the effect on that receipt, then cancel or choose **Confirm withdrawal**. The local service revokes linked enrollments and cancels their unfinished conversions. The client shows the returned withdrawal time and reads the updated enrollment statuses. If the response is lost, use **Refresh** to check the receipt before trying again. **Older receipts** and **Newer receipts** move through the guardian’s history ten receipts at a time. The Japanese view is available in the language selector.
 
 History lists the newest grants first, with receipt IDs in ascending order for equal grant times. A page that repeats an earlier receipt or breaks this order stays hidden. Use **Refresh** to read that page again, or go back to newer receipts. Changing the status filter starts a new history.
 
 ### Revoke one enrollment
+
+After revocation or deletion, the updated list must match the confirmed time, even for fractions of a second. Equivalent time zones are accepted. If the times disagree or the list is unavailable, the original confirmation stays on screen. Choose **Refresh** to read the latest receipt without sending the action again.
 
 Open the consent receipt and choose **Revoke enrollment** beside the pending or active enrollment you want to stop. Check its ID, then cancel or choose **Confirm enrollment revocation**. The local service cancels unfinished conversions for this enrollment. The receipt and sibling enrollments keep their current status. A confirmed response shows the original revocation time and reloads the receipt with the latest enrollment statuses. If the confirmation or the follow-up read is interrupted, use **Refresh** to check the receipt.
 

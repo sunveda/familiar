@@ -277,6 +277,19 @@ test('the published guardian API contract describes the running HTTP service', a
       await (await fetch(origin + '/consent-policy', { headers: owner })).json(),
     );
     const encoded = encodeURIComponent(own.id);
+    const previewPath = '/consents/{id}/withdrawal-preview';
+    const previewUrl = '/consents/' + encoded + '/withdrawal-preview';
+    await check(previewPath, previewUrl, 401, {});
+    await check(previewPath, previewUrl, 404, { ...owner, 'x-guardian-id': 'other' });
+    await check(previewPath, previewUrl, 404, { ...owner, 'x-family-id': 'other' });
+    await check(previewPath, '/consents/older/withdrawal-preview', 404);
+    await check(previewPath, '/consents/%ZZ/withdrawal-preview', 400);
+    assert.deepEqual(await check(previewPath, previewUrl, 200), {
+      receiptId: own.id,
+      enrollments: 0,
+      conversions: 0,
+      approvedLessons: 0,
+    });
     assert.deepEqual(await check('/consents', '/consents?limit=1', 200), {
       consents: [own],
       nextCursor: own.id,
@@ -799,12 +812,23 @@ test('the published guardian API contract describes the running HTTP service', a
     assert.equal(store.getConsent(own.id)?.revokedAt, null);
     const encodedRevocation = await check(
       revokePath,
-      '/consents/' + encoded + '/revoke',
+      '/consents/' + encoded + '/revoke?include=changes',
       200,
       owner,
       'post',
     );
     assert.equal(encodedRevocation.consent.id, own.id);
+    // The other enrollment was revoked separately before withdrawing this receipt.
+    assert.deepEqual(encodedRevocation.changes, { enrollmentsRevoked: 1, conversionsCancelled: 1 });
+    const repeat = (suffix: string) =>
+      check(revokePath, '/consents/' + encoded + '/revoke' + suffix, 200, owner, 'post');
+    const onlyReceipt = { consent: encodedRevocation.consent };
+    assert.deepEqual(await repeat('?include=changes'), {
+      ...onlyReceipt,
+      changes: { enrollmentsRevoked: 0, conversionsCancelled: 0 },
+    });
+    assert.deepEqual(await repeat(''), onlyReceipt);
+    assert.deepEqual(await repeat('?include=changes&include=changes'), onlyReceipt);
     assert.equal(store.getEnrollment('bound /同')?.status, 'revoked');
     assert.equal(store.getJob('unfinished')?.status, 'cancelled');
     const withdrawnEnrollment = await check('/enrollments/{id}', enrollmentPath, 200);
@@ -839,6 +863,8 @@ test('the published guardian API contract describes the running HTTP service', a
     );
     for (const id of ['wrong-owner-link', 'wrong-family-link', 'separate-receipt'])
       assert.ok(!linked.some((row) => row.id === id));
+    assert.deepEqual(await repeat('?include=changes'), onlyReceipt);
+    assert.equal(store.getEnrollment('wrong-family-link')?.status, 'pending');
   } finally {
     server.closeAllConnections();
     await new Promise<void>((resolve, reject) =>

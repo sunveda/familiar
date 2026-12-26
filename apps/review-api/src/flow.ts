@@ -20,7 +20,7 @@ import {
   type Job,
 } from '../../../packages/shared/src/index';
 
-import { reviewEvidence } from './approved-lessons';
+import { eligibleLessons, reviewEvidence } from './approved-lessons';
 import { currentLessonConsent, refuseChangedLesson } from './prepare-demo-review';
 import type { ReviewStore } from './store';
 
@@ -196,6 +196,38 @@ export function convertMayRunAfterEnrollment(
   return convertJobMayRun(convertProbeJob(enrollment), enrollment, consent);
 }
 
+function wouldCancel(job: Job, boundIds: ReadonlySet<string>): boolean {
+  return (
+    job.kind === 'convert' &&
+    !!job.targetEnrollmentId &&
+    boundIds.has(job.targetEnrollmentId) &&
+    (job.status === 'queued' || job.status === 'running' || job.status === 'needs_review')
+  );
+}
+
+/** Advisory only. Never reuse this snapshot to execute a withdrawal. */
+export function previewConsentWithdrawal(store: ReviewStore, consent: ConsentRecord) {
+  if (consent.revokedAt !== null) return;
+  const boundIds = new Set<string>();
+  let enrollments = 0;
+  for (const item of store.listEnrollmentsByConsent(consent.id)) {
+    if (item.familyId !== consent.familyId) continue;
+    // Do not reveal another guardian's activity if a binding is inconsistent.
+    if (item.guardianId !== consent.guardianId) return;
+    boundIds.add(item.id);
+    if (item.status === 'active' || item.status === 'pending') enrollments++;
+  }
+  const eligible = eligibleLessons(store, consent.familyId);
+  let conversions = 0;
+  let approvedLessons = 0;
+  for (const job of store.listJobs(consent.familyId)) {
+    if (wouldCancel(job, boundIds)) conversions++;
+    if (job.targetEnrollmentId && boundIds.has(job.targetEnrollmentId) && eligible.has(job.id))
+      approvedLessons++;
+  }
+  return { receiptId: consent.id, enrollments, conversions, approvedLessons };
+}
+
 function cancelEnrollmentJobs(
   store: ReviewStore,
   familyId: FamilyId,
@@ -205,10 +237,7 @@ function cancelEnrollmentJobs(
 ): string[] {
   const cancelledJobIds: string[] = [];
   for (const job of store.listJobs(familyId)) {
-    if (job.kind !== 'convert' || !job.targetEnrollmentId || !boundIds.has(job.targetEnrollmentId))
-      continue;
-    if (job.status !== 'queued' && job.status !== 'running' && job.status !== 'needs_review')
-      continue;
+    if (!wouldCancel(job, boundIds)) continue;
     store.putJob({ ...job, status: 'cancelled', updatedAt: at, errorCode: reason });
     cancelledJobIds.push(job.id);
   }

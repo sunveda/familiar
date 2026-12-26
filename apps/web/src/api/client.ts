@@ -3,6 +3,7 @@ import { isExternalSourceRef } from '../../../../packages/shared/src/source-ref'
 import {
   compareNewestFirst,
   recordedPosition,
+  sameRecordedInstant,
   type RecordedPosition,
 } from '../../../../packages/shared/src/recorded-position';
 import { hasValidLocalClock } from '../../../../packages/shared/src/local-clock';
@@ -26,6 +27,10 @@ import type {
 const receiptDateTime = fullFormats['date-time'] as { validate: (value: string) => boolean };
 function isReceiptTime(value: unknown): value is string {
   return typeof value === 'string' && receiptDateTime.validate(value) && hasValidLocalClock(value);
+}
+
+export function matchesConfirmedTime(value: unknown, confirmed: string | null): boolean {
+  return confirmed !== null && isReceiptTime(value) && sameRecordedInstant(value, confirmed);
 }
 
 /** Thrown for any non-2xx response or refused request. `code` mirrors the server `error` field. */
@@ -69,12 +74,26 @@ export interface ReviewSummary {
   approved: number;
 }
 
+export interface WithdrawalChanges {
+  enrollmentsRevoked: number;
+  conversionsCancelled: number;
+}
+
+export interface WithdrawalPreview {
+  receiptId: string;
+  enrollments: number;
+  conversions: number;
+  approvedLessons: number;
+}
+
 export interface ReviewApiClient {
+  previewWithdrawal(id: string): Promise<WithdrawalPreview>;
   reviewSummary(): Promise<ReviewSummary>;
   health(): Promise<{ ok: boolean; service: string }>;
   consentPolicy(): Promise<ConsentPolicy>;
   grantConsent(version: string, scopes: ConsentScope[], key: string): Promise<ConsentRecordView>;
   listReceipts(anchors: readonly ReceiptAnchor[], status?: ReceiptStatus): Promise<ConsentPage>;
+  getReceipt(id: string): Promise<ConsentRecordView>;
   receiptDetails(
     id: string,
   ): Promise<{ consent: ConsentRecordView; enrollments: EnrollmentView[] }>;
@@ -82,7 +101,7 @@ export interface ReviewApiClient {
   deleteLinkedEnrollment(id: string): Promise<string>;
   revokeLinkedEnrollment(id: string): Promise<string>;
   startEnrollment(consentId: string, key: string): Promise<EnrollmentView>;
-  withdrawReceipt(id: string): Promise<ConsentRecordView>;
+  withdrawReceipt(id: string): Promise<{ consent: ConsentRecordView; changes?: WithdrawalChanges }>;
   listReceiptEnrollments(id: string): Promise<EnrollmentView[]>;
   activeEnrollmentIds(): Promise<string[]>;
   queueConversion(sourceId: string, targetEnrollmentId: string, key: string): Promise<string>;
@@ -307,18 +326,27 @@ export function createReviewApiClient(opts: ClientOptions): ReviewApiClient {
     return receipt;
   }
 
+  async function getReceipt(id: string) {
+    const record = await request('GET', '/v1/consents/' + enc(id));
+    if (record.status !== 200) throw new ApiError(502, 'invalid_receipt_details', null);
+    return readReceipt(record.body, id);
+  }
+
   async function listReceiptEnrollments(id: string) {
     const result = await request('GET', '/v1/consents/' + enc(id) + '/enrollments');
     const enrollments = (result.body as { enrollments?: EnrollmentView[] } | null)?.enrollments;
     if (
+      result.status !== 200 ||
       !Array.isArray(enrollments) ||
       !enrollments.every(
         (item) =>
           item &&
           typeof item.id === 'string' &&
+          item.id.trim() &&
           ['pending', 'active', 'revoked', 'deleted'].includes(item.status) &&
-          (item.status !== 'deleted' || isReceiptTime(item.deletedAt)),
-      )
+          (item.status === 'deleted' ? isReceiptTime(item.deletedAt) : item.deletedAt == null),
+      ) ||
+      new Set(enrollments.map((item) => item.id)).size !== enrollments.length
     )
       throw new ApiError(502, 'invalid_receipt_details', null);
     return enrollments;
@@ -485,13 +513,14 @@ export function createReviewApiClient(opts: ClientOptions): ReviewApiClient {
         throw new ApiError(502, 'invalid_receipt_list', null);
       return page;
     },
+    getReceipt,
     listReceiptEnrollments,
     async receiptDetails(id) {
-      const [record, enrollments] = await Promise.all([
-        request('GET', '/v1/consents/' + enc(id)),
+      const [consent, enrollments] = await Promise.all([
+        getReceipt(id),
         listReceiptEnrollments(id),
       ]);
-      return { consent: readReceipt(record.body, id), enrollments };
+      return { consent, enrollments };
     },
     async startEnrollment(consentId, key) {
       if (!consentId.trim() || !key.trim())
@@ -560,11 +589,40 @@ export function createReviewApiClient(opts: ClientOptions): ReviewApiClient {
         throw new ApiError(502, 'invalid_revocation_receipt', null);
       return item.revokedAt;
     },
+    async previewWithdrawal(id) {
+      const { status, body } = await request(
+        'GET',
+        '/v1/consents/' + enc(id) + '/withdrawal-preview',
+      );
+      const counts = body as WithdrawalPreview | null;
+      if (
+        status !== 200 ||
+        !counts ||
+        counts.receiptId !== id ||
+        Object.keys(counts).length !== 4 ||
+        ![counts.enrollments, counts.conversions, counts.approvedLessons].every(
+          (n) => Number.isSafeInteger(n) && n >= 0,
+        )
+      )
+        throw new ApiError(502, 'invalid_withdrawal_preview', null);
+      return counts;
+    },
     async withdrawReceipt(id) {
-      const record = await request('POST', '/v1/consents/' + enc(id) + '/revoke');
+      const record = await request('POST', '/v1/consents/' + enc(id) + '/revoke?include=changes');
+      if (record.status !== 200) throw new ApiError(502, 'invalid_withdrawal_receipt', null);
       const receipt = readReceipt(record.body, id);
       if (receipt.revokedAt === null) throw new ApiError(502, 'invalid_withdrawal_receipt', null);
-      return receipt;
+      // A confirmed receipt is authoritative even if the optional counts are unavailable.
+      const changes = (record.body as { changes?: WithdrawalChanges }).changes;
+      if (
+        changes &&
+        Object.keys(changes).length === 2 &&
+        [changes.enrollmentsRevoked, changes.conversionsCancelled].every(
+          (n) => Number.isSafeInteger(n) && n >= 0,
+        )
+      )
+        return { consent: receipt, changes };
+      return { consent: receipt };
     },
     async activeEnrollmentIds() {
       const { body } = await request('GET', '/v1/enrollments');

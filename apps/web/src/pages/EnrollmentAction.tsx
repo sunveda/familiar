@@ -37,7 +37,12 @@ export const operationCopy = {
     done: 'consent.deletedOne',
   },
 } as const;
-type Result = { at: string | null } | { error: unknown } | 'cleanupFailed' | 'unknown' | 'sending';
+type Result =
+  | { at: string | null; refreshNeeded?: boolean }
+  | { error: unknown }
+  | 'cleanupFailed'
+  | 'unknown'
+  | 'sending';
 
 export function focusControl(element: HTMLElement | null) {
   element?.focus();
@@ -53,7 +58,7 @@ export function EnrollmentAction({
   client: ReviewApiClient;
   operation: EnrollmentOperation;
   cancel: () => void;
-  complete: (at: string | null) => Promise<void>;
+  complete: (at: string | null) => Promise<boolean>;
   setSubmitting: (busy: boolean) => void;
 }) {
   const { t } = useI18n();
@@ -73,7 +78,8 @@ export function EnrollmentAction({
       else if (operation.action === 'revoke') at = await client.revokeLinkedEnrollment(id);
       else at = await client.deleteLinkedEnrollment(id);
       setResult({ at });
-      await complete(at);
+      // A read failure cannot undo the server's confirmed write.
+      if (!(await complete(at).catch(() => false))) setResult({ at, refreshNeeded: true });
     } catch (error) {
       if (
         action === 'delete' &&
@@ -125,8 +131,9 @@ export function EnrollmentAction({
     );
   if (result)
     return (
-      <p role="status" ref={focusControl} tabIndex={-1}>
+      <p className="enrollment-confirmation" role="status" ref={focusControl} tabIndex={-1}>
         {t(copy.done, { id })} {result.at && <time dateTime={result.at}>{result.at}</time>}
+        {result.refreshNeeded && <span>{t('consent.refreshConfirmed')}</span>}
       </p>
     );
   return (

@@ -167,6 +167,37 @@ td {
   margin: 0;
 }
 
+.review-detail .withdrawal-impact {
+  grid-template-columns: minmax(0, 1fr) fit-content(40%);
+  align-items: baseline;
+}
+.withdrawal-impact dd {
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+}
+.withdrawal-impact small {
+  display: block;
+  color: #555;
+}
+
+.enrollment-confirmation {
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+.enrollment-confirmation time {
+  display: block;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.enrollment-confirmation span {
+  display: block;
+  text-wrap: wrap;
+  margin-block-start: 0.75rem;
+  padding: 0.75rem;
+  background: #fff;
+  border-inline-start: 0.25rem solid #975000;
+}
+
 .grant-options label {
   display: flex;
   align-items: center;

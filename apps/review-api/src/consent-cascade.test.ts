@@ -12,7 +12,7 @@ import {
   type Job,
 } from '../../../packages/shared/src/index';
 
-import { revokeConsentInStore } from './flow';
+import { approveJob, previewConsentWithdrawal, revokeConsentInStore } from './flow';
 import { createMemoryStore } from './store';
 
 const at = '2026-01-01T00:00:00.000Z';
@@ -197,5 +197,79 @@ describe('revokeConsentInStore cascade', () => {
     assert.equal(result.ok, true);
     assert.equal(store.getEnrollment('enr_1')?.status, 'revoked');
     assert.equal(store.getConsent('cns_1')?.revokedAt, later);
+  });
+});
+
+describe('preview a receipt withdrawal', () => {
+  test('counts only new revocations, cancellable conversions and eligible lessons without writing', () => {
+    const receipt = consent();
+    const make = (id: string, status: Job['status'], target = 'enr_1'): Job => ({
+      ...convertJob(target),
+      id,
+      status,
+    });
+    const store = createMemoryStore({
+      consents: [receipt, consent({ id: 'other' })],
+      enrollments: [
+        enrollment(),
+        enrollment({ id: 'pending', status: 'pending', artifactRef: null }),
+        enrollment({ id: 'prior', status: 'revoked', revokedAt: at }),
+        enrollment({ id: 'gone', status: 'deleted', deletedAt: at, artifactRef: null }),
+        enrollment({ id: 'unrelated', consentRecordId: 'other' }),
+        enrollment({ id: 'elsewhere', familyId: 'not-here' }),
+      ],
+      jobs: [
+        make('waiting', 'queued'),
+        make('working', 'running'),
+        make('review', 'needs_review'),
+        make('stale', 'queued', 'prior'),
+        make('denied', 'rejected'),
+        make('hidden', 'approved'),
+        make('visible', 'needs_review'),
+        make('unrelated-job', 'queued', 'unrelated'),
+        { ...make('foreign', 'running'), familyId: 'not-here' },
+        make('foreign-binding', 'queued', 'elsewhere'),
+        { ...make('source', 'queued'), kind: 'ingest' },
+      ],
+    });
+    assert.equal(approveJob(store, 'visible', later, 'grd_1', 'fam_1').ok, true);
+    const before = structuredClone([
+      store.listJobs('fam_1'),
+      store.listEnrollmentsByConsent(receipt.id),
+      store.intendedAudits(),
+      store.getConsent(receipt.id),
+    ]);
+    assert.deepEqual(previewConsentWithdrawal(store, receipt), {
+      receiptId: receipt.id,
+      enrollments: 2,
+      conversions: 4,
+      approvedLessons: 1,
+    });
+    assert.deepEqual(
+      [
+        store.listJobs('fam_1'),
+        store.listEnrollmentsByConsent(receipt.id),
+        store.intendedAudits(),
+        store.getConsent(receipt.id),
+      ],
+      before,
+    );
+    store.putJob(make('arrived-after-preview', 'queued'));
+    const result = revokeConsentInStore(store, receipt.id, latest, 'grd_1', 'fam_1');
+    assert.ok(result.ok);
+    assert.equal(result.value.revokedEnrollments.length, 2);
+    assert.deepEqual(result.value.cancelledJobIds.sort(), [
+      'arrived-after-preview',
+      'review',
+      'stale',
+      'waiting',
+      'working',
+    ]);
+    assert.equal(store.getJob('visible')?.status, 'approved');
+    assert.equal(previewConsentWithdrawal(store, result.value.consent), undefined);
+  });
+  test('does not disclose a count when a linked enrollment belongs to another guardian', () => {
+    const store = createMemoryStore({ enrollments: [enrollment({ guardianId: 'other' })] });
+    assert.equal(previewConsentWithdrawal(store, consent()), undefined);
   });
 });

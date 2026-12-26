@@ -172,6 +172,8 @@ export const en = {
   'consent.deleteOneUnknown':
     'Deletion of {id} could not be confirmed. Use Refresh to check its current status.',
   'consent.deletedOne': 'Enrollment {id} was deleted at',
+  'consent.refreshConfirmed':
+    'We could not verify the updated enrollment list. Choose Refresh to check again without repeating the action.',
   'consent.cleanupFailed':
     'Sample cleanup for {id} is incomplete. Retry cleanup to finish deleting this enrollment.',
   'consent.retryCleanup': 'Retry cleanup for {id}',
@@ -213,11 +215,22 @@ export const en = {
   'consent.withdrawnReceipts': 'Withdrawn receipts',
   'consent.noMatchingReceipts': 'No receipts match this status.',
   'consent.withdrawnAt': 'Withdrawn on',
+  'consent.confirmedChanges': 'Changes made by this request',
+  'consent.revokedCount': 'Enrollments revoked',
+  'consent.cancelledCount': 'Conversions cancelled',
   'consent.withdrawn': 'Withdrawn',
   'consent.active': 'Active',
   'consent.policy': 'Policy version',
   'consent.scopes': 'Agreed purposes',
   'consent.linked': 'Linked enrollments',
+  'consent.separateDeletion':
+    'Withdrawal stops use of these enrollments. Deleting an enrollment and its sample is a separate choice.',
+  'consent.deletionFilter': 'Filter by deletion status',
+  'consent.allLinked': 'All enrollments ({count})',
+  'consent.remainingLinked': 'Not deleted ({count})',
+  'consent.deletedLinked': 'Deleted ({count})',
+  'consent.noneRemaining': 'All linked enrollments are marked as deleted.',
+  'consent.noneDeleted': 'No linked enrollments are marked as deleted.',
   'consent.noLinked': 'No enrollments use this receipt.',
   'consent.loading': 'Loading consent records…',
   'consent.refresh': 'Refresh',
@@ -225,10 +238,24 @@ export const en = {
   'consent.withdrawPrompt': 'Withdraw consent for receipt {id}?',
   'consent.withdrawEffect':
     'This revokes the enrollments linked to this receipt and cancels their unfinished conversions in the local review service.',
+  'consent.previewImpact': 'Check what would change',
+  'consent.refreshImpact': 'Check again',
+  'consent.checkingImpact': 'Checking linked work…',
+  'consent.previousCount': 'Previously {count}',
+  'consent.lastEstimate': 'Last estimate {count}',
+  'consent.countsUnchanged': 'All three counts are unchanged since the last check.',
+  'consent.impactUnavailable': 'The counts could not be verified. You can still withdraw consent.',
+  'consent.impactSnapshot':
+    'Current counts can change before you confirm. Approved lessons would leave the family list. Their review history stays recorded.',
+  'consent.impactEnrollments': 'Enrollments to revoke',
+  'consent.impactConversions': 'Unfinished conversions to cancel',
+  'consent.impactLessons': 'Approved lessons to hide',
   'consent.withdrawConfirm': 'Confirm withdrawal',
   'consent.withdrawing': 'Withdrawing consent…',
   'consent.withdrawalUnknown':
     'The withdrawal outcome is unknown. Refresh this receipt to check its current status before trying again.',
+  'consent.linkedReadFailed':
+    'Linked enrollments are unavailable. You can still withdraw consent. Refresh to manage enrollments.',
   'consent.linkedUnavailable':
     'Consent was withdrawn. Refresh to load the current enrollment statuses.',
   'consent.pending': 'Pending',
@@ -564,6 +591,8 @@ export const ja: Record<MessageKey, string> = {
   'consent.deleteOneUnknown':
     '登録 {id} の削除を確認できませんでした。「更新」で現在の状態を確認してください。',
   'consent.deletedOne': '登録 {id} の削除日時',
+  'consent.refreshConfirmed':
+    '更新後の登録一覧を確認できませんでした。「再読み込み」で、操作を繰り返さずに最新の状態を確認できます。',
   'consent.cleanupFailed':
     '登録 {id} のサンプルの削除が完了していません。削除を再試行してください。',
   'consent.retryCleanup': '登録 {id} の削除を再試行',
@@ -606,11 +635,22 @@ export const ja: Record<MessageKey, string> = {
   'consent.withdrawnReceipts': '撤回済みの記録',
   'consent.noMatchingReceipts': 'この状態に該当する同意記録はありません。',
   'consent.withdrawnAt': '撤回日時',
+  'consent.confirmedChanges': '今回の撤回による変更',
+  'consent.revokedCount': '無効にした登録',
+  'consent.cancelledCount': '取り消した変換',
   'consent.withdrawn': '撤回済み',
   'consent.active': '有効',
   'consent.policy': 'ポリシーの版',
   'consent.scopes': '同意した目的',
   'consent.linked': 'この同意に紐づく登録',
+  'consent.separateDeletion':
+    '同意の撤回により、これらの登録の利用は停止されます。登録とサンプルを削除するには、別途操作が必要です。',
+  'consent.deletionFilter': '削除状況で絞り込む',
+  'consent.allLinked': 'すべての登録（{count}件）',
+  'consent.remainingLinked': '未削除（{count}件）',
+  'consent.deletedLinked': '削除済み（{count}件）',
+  'consent.noneRemaining': '紐づく登録はすべて削除済みです。',
+  'consent.noneDeleted': '削除済みの登録はありません。',
   'consent.noLinked': 'この同意に紐づく登録はありません。',
   'consent.loading': '同意記録を読み込み中…',
   'consent.refresh': '再読み込み',
@@ -618,10 +658,24 @@ export const ja: Record<MessageKey, string> = {
   'consent.withdrawPrompt': '同意記録 {id} の同意を撤回しますか？',
   'consent.withdrawEffect':
     'この同意に紐づく登録が無効になり、ローカルのレビューサービスで未完了の変換が取り消されます。',
+  'consent.previewImpact': '撤回の影響を確認',
+  'consent.refreshImpact': 'もう一度確認',
+  'consent.checkingImpact': '関連する処理を確認中…',
+  'consent.previousCount': '前回は{count}件',
+  'consent.lastEstimate': '直前の見込みは{count}件',
+  'consent.countsUnchanged': '前回の確認から3項目の件数に変更はありません。',
+  'consent.impactUnavailable': '件数を確認できませんでした。このまま同意を撤回することもできます。',
+  'consent.impactSnapshot':
+    '確定前に件数が変わる場合があります。対象の承認済みレッスンは家族の一覧から消えますが、レビュー履歴は残ります。',
+  'consent.impactEnrollments': '無効になる登録',
+  'consent.impactConversions': '取り消される未完了の変換',
+  'consent.impactLessons': '非表示になる承認済みレッスン',
   'consent.withdrawConfirm': '撤回を確定',
   'consent.withdrawing': '同意を撤回しています…',
   'consent.withdrawalUnknown':
     '撤回の結果を確認できませんでした。再度操作する前に、同意記録を再読み込みして現在の状態を確認してください。',
+  'consent.linkedReadFailed':
+    '関連する登録を読み込めません。同意の撤回はできます。登録を管理するには再読み込みしてください。',
   'consent.linkedUnavailable': '同意は撤回されました。再読み込みして登録の状態を確認してください。',
   'consent.pending': '登録待ち',
   'consent.revoked': '無効化済み',
