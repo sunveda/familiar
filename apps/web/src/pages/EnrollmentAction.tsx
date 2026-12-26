@@ -12,12 +12,13 @@ export type EnrollmentOperation = EnrollmentSelection & {
   action: 'activate' | 'revoke' | 'delete';
 };
 
-export function EnrollmentCreated({ at }: { at: unknown }) {
+export function EnrollmentTime({ at, event }: { at: unknown; event: 'created' | 'revoked' }) {
   const { t } = useI18n();
   if (!isReceiptTime(at)) return null;
   return (
     <span>
-      {t('consent.enrollmentCreated')} <time dateTime={at}>{at}</time>
+      {t(event === 'created' ? 'consent.enrollmentCreated' : 'consent.enrollmentRevoked')}{' '}
+      <time dateTime={at}>{at}</time>
     </span>
   );
 }
@@ -95,9 +96,10 @@ export function EnrollmentAction({
   const { id, action } = operation;
   const descriptionId = useId();
   const description = (
-    <p id={descriptionId}>
+    <p className="enrollment-history" id={descriptionId}>
       <span>{t(enrollmentTypeKey(operation.modality))}</span>{' '}
-      <EnrollmentCreated at={operation.createdAt} />
+      <EnrollmentTime event="created" at={operation.createdAt} />{' '}
+      <EnrollmentTime event="revoked" at={operation.revokedAt} />
     </p>
   );
   const copy = operationCopy[action];

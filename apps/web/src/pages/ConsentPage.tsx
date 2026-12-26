@@ -21,7 +21,7 @@ import { useSettings } from '../settings-context';
 import { ConsentGrant } from './ConsentGrant';
 import {
   EnrollmentAction,
-  EnrollmentCreated,
+  EnrollmentTime,
   enrollmentTypeKey,
   focusControl,
   operationCopy,
@@ -64,7 +64,12 @@ function enrollmentOperations(
 ): EnrollmentOperation[] {
   if (item.status === 'deleted') return [];
   const actions: EnrollmentOperation[] = [];
-  const selected = { id: item.id, modality: item.modality, createdAt: item.createdAt };
+  const selected = {
+    id: item.id,
+    modality: item.modality,
+    createdAt: item.createdAt,
+    revokedAt: item.status === 'revoked' ? item.revokedAt : null,
+  };
   if (
     item.status === 'pending' &&
     item.id.trim() &&
@@ -529,7 +534,12 @@ function ReceiptResults({
               <span>{item.id}</span>
               <span>{t(`consent.${item.status}`)}</span>
               <span>{t(enrollmentTypeKey(item.modality))}</span>
-              <EnrollmentCreated at={item.createdAt} />
+              <EnrollmentTime event="created" at={item.createdAt} />
+              {(item.status === 'revoked' || item.status === 'deleted') &&
+                !(completed?.action === 'revoke' && completed.id === item.id) &&
+                !matchesConfirmedTime(item.revokedAt, item.deletedAt ?? null) && (
+                  <EnrollmentTime event="revoked" at={item.revokedAt} />
+                )}
               {item.status === 'deleted' &&
                 item.deletedAt &&
                 !(completed?.action === 'delete' && completed.id === item.id) && (
