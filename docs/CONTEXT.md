@@ -31,6 +31,8 @@ Repo: https://github.com/sunveda/familiar
 
 ## Current status (2026-12-26)
 
+- After [#143](https://github.com/sunveda/familiar/pull/143), leaving the review tab clears unsubmitted choices. Returning checks the job, preview eligibility and any known decision receipt. A pending submission finishes before that check and is never resent automatically.
+
 - After [#142](https://github.com/sunveda/familiar/pull/142), switching away from the local approved catalog clears its rows. Returning rechecks current eligibility on the same page or search. Late responses from before the switch are ignored.
 
 - After [#141](https://github.com/sunveda/familiar/pull/141), returning from a decision checks the source and exact approval time before restoring focus. A reused job ID with conflicting metadata hides the catalog response until a successful retry or a new selection.

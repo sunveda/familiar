@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { ReviewPage } from './ReviewPage';
@@ -1708,6 +1708,35 @@ describe('catalog checks after approval', () => {
     expect(requests.at(-1)).toBe('POST ' + detail + '/approve');
     return { requests, click };
   }
+  it('hides approval details while away and rechecks the listing once on return', async () => {
+    const hidden = vi.spyOn(document, 'hidden', 'get');
+    try {
+      const { requests, click } = await approve(
+        [readback, { ...readback, catalogStatus: 'not_listed' }],
+        'ja',
+      );
+      await click('一覧への掲載状況を確認');
+      await screen.findByText(/一覧にありました/);
+      hidden.mockReturnValue(true);
+      fireEvent(document, new Event('visibilitychange'));
+      expect(screen.queryByText(/一覧にありました|approval-712/)).toBeNull();
+      fireEvent(window, new Event('pagehide'));
+      hidden.mockReturnValue(false);
+      fireEvent(document, new Event('visibilitychange'));
+      expect(requests.filter((request) => request === 'GET ' + detail)).toHaveLength(2);
+      fireEvent(window, new Event('pageshow'));
+      await screen.findByText(/一覧にありませんでした/);
+      expect(requests.slice(-3)).toEqual([
+        'POST ' + detail + '/approve',
+        'GET ' + detail,
+        'GET ' + detail,
+      ]);
+      expect(screen.getByText(/approval-712/)).toBeVisible();
+    } finally {
+      hidden.mockRestore();
+    }
+  });
+
   it.each(['en', 'ja'] as const)(
     'checks the current listing without repeating approval or requesting a new preview in %s',
     async (locale) => {
@@ -1758,5 +1787,173 @@ describe('catalog checks after approval', () => {
       'POST ' + detail + '/approve',
       ...Array(3).fill('GET ' + detail),
     ]);
+  });
+});
+
+describe('returning to a guardian decision', () => {
+  const detail = queuePath + '/job%2Fa';
+  const queue = () => json({ familyId: 'family', jobs: [job], nextCursor: null });
+  const preview = () => json({ error: 'not_implemented', media: 'not_served', jobId: job.id }, 501);
+  const click = async (name: string) =>
+    userEvent.click(await screen.findByRole('button', { name }));
+  const hide = () => fireEvent(window, new Event('pagehide'));
+  const show = () => fireEvent(window, new Event('pageshow'));
+
+  it.each(['Approve demo job', 'Reject demo job'])(
+    'discards an unsubmitted %s and checks eligibility again',
+    async (action) => {
+      const requests: string[] = [];
+      let eligible = true;
+      mount(async (url, init) => {
+        requests.push((init?.method ?? 'GET') + ' ' + url);
+        if (url === pendingPath) return queue();
+        if (url === detail)
+          return json(
+            eligible
+              ? job
+              : { ...job, status: 'cancelled', errorCode: 'consent_revoked', previewReady: false },
+          );
+        if (url === detail + '/preview') return preview();
+        throw Error('Unexpected request');
+      });
+      await click(job.id);
+      await click(action);
+      expect(screen.getByRole('button', { name: 'Confirm decision' })).toBeVisible();
+      hide();
+      expect(screen.queryByRole('button', { name: 'Confirm decision' })).toBeNull();
+      expect(screen.queryByText(job.sourceRef)).toBeNull();
+      eligible = false;
+      show();
+      show();
+      expect(await screen.findByText('Cancelled')).toBeVisible();
+      expect(screen.queryByRole('button', { name: action })).toBeNull();
+      expect(requests).toEqual([
+        'GET ' + pendingPath,
+        'GET ' + detail,
+        'GET ' + detail + '/preview',
+        'GET ' + detail,
+      ]);
+    },
+  );
+
+  it('requires a new choice after another eligible preview', async () => {
+    let resolve!: (response: Response) => void;
+    const fresh = new Promise<Response>((done) => {
+      resolve = done;
+    });
+    let previews = 0;
+    mount(async (url) => {
+      if (url === pendingPath) return queue();
+      if (url === detail) return json(job);
+      if (url === detail + '/preview') return ++previews === 1 ? preview() : fresh;
+      throw Error('Unexpected request');
+    });
+    await click(job.id);
+    await click('Approve demo job');
+    hide();
+    show();
+    await screen.findByText(job.sourceRef);
+    expect(screen.queryByRole('button', { name: 'Confirm decision' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Approve demo job' })).toBeNull();
+    await act(async () => resolve(preview()));
+    expect(await screen.findByRole('button', { name: 'Approve demo job' })).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Confirm decision' })).toBeNull();
+    expect(previews).toBe(2);
+  });
+
+  it('ignores a preview that finishes after the next visit', async () => {
+    let resolve!: (response: Response) => void;
+    const stale = new Promise<Response>((done) => {
+      resolve = done;
+    });
+    let previews = 0;
+    mount(async (url) => {
+      if (url === pendingPath) return queue();
+      if (url === detail) return json(job);
+      if (url === detail + '/preview') return ++previews === 1 ? stale : preview();
+      throw Error('Unexpected request');
+    });
+    await click(job.id);
+    await screen.findByText('library:sample');
+    expect(previews).toBe(1);
+    hide();
+    show();
+    await click('Approve demo job');
+    await act(async () => resolve(json({ error: 'gone' }, 410)));
+    expect(screen.getByRole('button', { name: 'Confirm decision' })).toBeVisible();
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(previews).toBe(2);
+  });
+
+  it('does not request a preview when preparation finishes on a hidden page', async () => {
+    let resolve!: (response: Response) => void;
+    const pending = new Promise<Response>((done) => {
+      resolve = done;
+    });
+    const requests: string[] = [];
+    mount(async (url, init) => {
+      if (url === pendingPath) return json({ familyId: 'family', jobs: [], nextCursor: null });
+      if (url === queuePath) return json({ familyId: 'family', jobs: [queued] });
+      requests.push((init?.method ?? 'GET') + ' ' + url);
+      if (init?.method === 'POST') return pending;
+      if (url === detail) return json(requests.length === 1 ? queued : ready);
+      if (url === detail + '/preview') return preview();
+      throw Error('Unexpected request');
+    });
+    await openQueued();
+    await click('Prepare demo for review');
+    hide();
+    await act(async () => resolve(json({ job: ready })));
+    expect(requests).toEqual([
+      'GET ' + detail,
+      'POST /api/families/family/jobs/job%2Fa/prepare-demo-review',
+    ]);
+    expect(screen.queryByText(job.sourceRef)).toBeNull();
+    show();
+    expect(await screen.findByRole('button', { name: 'Approve demo job' })).toBeVisible();
+    expect(requests.slice(2)).toEqual(['GET ' + detail, 'GET ' + detail + '/preview']);
+  });
+
+  it('waits for an in-flight rejection and checks the same receipt without another POST', async () => {
+    let resolve!: (response: Response) => void;
+    const submitted = new Promise<Response>((done) => {
+      resolve = done;
+    });
+    let reads = 0,
+      writes = 0;
+    const rejected = { ...job, status: 'rejected', previewReady: false };
+    mount(async (url, init) => {
+      if (url === pendingPath) return queue();
+      if (url === detail)
+        return json(
+          ++reads === 1
+            ? job
+            : { ...rejected, decisionAuditId: reads === 2 ? 'different' : 'original' },
+        );
+      if (url === detail + '/preview') return preview();
+      if (url === detail + '/reject' && init?.method === 'POST') {
+        writes++;
+        return submitted;
+      }
+      throw Error('Unexpected request');
+    });
+    await click(job.id);
+    await click('Reject demo job');
+    await click('Confirm decision');
+    hide();
+    show();
+    expect(reads).toBe(1);
+    expect(screen.queryByRole('button', { name: 'Confirm decision' })).toBeNull();
+    await act(async () =>
+      resolve(json({ job: rejected, intendedAudit: rejectionAudit('original') })),
+    );
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'decision receipt could not be verified',
+    );
+    expect(screen.queryByText(/different/)).toBeNull();
+    await click('Refresh status');
+    await screen.findByText(/original/);
+    expect(writes).toBe(1);
+    expect(reads).toBe(3);
   });
 });
