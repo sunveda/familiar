@@ -740,3 +740,42 @@ it('retains dates across language, decision return and refresh, then drops them 
   await screen.findByText('Matching lessons: 2 of 2');
   expect(reads).toBe(4);
 });
+
+it.each([
+  { searching: false, changed: { sourceRef: 'library:replacement' } },
+  { searching: false, changed: { approvedAt: '2026-11-30T09:30:00.000001+09:00' } },
+  { searching: true, changed: { sourceRef: 'library:replacement' } },
+  { searching: true, changed: { approvedAt: '2026-11-30T09:30:00.000001+09:00' } },
+])(
+  'blocks a reused job ID on return until the selected approval is verified (%j)',
+  async ({ searching, changed }) => {
+    let reads = 0;
+    mount(async (url, init) => {
+      expect(init?.method ?? 'GET').toBe('GET');
+      if (searching && url === endpoint(familyId)) return response(familyId, [newest]);
+      if (url === (searching ? allLessons : endpoint(familyId))) {
+        const current = ++reads === 1 || reads === 4 ? newest : { ...newest, ...changed };
+        return searching ? catalog([current, earlier]) : response(familyId, [current, earlier]);
+      }
+      return Response.json({ error: 'job_not_found' }, { status: 404 });
+    });
+    await clickButton('Approved lessons');
+    if (searching) {
+      await clickButton('Search all approved lessons');
+      await userEvent.type(screen.getByRole('searchbox'), 'math');
+    }
+    const action = 'View review decision for recent';
+    await clickButton(action);
+    await clickButton('Back to approved lessons');
+    for (let retry = 0; retry < 2; retry++) {
+      expect(await screen.findByRole('alert')).toHaveTextContent('approval no longer matches');
+      expect(screen.queryByRole('table')).toBeNull();
+      expect(screen.queryByText('library:replacement')).toBeNull();
+      expect(screen.getByRole('heading', { name: 'Approved lessons' })).toHaveFocus();
+      await clickButton('Refresh');
+    }
+    expect(await screen.findByRole('button', { name: action })).toHaveFocus();
+    if (searching) expect(screen.getByRole('searchbox')).toHaveValue('math');
+    expect(reads).toBe(4);
+  },
+);

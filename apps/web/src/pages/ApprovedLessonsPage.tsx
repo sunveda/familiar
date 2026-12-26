@@ -52,7 +52,7 @@ function Catalog({
     if (search) setSearch({ ...search, ...fields });
   }
   const [result, setResult] = useState<ApprovedLessonPage | { error: unknown }>();
-  const returnToLesson = useRef(origin?.from === 'approved' ? origin.id : undefined);
+  const returnToLesson = useRef(origin?.from === 'approved' ? origin : undefined);
   const decisionButton = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     if (searching && returnToLesson.current === undefined) searchInput.current?.focus();
@@ -65,11 +65,24 @@ function Catalog({
 
   useEffect(() => {
     let current = true;
+    function showVerifiedPage(page: ApprovedLessonPage) {
+      // Check the full response before applying local search filters or restoring focus.
+      const selected = returnToLesson.current;
+      if (selected) {
+        const returned = page.lessons.find((lesson) => lesson.jobId === selected.id);
+        if (
+          returned &&
+          (returned.sourceRef !== selected.sourceRef || returned.approvedAt !== selected.approvedAt)
+        )
+          throw new ApiError(502, 'approval_return_changed', null);
+      }
+      setResult(page);
+    }
     async function read() {
       try {
         if (searching) {
           const lessons = await client.listApprovedLessons();
-          if (current) setResult({ lessons, nextCursor: null });
+          if (current) showVerifiedPage({ lessons, nextCursor: null });
           return;
         }
         const anchor = anchors.at(-1);
@@ -80,7 +93,7 @@ function Catalog({
           page.lessons.some((lesson) => anchors.some((a) => a.jobIds.has(lesson.jobId)))
         )
           throw new ApiError(502, 'invalid_approved_lessons', null);
-        setResult(page);
+        showVerifiedPage(page);
       } catch (error) {
         if (current) setResult({ error });
       }
