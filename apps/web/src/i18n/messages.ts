@@ -584,7 +584,7 @@ export const ja: Record<MessageKey, string> = {
   'consent.activateOneConfirm': '見本での有効化を確定',
   'consent.activatingOne': '登録 {id} を見本で有効化しています…',
   'consent.activateOneUnknown':
-    '登録 {id} の有効化を確認できませんでした。「更新」で現在の状態を確認してください。',
+    '登録 {id} の有効化を確認できませんでした。「再読み込み」で現在の状態を確認してください。',
   'consent.activatedOne': 'デモサービスが登録 {id} の有効化を確認しました。',
   'consent.deleteOne': '登録 {id} を削除',
   'consent.deleteOnePrompt': '登録 {id} を削除しますか？',
@@ -593,7 +593,7 @@ export const ja: Record<MessageKey, string> = {
   'consent.deleteOneConfirm': 'この登録の削除を確定',
   'consent.deletingOne': '登録 {id} を削除しています…',
   'consent.deleteOneUnknown':
-    '登録 {id} の削除を確認できませんでした。「更新」で現在の状態を確認してください。',
+    '登録 {id} の削除を確認できませんでした。「再読み込み」で現在の状態を確認してください。',
   'consent.deletedOne': '登録 {id} の削除日時',
   'consent.refreshConfirmed':
     '更新後の登録一覧を確認できませんでした。「再読み込み」で、操作を繰り返さずに最新の状態を確認できます。',
@@ -607,7 +607,7 @@ export const ja: Record<MessageKey, string> = {
   'consent.revokeOneConfirm': 'この登録の取り消しを確定',
   'consent.revokingOne': '登録 {id} を取り消しています…',
   'consent.revokeOneUnknown':
-    '登録 {id} の取り消しを確認できませんでした。更新して現在の状態を確認してください。',
+    '登録 {id} の取り消しを確認できませんでした。「再読み込み」で現在の状態を確認してください。',
   'consent.revokedOne': '登録 {id} の取り消し日時',
   'consent.enrollmentReturned': 'この同意記録に紐づく登録：{id}',
   'consent.newGrant': 'デモ用の同意を新規作成',

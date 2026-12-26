@@ -1451,7 +1451,9 @@ describe('delete a linked enrollment', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('cleanup');
     expect(screen.queryByText(deletedAt)).toBeNull();
     expect(writes).toBe(1);
-    await userEvent.click(screen.getByRole('button', { name: 'Retry cleanup for ' + id }));
+    const retry = screen.getByRole('button', { name: 'Retry cleanup for ' + id });
+    expect(retry).toHaveAccessibleDescription('Enrollment type · Unknown');
+    await userEvent.click(retry);
     expect((await screen.findByText(deletedAt)).closest('[role="status"]')).toHaveFocus();
     expect(await screen.findByRole('button', { name: 'Delete enrollment sibling' })).toBeVisible();
     expect(screen.queryByRole('button', { name: 'Delete enrollment ' + id })).toBeNull();
@@ -1677,6 +1679,67 @@ describe('linked enrollment types', () => {
       expect(within(prompt).getByText(label)).toBeVisible();
       expect(prompt).toHaveAccessibleDescription(label);
       expect(methods.every((method) => method === 'GET')).toBe(true);
+    },
+  );
+});
+
+describe('linked enrollment type after confirmation', () => {
+  it.each(['revocation', 'deletion'] as const)(
+    'distinguishes an inconsistent %s response from an inconsistent follow-up read',
+    async (action) => {
+      const deleting = action === 'deletion';
+      const stamp = '2026-11-29T16:00:00Z';
+      const chosen = {
+        id: 'chosen',
+        status: 'active',
+        modality: 'voice',
+        revokedAt: null,
+        deletedAt: null,
+      };
+      const done = deleting
+        ? { ...chosen, status: 'deleted', deletedAt: stamp }
+        : { ...chosen, status: 'revoked', revokedAt: stamp };
+      const mismatch = { ...done, modality: 'face' };
+      let writes = 0;
+      let reads = 0;
+      mount(async (url, init) => {
+        if (url.includes('?')) return json({ consents: [receipt], nextCursor: null });
+        if (init?.method === 'POST') {
+          writes++;
+          return json({ enrollment: writes === 1 ? mismatch : done });
+        }
+        if (url.endsWith('/enrollments')) {
+          reads++;
+          return json({
+            enrollments: [
+              writes === 2 ? mismatch : chosen,
+              { id: 'sibling', status: 'pending', modality: 'face' },
+            ],
+          });
+        }
+        return json({ consent: receipt });
+      });
+      const prompt = async () => {
+        await userEvent.click(
+          await screen.findByRole('button', {
+            name: (deleting ? 'Delete' : 'Revoke') + ' enrollment chosen',
+          }),
+        );
+        await userEvent.click(screen.getByRole('button', { name: 'Confirm enrollment ' + action }));
+      };
+      await userEvent.click(await screen.findByRole('button', { name: receipt.id }));
+      await prompt();
+      expect(await screen.findByRole('alert')).toHaveTextContent('could not be confirmed');
+      expect(screen.queryByText(stamp)).toBeNull();
+      expect(reads).toBe(1);
+      expect(writes).toBe(1);
+      await userEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+      expect(writes).toBe(1);
+      await prompt();
+      expect(await screen.findByText(/could not verify the updated enrollment list/)).toBeVisible();
+      expect(screen.getByText(stamp)).toBeVisible();
+      expect(screen.queryByText('sibling')).toBeNull();
+      expect(writes).toBe(2);
     },
   );
 });

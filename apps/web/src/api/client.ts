@@ -29,6 +29,14 @@ function isReceiptTime(value: unknown): value is string {
   return typeof value === 'string' && receiptDateTime.validate(value) && hasValidLocalClock(value);
 }
 
+// Legacy list responses may omit a recognized type. Keep revocation and deletion
+// available in that case. A known selection must match both subsequent responses.
+export function matchesSelectedModality(selected: unknown, received: unknown) {
+  return selected === 'voice' || selected === 'face' || selected === 'voice_and_face'
+    ? received === selected
+    : true;
+}
+
 export function matchesConfirmedTime(value: unknown, confirmed: string | null): boolean {
   return confirmed !== null && isReceiptTime(value) && sameRecordedInstant(value, confirmed);
 }
@@ -98,8 +106,8 @@ export interface ReviewApiClient {
     id: string,
   ): Promise<{ consent: ConsentRecordView; enrollments: EnrollmentView[] }>;
   activateSample(id: string, modality: EnrollmentView['modality']): Promise<void>;
-  deleteLinkedEnrollment(id: string): Promise<string>;
-  revokeLinkedEnrollment(id: string): Promise<string>;
+  deleteLinkedEnrollment(id: string, selected: EnrollmentView['modality']): Promise<string>;
+  revokeLinkedEnrollment(id: string, selected: EnrollmentView['modality']): Promise<string>;
   startEnrollment(consentId: string, key: string): Promise<EnrollmentView>;
   withdrawReceipt(id: string): Promise<{ consent: ConsentRecordView; changes?: WithdrawalChanges }>;
   listReceiptEnrollments(id: string): Promise<EnrollmentView[]>;
@@ -563,25 +571,27 @@ export function createReviewApiClient(opts: ClientOptions): ReviewApiClient {
       )
         throw new ApiError(502, 'invalid_activation_receipt', null);
     },
-    async deleteLinkedEnrollment(id) {
+    async deleteLinkedEnrollment(id, selected) {
       const { status, body } = await request('POST', '/v1/enrollments/' + enc(id) + '/delete');
       const item = (body as { enrollment?: EnrollmentView } | null)?.enrollment;
       if (
         status !== 200 ||
         item?.id !== id ||
+        !matchesSelectedModality(selected, item.modality) ||
         item.status !== 'deleted' ||
         !isReceiptTime(item.deletedAt)
       )
         throw new ApiError(502, 'invalid_deletion_receipt', null);
       return item.deletedAt;
     },
-    async revokeLinkedEnrollment(id) {
+    async revokeLinkedEnrollment(id, selected) {
       const { status, body } = await request('POST', '/v1/enrollments/' + enc(id) + '/revoke');
       const item = (body as { enrollment?: EnrollmentView } | null)?.enrollment;
       if (
         status !== 200 ||
         !item ||
         item.id !== id ||
+        !matchesSelectedModality(selected, item.modality) ||
         item.status !== 'revoked' ||
         !isReceiptTime(item.revokedAt) ||
         item.deletedAt !== null

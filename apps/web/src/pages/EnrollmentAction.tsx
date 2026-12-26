@@ -92,8 +92,9 @@ export function EnrollmentAction({
     try {
       let at: string | null = null;
       if (operation.action === 'activate') await client.activateSample(id, operation.modality);
-      else if (operation.action === 'revoke') at = await client.revokeLinkedEnrollment(id);
-      else at = await client.deleteLinkedEnrollment(id);
+      else if (operation.action === 'revoke')
+        at = await client.revokeLinkedEnrollment(id, operation.modality);
+      else at = await client.deleteLinkedEnrollment(id, operation.modality);
       setResult({ at });
       // A read failure cannot undo the server's confirmed write.
       if (!(await complete(at).catch(() => false))) setResult({ at, refreshNeeded: true });
@@ -129,7 +130,8 @@ export function EnrollmentAction({
         <p role="alert" ref={focusControl} tabIndex={-1}>
           {t('consent.cleanupFailed', { id })}
         </p>
-        <button type="button" onClick={submit}>
+        <p id={typeId}>{t(enrollmentTypeKey(operation.modality))}</p>
+        <button type="button" onClick={submit} aria-describedby={typeId}>
           {t('consent.retryCleanup', { id })}
         </button>
       </>

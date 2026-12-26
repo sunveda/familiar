@@ -64,6 +64,8 @@ The filter stays on this device and applies to **Open next match**. Opening a jo
 
 Each linked enrollment shows its recorded type alongside its ID and status. Check the same type in the confirmation before activating a sample, revoking an enrollment or deleting one. **Unknown** means the response omitted the type or returned an unsupported value. The list does not infer a type from the receipt’s permissions. The label describes the enrollment and cannot establish whether a sample was stored.
 
+When you select a known type, the revocation or deletion response must return that type. A missing or different type leaves the outcome unconfirmed. If the response matches but the updated list disagrees, the confirmation time stays visible and the inconsistent list is withheld. Choose **Refresh** to read the current receipt without repeating the action. The cleanup retry button also identifies the original selection. Older records with an unknown type can still be revoked or deleted.
+
 **Check again** shows the previous value beneath each changed count. If all three counts match the previous check, the preview says so. Equal totals can still refer to different lessons or enrollments. The comparison uses only the last two successful reads in this prompt. A failed read or closing the prompt clears the comparison.
 
 If the receipt is verified but the linked list is unavailable or incomplete, you can still withdraw active consent. **Refresh** to try loading the list again. Enrollment actions and counts stay hidden until a complete list is available. If access is denied or the receipt cannot be verified, no withdrawal action appears.

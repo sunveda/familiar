@@ -3,6 +3,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   ApiError,
   matchesConfirmedTime,
+  matchesSelectedModality,
   type ReviewApiClient,
   type ReceiptAnchor,
   type WithdrawalChanges,
@@ -369,7 +370,8 @@ function ReceiptResults({
           // Keep the confirmed time on screen if the separate receipt read fails.
           const details = await client.receiptDetails(consent.id).catch(() => null);
           const item = details?.enrollments.find((e) => e.id === operation.id);
-          if (!details || !item) return false;
+          if (!details || !item || !matchesSelectedModality(operation.modality, item.modality))
+            return false;
           if (operation.action === 'activate') {
             if (item.status === 'pending' || item.modality !== operation.modality) return false;
             setResult(details);
