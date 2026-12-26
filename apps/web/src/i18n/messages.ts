@@ -227,6 +227,9 @@ export const en = {
   'consent.enrollmentRevoked': 'Revoked on',
   'consent.enrollmentDateConflict':
     'The enrollment dates are out of order. Refresh to check the record.',
+  'consent.unverifiedStatus': 'Enrollment status unverified',
+  'consent.checkRemoval':
+    'Revocation or deletion details are missing or inconsistent. Refresh to check this enrollment.',
   'consent.enrollmentDeleted': 'Deleted on',
   'consent.typeFilter': 'Filter by enrollment type',
   'consent.allTypes': 'All types ({count})',
@@ -665,6 +668,9 @@ export const ja: Record<MessageKey, string> = {
   'consent.enrollmentRevoked': '取り消し日時',
   'consent.enrollmentDateConflict':
     '登録記録の日時が前後しています。「再読み込み」で記録を確認してください。',
+  'consent.unverifiedStatus': '登録状態を確認できません',
+  'consent.checkRemoval':
+    '取り消しまたは削除の記録に不足や矛盾があります。「再読み込み」で登録内容を確認してください。',
   'consent.enrollmentDeleted': '削除日時',
   'consent.typeFilter': '登録の種類で絞り込む',
   'consent.allTypes': 'すべての種類（{count}件）',
