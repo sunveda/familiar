@@ -1,6 +1,7 @@
 import { useId, useRef, useState } from 'react';
 import {
   ApiError,
+  enrollmentDatesConflict,
   isReceiptTime,
   type EnrollmentSelection,
   type ReviewApiClient,
@@ -99,7 +100,8 @@ export function EnrollmentAction({
     <p className="enrollment-history" id={descriptionId}>
       <span>{t(enrollmentTypeKey(operation.modality))}</span>{' '}
       <EnrollmentTime event="created" at={operation.createdAt} />{' '}
-      <EnrollmentTime event="revoked" at={operation.revokedAt} />
+      <EnrollmentTime event="revoked" at={operation.revokedAt} />{' '}
+      {enrollmentDatesConflict(operation) && <strong>{t('consent.enrollmentDateConflict')}</strong>}
     </p>
   );
   const copy = operationCopy[action];

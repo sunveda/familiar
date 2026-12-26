@@ -225,6 +225,8 @@ export const en = {
   'consent.linked': 'Linked enrollments',
   'consent.enrollmentCreated': 'Created on',
   'consent.enrollmentRevoked': 'Revoked on',
+  'consent.enrollmentDateConflict':
+    'The enrollment dates are out of order. Refresh to check the record.',
   'consent.enrollmentDeleted': 'Deleted on',
   'consent.typeFilter': 'Filter by enrollment type',
   'consent.allTypes': 'All types ({count})',
@@ -661,6 +663,8 @@ export const ja: Record<MessageKey, string> = {
   'consent.linked': 'この同意に紐づく登録',
   'consent.enrollmentCreated': '登録日時',
   'consent.enrollmentRevoked': '取り消し日時',
+  'consent.enrollmentDateConflict':
+    '登録記録の日時が前後しています。「再読み込み」で記録を確認してください。',
   'consent.enrollmentDeleted': '削除日時',
   'consent.typeFilter': '登録の種類で絞り込む',
   'consent.allTypes': 'すべての種類（{count}件）',

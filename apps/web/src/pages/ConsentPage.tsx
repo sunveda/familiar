@@ -2,6 +2,7 @@ import { WithdrawalImpact } from './WithdrawalImpact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   ApiError,
+  enrollmentDatesConflict,
   matchesConfirmedTime,
   matchesEnrollment,
   type ReviewApiClient,
@@ -547,6 +548,10 @@ function ReceiptResults({
                     {t('consent.enrollmentDeleted')}{' '}
                     <time dateTime={item.deletedAt}>{item.deletedAt}</time>
                   </span>
+                )}
+              {(item.status === 'revoked' || item.status === 'deleted') &&
+                enrollmentDatesConflict(item) && (
+                  <strong>{t('consent.enrollmentDateConflict')}</strong>
                 )}
               {withdrawal === 'idle' &&
                 enrollmentOperations(item, consent).map((choice) => (
