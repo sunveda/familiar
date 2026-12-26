@@ -64,7 +64,9 @@ function Catalog({
   }, [result, heading]);
 
   useEffect(() => {
-    let current = true;
+    let generation = 0;
+    let wasVisible = false;
+    let pageHidden = false;
     function showVerifiedPage(page: ApprovedLessonPage) {
       // Check the full response before applying local search filters or restoring focus.
       const selected = returnToLesson.current;
@@ -78,16 +80,16 @@ function Catalog({
       }
       setResult(page);
     }
-    async function read() {
+    async function read(request: number) {
       try {
         if (searching) {
           const lessons = await client.listApprovedLessons();
-          if (current) showVerifiedPage({ lessons, nextCursor: null });
+          if (request === generation) showVerifiedPage({ lessons, nextCursor: null });
           return;
         }
         const anchor = anchors.at(-1);
         const page = await client.listApprovedLessonsPage(anchor?.cursor, anchor?.after);
-        if (!current) return;
+        if (request !== generation) return;
         if (
           (page.nextCursor !== null && anchors.some((a) => a.cursor === page.nextCursor)) ||
           page.lessons.some((lesson) => anchors.some((a) => a.jobIds.has(lesson.jobId)))
@@ -95,12 +97,37 @@ function Catalog({
           throw new ApiError(502, 'invalid_approved_lessons', null);
         showVerifiedPage(page);
       } catch (error) {
-        if (current) setResult({ error });
+        if (request === generation) setResult({ error });
       }
     }
-    void read();
+
+    // Eligibility can change in another tab. Ignore late results even if a
+    // newer read has already finished when the old request resolves.
+    function syncVisibility() {
+      const visible = !pageHidden && !document.hidden;
+      if (visible === wasVisible) return;
+      wasVisible = visible;
+      generation++;
+      if (visible) void read(generation);
+      else setResult(undefined);
+    }
+    function hidePage() {
+      pageHidden = true;
+      syncVisibility();
+    }
+    function showRestoredPage() {
+      pageHidden = false;
+      syncVisibility();
+    }
+    document.addEventListener('visibilitychange', syncVisibility);
+    window.addEventListener('pagehide', hidePage);
+    window.addEventListener('pageshow', showRestoredPage);
+    syncVisibility();
     return () => {
-      current = false;
+      generation++;
+      document.removeEventListener('visibilitychange', syncVisibility);
+      window.removeEventListener('pagehide', hidePage);
+      window.removeEventListener('pageshow', showRestoredPage);
     };
   }, [client, anchors, searching]);
 

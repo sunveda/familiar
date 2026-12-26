@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { expect, it } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
 import { App } from '../App';
 import type { FetchLike } from '../api/client';
 import { saveSettings } from '../api/settings';
@@ -779,3 +779,112 @@ it.each([
     expect(reads).toBe(4);
   },
 );
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+function visibility() {
+  const hidden = vi.spyOn(document, 'hidden', 'get');
+  return (value: boolean) => {
+    hidden.mockReturnValue(value);
+    fireEvent(document, new Event('visibilitychange'));
+  };
+}
+
+it('clears an older page when hidden and checks the same cursor once on return', async () => {
+  const hide = visibility();
+  const calls: string[] = [];
+  const first = Array.from({ length: 25 }, (_, i) => ({
+    ...newest,
+    jobId: 'first-' + String(i).padStart(2, '0'),
+  }));
+  mount(async (url) => {
+    calls.push(url);
+    if (url === endpoint(familyId)) return response(familyId, first, 'older');
+    return response(familyId, calls.length === 2 ? [earlier] : []);
+  });
+  await clickButton('Approved lessons');
+  await clickButton('Older lessons');
+  await screen.findByText(earlier.sourceRef);
+  hide(true);
+  expect(screen.queryByRole('table')).toBeNull();
+  expect(calls).toHaveLength(2);
+  hide(false);
+  hide(false);
+  await screen.findByText('No approved lessons on this page.');
+  expect(calls).toEqual([
+    endpoint(familyId),
+    endpoint(familyId, 'older'),
+    endpoint(familyId, 'older'),
+  ]);
+});
+
+it('does not let an older request restore withdrawn rows after the page is shown again', async () => {
+  const hide = visibility();
+  let finish!: (r: Response) => void;
+  let calls = 0;
+  mount(async () => {
+    if (++calls === 1)
+      return new Promise<Response>((resolve) => {
+        finish = resolve;
+      });
+    return response(familyId, []);
+  });
+  await clickButton('Approved lessons');
+  fireEvent(window, new Event('pagehide'));
+  hide(true);
+  fireEvent(window, new Event('pageshow'));
+  expect(calls).toBe(1);
+  hide(false);
+  await screen.findByText('No approved lessons.');
+  await act(async () => finish(response(familyId, [newest])));
+  expect(screen.queryByText(newest.sourceRef)).toBeNull();
+  expect(calls).toBe(2);
+});
+
+it('keeps search filters through a failed return and retry without restoring stale matches', async () => {
+  const hide = visibility();
+  let reads = 0;
+  mount(async (url) => {
+    if (url !== allLessons) return response(familyId, [newest]);
+    if (++reads === 2) throw new Error('offline');
+    return catalog(reads === 1 ? [newest, earlier] : [earlier]);
+  });
+  await clickButton('Approved lessons');
+  await clickButton('Search all approved lessons');
+  await screen.findByText(newest.sourceRef);
+  const box = screen.getByRole('searchbox');
+  fireEvent.change(box, { target: { value: 'math' } });
+  fireEvent.change(screen.getByLabelText('Approved from (UTC)'), {
+    target: { value: '2026-11-30' },
+  });
+  hide(true);
+  expect(screen.queryByText(newest.sourceRef)).toBeNull();
+  hide(false);
+  await screen.findByRole('alert');
+  expect(screen.queryByRole('table')).toBeNull();
+  await clickButton('Refresh');
+  await screen.findByText('No approved lessons match your search.');
+  expect(box).toHaveValue('math');
+  expect(screen.getByLabelText('Approved from (UTC)')).toHaveValue('2026-11-30');
+  expect(reads).toBe(3);
+});
+
+it('defers a hidden catalog read and stops checking when the guardian leaves it', async () => {
+  const hide = visibility();
+  let calls = 0;
+  mount(async () => {
+    calls++;
+    return response(familyId, [newest]);
+  });
+  hide(true);
+  await clickButton('Approved lessons');
+  expect(calls).toBe(0);
+  hide(false);
+  await screen.findByText(newest.sourceRef);
+  await clickButton('Home');
+  hide(true);
+  hide(false);
+  expect(calls).toBe(1);
+});

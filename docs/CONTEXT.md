@@ -31,6 +31,8 @@ Repo: https://github.com/sunveda/familiar
 
 ## Current status (2026-12-26)
 
+- After [#142](https://github.com/sunveda/familiar/pull/142), switching away from the local approved catalog clears its rows. Returning rechecks current eligibility on the same page or search. Late responses from before the switch are ignored.
+
 - After [#141](https://github.com/sunveda/familiar/pull/141), returning from a decision checks the source and exact approval time before restoring focus. A reused job ID with conflicting metadata hides the catalog response until a successful retry or a new selection.
 
 - Building on [#140](https://github.com/sunveda/familiar/pull/140), guardians can check the current catalog listing immediately after approval. A read must match the verified approval time and audit ID before the client shows the result. This check only reads local demo metadata.
