@@ -704,6 +704,34 @@ describe('withdraw an owned consent receipt', () => {
     expect(writes).toBe(1);
   });
 
+  it.each([201, 202, 206])('does not confirm a withdrawal from HTTP %i', async (status) => {
+    let writes = 0;
+    mount(async (url, init) => {
+      if (init?.method === 'POST') {
+        writes++;
+        return json(
+          {
+            consent: { ...receipt, revokedAt: withdrawnAt },
+            changes: { enrollmentsRevoked: 1, conversionsCancelled: 2 },
+          },
+          status,
+        );
+      }
+      if (url.includes('?')) return json({ consents: [receipt], nextCursor: null });
+      if (url.endsWith('/enrollments')) return json({ enrollments: [] });
+      return json({ consent: { ...receipt, revokedAt: writes ? withdrawnAt : null } });
+    });
+    await open();
+    await userEvent.click(screen.getByRole('button', { name: 'Confirm withdrawal' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('outcome is unknown');
+    expect(screen.queryByText('Withdrawn')).toBeNull();
+    expect(screen.queryByText('Changes made by this request')).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+    expect(await screen.findByText('Withdrawn')).toBeVisible();
+    expect(screen.queryByText('Changes made by this request')).toBeNull();
+    expect(writes).toBe(1);
+  });
+
   it('recovers a committed withdrawal after a lost response by reading the receipt', async () => {
     let writes = 0;
     mount(async (url, init) => {

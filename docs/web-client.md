@@ -68,7 +68,9 @@ If the receipt is verified but the linked list is unavailable or incomplete, you
 
 After choosing **Withdraw consent**, select **Check what would change** to see how many enrollments, unfinished conversions and approved lessons are affected. **Check again** refreshes the counts. This check is optional. A failed refresh clears earlier results. **Cancel** discards the preview and returns focus to **Withdraw consent**. Only **Confirm withdrawal** sends the withdrawal request.
 
-On successful withdrawal, the confirmation shows the counts of enrollments revoked and conversions cancelled by that request. The service counts actual changes even when a prior preview differs. An unavailable summary never invalidates a confirmed receipt. Refreshing the receipt discards the summary. No lesson removal count is inferred from the earlier preview.
+On successful withdrawal, the confirmation shows the counts of enrollments revoked and conversions cancelled by that request. If a count differs from the last visible estimate, the receipt shows that estimate below the confirmed number. A pending, failed or cancelled check leaves no estimate. An unavailable summary never invalidates a confirmed receipt. Refreshing the receipt discards the summary and estimates. No lesson removal count is inferred from the earlier preview.
+
+Only a verified HTTP 200 withdrawal receipt confirms completion. If the service accepts the request but does not confirm completion, use **Refresh** to check the recorded status before trying again. This read does not repeat the withdrawal.
 
 On a withdrawn receipt, **Filter by deletion status** shows all linked enrollments, those not deleted, or those marked as deleted. The counts describe the latest complete enrollment list. They do not establish whether a sample was stored. Switching views sends no requests. **Delete enrollment** still requires its own confirmation. Cancelling preserves your filter. After a confirmed deletion, the refreshed counts reflect the returned list. **Refresh** resets the filter to all enrollments.
 

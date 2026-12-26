@@ -31,6 +31,8 @@ Repo: https://github.com/sunveda/familiar
 
 ## Current status (2026-12-26)
 
+- [Draft #133](https://github.com/sunveda/familiar/pull/133) requires a verified HTTP 200 withdrawal receipt. A 202 response leaves the outcome unknown and offers a read-only refresh.
+
 - [Draft #133](https://github.com/sunveda/familiar/pull/133) shows the last visible estimate beside a different confirmed count for enrollments or conversions. Pending, failed or cancelled previews cannot supply estimates. A lesson count is never inferred from withdrawal. No change to the request or service.
 
 - [Draft PR #133](https://github.com/sunveda/familiar/pull/133) lets a guardian check the current counts before withdrawing a local consent receipt and see how many enrollments and conversions the confirmed request changed. Repeated checks show previous values for changed counts. A verified receipt still allows withdrawal if the enrollment list fails to load. Enrollment actions stay hidden until a successful refresh. On withdrawn receipts the guardian can filter linked enrollments by deletion status. If the reloaded list conflicts with a confirmed deletion or revocation time, the original confirmation stays visible with a read-only refresh option. The review demo still uses synthetic records and stub identity headers.

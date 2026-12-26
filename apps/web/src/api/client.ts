@@ -609,6 +609,7 @@ export function createReviewApiClient(opts: ClientOptions): ReviewApiClient {
     },
     async withdrawReceipt(id) {
       const record = await request('POST', '/v1/consents/' + enc(id) + '/revoke?include=changes');
+      if (record.status !== 200) throw new ApiError(502, 'invalid_withdrawal_receipt', null);
       const receipt = readReceipt(record.body, id);
       if (receipt.revokedAt === null) throw new ApiError(502, 'invalid_withdrawal_receipt', null);
       // A confirmed receipt is authoritative even if the optional counts are unavailable.
