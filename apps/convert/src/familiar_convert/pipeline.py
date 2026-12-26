@@ -34,6 +34,7 @@ class ConvertRequest:
     enrollment_consent_id: str | None
     enrollment_guardian_id: str | None = None
     consent_guardian_id: str | None = None
+    enrollment_removal_clear: bool = False
 
     @classmethod
     def from_records(
@@ -48,6 +49,9 @@ class ConvertRequest:
             enrollment_id=target if _same_bound_id(target, enrollment.get("id")) else "",
             enrollment_family_id=enrollment.get("familyId"),
             enrollment_status=enrollment.get("status"),
+            enrollment_removal_clear=all(
+                key in enrollment and enrollment[key] is None for key in ("revokedAt", "deletedAt")
+            ),
             consent_id=consent.get("id"),
             consent_family_id=consent.get("familyId"),
             consent_revoked="revokedAt" not in consent or consent["revokedAt"] is not None,
@@ -110,7 +114,7 @@ def queue_convert_job(
         raise ConvertRefused("enrollment is not bound to this consent record")
     if request.consent_revoked is not False:
         raise ConvertRefused("consent has been revoked")
-    if request.enrollment_status != "active":
+    if request.enrollment_status != "active" or request.enrollment_removal_clear is not True:
         raise ConvertRefused("enrollment is not active (revoked or deleted)")
     if (
         not isinstance(request.consent_scopes, (list, tuple))

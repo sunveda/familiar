@@ -32,8 +32,9 @@ export function activateSyntheticEnrollment(
     acceptActive: true,
   });
   if (!transition.ok)
-    return transition.errorCode === 'consent_revoked'
-      ? { status: 409, body: { error: 'consent_revoked' } }
+    return transition.errorCode === 'consent_revoked' ||
+      transition.errorCode === 'illegal_transition'
+      ? { status: 409, body: { error: transition.errorCode } }
       : { status: 403, body: { error: 'insufficient_consent' } };
   if (enrollment.status === 'active') {
     if (enrollment.artifactRef?.contentType !== markerType)

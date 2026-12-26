@@ -31,10 +31,10 @@ A convert job may run only if **all** of these hold:
 3. Job, enrollment, and consent share the same nonblank `familyId`
 4. Enrollment is bound to that `ConsentRecord` by its nonblank receipt ID and by a nonblank guardian ID identifying the same subject on both records. Identifiers are compared exactly and each must contain a character outside the Unicode separator, control and format categories.
 5. The stored consent explicitly records `revokedAt: null`. A missing field cannot establish active consent
-6. Enrollment status is `active` (not `pending`, `revoked`, or `deleted`)
+6. Enrollment status is `active` and the stored enrollment explicitly records both `revokedAt: null` and `deletedAt: null`
 7. Consent scopes are a list of strings including the exact `inference_on_family_content` grant
 
-Otherwise fail closed. Missing data is a refusal, not a skip.
+Missing or contradictory removal fields block activation, activation retries, conversion and approved lesson access. Guardians can still revoke or delete the enrollment. Python callers should use `ConvertRequest.from_records` to check both fields. Direct requests require an explicit `enrollment_removal_clear=True` after checking the source enrollment.
 
 ## In-family profile selection (product lock)
 

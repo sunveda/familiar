@@ -23,6 +23,7 @@ import {
   consentBindsEnrollment,
   consentHasScopes,
   consentIsActive,
+  enrollmentRemovalFieldsClear,
   type ConsentRecord,
   type ConsentScope,
   type Enrollment,
@@ -107,8 +108,9 @@ export function activateEnrollment(
     return fail('already_deleted');
   }
   if (
-    !canTransitionEnrollment(enrollment.status, 'active') &&
-    !(options?.acceptActive && enrollment.status === 'active')
+    !enrollmentRemovalFieldsClear(enrollment) ||
+    (!canTransitionEnrollment(enrollment.status, 'active') &&
+      !(options?.acceptActive && enrollment.status === 'active'))
   ) {
     return fail('illegal_transition');
   }
