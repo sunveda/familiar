@@ -1743,3 +1743,121 @@ describe('linked enrollment type after confirmation', () => {
     },
   );
 });
+
+describe('receipt enrollment type filter', () => {
+  it('keeps withdrawal receipt-wide when some types are hidden and reveals both confirmed changes', async () => {
+    const writes: string[] = [];
+    mount(async (url, init) => {
+      if (url.includes('/consents?')) return json({ consents: [receipt], nextCursor: null });
+      if (url.endsWith('/enrollments'))
+        return json({
+          enrollments: ['voice', 'face'].map((modality) => ({
+            id: modality + '-row',
+            modality,
+            status: writes.length ? 'revoked' : 'active',
+          })),
+        });
+      if (url.endsWith('/withdrawal-preview'))
+        return json({ receiptId: receipt.id, enrollments: 2, conversions: 0, approvedLessons: 0 });
+      if (init?.method === 'POST') {
+        writes.push(url);
+        expect(init.body).toBeUndefined();
+        return json({
+          consent: { ...receipt, revokedAt: '2026-02-01T00:00:00Z' },
+          changes: { enrollmentsRevoked: 2, conversionsCancelled: 0 },
+        });
+      }
+      return json({ consent: receipt });
+    });
+    await userEvent.click(await screen.findByRole('button', { name: receipt.id }));
+    const filter = () => screen.findByRole('combobox', { name: 'Filter by enrollment type' });
+    await userEvent.selectOptions(await filter(), 'voice');
+    expect(screen.queryByText('face-row')).toBeNull();
+    expect(screen.getByText(/including those hidden by this filter/)).toBeVisible();
+    await userEvent.click(screen.getByRole('button', { name: 'Withdraw consent' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Check what would change' }));
+    expect((await screen.findByText('Enrollments to revoke')).nextElementSibling).toHaveTextContent(
+      '2',
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'Confirm withdrawal' }));
+    expect(await screen.findByText('face-row')).toBeVisible();
+    expect(await filter()).toHaveValue('all');
+    expect(screen.getAllByText('Revoked')).toHaveLength(2);
+    expect(writes).toEqual([
+      '/api/v1/consents/' + encodeURIComponent(receipt.id) + '/revoke?include=changes',
+    ]);
+  });
+
+  it.each([
+    ['en', 'Filter by enrollment type', 'Voice only (1)', 'Unknown (2)', 'Withdraw consent'],
+    ['ja', '登録の種類で絞り込む', '音声のみ（1件）', '不明（2件）', '同意を撤回'],
+  ] as const)(
+    'keeps filtering local and separates combined and unknown types in %s',
+    async (lang, label, voice, unknown, withdraw) => {
+      let requests = 0;
+      mount(async (url) => {
+        requests++;
+        if (url.includes('/consents?')) return json({ consents: [receipt], nextCursor: null });
+        if (url.endsWith('/enrollments'))
+          return json({
+            enrollments: [
+              { id: 'voice-row', status: 'active', modality: 'voice' },
+              { id: 'both-row', status: 'active', modality: 'voice_and_face' },
+              { id: 'legacy-row', status: 'pending' },
+              { id: 'unexpected-row', status: 'pending', modality: 'private-value' },
+            ],
+          });
+        return json({ consent: receipt });
+      }, lang);
+      await userEvent.click(await screen.findByRole('button', { name: receipt.id }));
+      const filter = await screen.findByRole('combobox', { name: label });
+      const initial = requests;
+      await userEvent.selectOptions(filter, within(filter).getByRole('option', { name: voice }));
+      expect(screen.getByText('voice-row')).toBeVisible();
+      expect(screen.queryByText('both-row')).toBeNull();
+      await userEvent.selectOptions(filter, within(filter).getByRole('option', { name: unknown }));
+      expect(screen.getByText('legacy-row')).toBeVisible();
+      expect(screen.getByText('unexpected-row')).toBeVisible();
+      expect(screen.queryByText(/private-value/)).toBeNull();
+      expect(screen.getByRole('button', { name: withdraw })).toBeEnabled();
+      await userEvent.selectOptions(filter, 'all');
+      expect(screen.getByText('both-row')).toBeVisible();
+      expect(requests).toBe(initial);
+    },
+  );
+
+  it('combines deletion status and type without hiding the remaining work or changing the selected action', async () => {
+    const withdrawn = { ...receipt, revokedAt: receipt.grantedAt };
+    let writes = 0;
+    mount(async (url, init) => {
+      if (init?.method === 'POST') writes++;
+      if (url.includes('/consents?')) return json({ consents: [withdrawn], nextCursor: null });
+      if (url.endsWith('/enrollments'))
+        return json({
+          enrollments: [
+            { id: 'voice-row', status: 'deleted', deletedAt: receipt.grantedAt, modality: 'voice' },
+            { id: 'face-row', status: 'revoked', modality: 'face' },
+          ],
+        });
+      return json({ consent: withdrawn });
+    });
+    await userEvent.click(await screen.findByRole('button', { name: receipt.id }));
+    const type = () => screen.findByRole('combobox', { name: 'Filter by enrollment type' });
+    await userEvent.selectOptions(await type(), 'voice');
+    await userEvent.selectOptions(
+      screen.getByRole('combobox', { name: 'Filter by deletion status' }),
+      'remaining',
+    );
+    expect(screen.getByText('No enrollments match these filters.')).toBeVisible();
+    expect(screen.getByRole('option', { name: 'Not deleted (1)' })).toBeVisible();
+    expect(screen.getByRole('option', { name: 'Voice only (0)' })).toBeVisible();
+    expect(screen.queryByText('All linked enrollments are marked as deleted.')).toBeNull();
+    await userEvent.selectOptions(await type(), 'face');
+    const remove = () => screen.getByRole('button', { name: 'Delete enrollment face-row' });
+    await userEvent.click(remove());
+    await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(remove()).toHaveFocus();
+    expect(await type()).toHaveValue('face');
+    expect(writes).toBe(0);
+  });
+});
