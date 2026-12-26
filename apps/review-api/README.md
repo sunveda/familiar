@@ -15,6 +15,8 @@ Guardian sequence: [docs/guardian-flow.md](../../docs/guardian-flow.md). Convert
 | `GET` | `/jobs/:id` | Job status + `previewReady`; stub tenancy (`x-family-id` must match) |
 | `GET` | `/jobs/:id/preview` | Auth first: 401 → 404 → 403 → **501** (never streams preview bytes) |
 | `GET` | `/jobs/:id/media` | Same ordering as preview; **501** only after auth + family check |
+| `POST` | `/v1/families/:familyId/jobs/:jobId/approve` | Approve after checking current consent for staged lessons. Send an empty body and one [retry key](../../docs/api-contracts.md#retrying-a-guardian-decision). |
+| `POST` | `/v1/families/:familyId/jobs/:jobId/reject` | Reject a pending review with the same request rules. |
 | `POST` | `/jobs/:id/approve` | `needs_review` → `approved`; appends `review_approved` |
 | `POST` | `/jobs/:id/reject` | `needs_review` → `rejected`; appends `review_rejected` |
 | `POST` | `/v1/ingest-jobs/:id/conversions` | Queue a staged source from the local ingest service against an explicitly selected enrollment. Send `{targetEnrollmentId}` and an `Idempotency-Key`. [Contract and retry behavior](../../docs/api-contracts.md#queue-a-conversion-from-a-staged-source). |

@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Familiar local guardian API",
-    "version": "1.15.0",
+    "version": "1.16.0",
     "description": "Synthetic local review service. The two demo headers are claimed identifiers. Production guardian authentication is pending."
   },
   "servers": [
@@ -2192,6 +2192,195 @@
         },
         "description": "Read-only counts at the time of the request. Withdrawal rechecks the current state. No job IDs, source references or media are returned."
       }
+    },
+    "/families/{familyId}/jobs/{jobId}/approve": {
+      "post": {
+        "operationId": "approveGuardianJob",
+        "summary": "Approve a job awaiting guardian review.",
+        "description": "Empty POST without query parameters. A key is scoped to this guardian and family for the lifetime of the local store. All responses are private and not cached.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/FamilyIdPath"
+          },
+          {
+            "$ref": "#/components/parameters/JobIdPath"
+          },
+          {
+            "$ref": "#/components/parameters/DecisionKey"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Original decision receipt, including on a retry. This historical receipt never authorizes playback.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "private, no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "job": {
+                      "$ref": "#/components/schemas/GuardianJobDetail",
+                      "type": "object",
+                      "properties": {
+                        "status": {
+                          "const": "approved"
+                        }
+                      }
+                    },
+                    "intendedAudit": {
+                      "$ref": "#/components/schemas/DecisionAudit",
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "const": "review_approved"
+                        },
+                        "metadata": {
+                          "type": "object",
+                          "properties": {
+                            "newStatus": {
+                              "const": "approved"
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "note": {
+                      "const": "Kids must not see output until status is approved."
+                    }
+                  },
+                  "required": ["job", "intendedAudit", "note"],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidDecision"
+          },
+          "401": {
+            "$ref": "#/components/responses/IdentityRequired"
+          },
+          "403": {
+            "description": "The family path does not match or the approval was refused after a consent change.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "private, no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "enum": ["wrong_family", "convert_refused"]
+                    }
+                  },
+                  "required": ["error"],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/FamilyJobNotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/DecisionConflict"
+          }
+        }
+      }
+    },
+    "/families/{familyId}/jobs/{jobId}/reject": {
+      "post": {
+        "operationId": "rejectGuardianJob",
+        "summary": "Reject a job awaiting guardian review.",
+        "description": "Empty POST without query parameters. A key is scoped to this guardian and family for the lifetime of the local store. All responses are private and not cached.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/FamilyIdPath"
+          },
+          {
+            "$ref": "#/components/parameters/JobIdPath"
+          },
+          {
+            "$ref": "#/components/parameters/DecisionKey"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Original decision receipt, including on a retry. This historical receipt never authorizes playback.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "private, no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "job": {
+                      "$ref": "#/components/schemas/GuardianJobDetail",
+                      "type": "object",
+                      "properties": {
+                        "status": {
+                          "const": "rejected"
+                        }
+                      }
+                    },
+                    "intendedAudit": {
+                      "$ref": "#/components/schemas/DecisionAudit",
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "const": "review_rejected"
+                        },
+                        "metadata": {
+                          "type": "object",
+                          "properties": {
+                            "newStatus": {
+                              "const": "rejected"
+                            }
+                          }
+                        }
+                      }
+                    }
+                  },
+                  "required": ["job", "intendedAudit"],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidDecision"
+          },
+          "401": {
+            "$ref": "#/components/responses/IdentityRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/FamilyPathMismatch"
+          },
+          "404": {
+            "$ref": "#/components/responses/FamilyJobNotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/DecisionConflict"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -2269,6 +2458,61 @@
               "properties": {
                 "error": {
                   "const": "not_found"
+                }
+              },
+              "required": ["error"],
+              "additionalProperties": false
+            }
+          }
+        }
+      },
+      "InvalidDecision": {
+        "description": "Send a valid path and one key, with no query parameters or request body.",
+        "headers": {
+          "Cache-Control": {
+            "schema": {
+              "const": "private, no-store"
+            }
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "properties": {
+                "error": {
+                  "type": "string",
+                  "enum": [
+                    "invalid_resource_id",
+                    "invalid_idempotency_key",
+                    "unexpected_body",
+                    "invalid_decision_query"
+                  ]
+                }
+              },
+              "required": ["error"],
+              "additionalProperties": false
+            }
+          }
+        }
+      },
+      "DecisionConflict": {
+        "description": "The job is no longer awaiting review or the key belongs to another job or decision.",
+        "headers": {
+          "Cache-Control": {
+            "schema": {
+              "const": "private, no-store"
+            }
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "properties": {
+                "error": {
+                  "type": "string",
+                  "enum": ["illegal_job_status", "idempotency_conflict"]
                 }
               },
               "required": ["error"],
@@ -2958,6 +3202,53 @@
           "media"
         ],
         "additionalProperties": false
+      },
+      "DecisionAudit": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "\\S"
+          },
+          "familyId": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "\\S"
+          },
+          "actorGuardianId": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "\\S"
+          },
+          "subjectRef": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "\\S"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "kind": {
+            "enum": ["review_approved", "review_rejected"]
+          },
+          "metadata": {
+            "type": "object",
+            "properties": {
+              "previousStatus": {
+                "const": "needs_review"
+              },
+              "newStatus": {
+                "enum": ["approved", "rejected"]
+              }
+            },
+            "required": ["previousStatus", "newStatus"],
+            "additionalProperties": false
+          }
+        },
+        "required": ["id", "familyId", "actorGuardianId", "subjectRef", "at", "kind", "metadata"],
+        "additionalProperties": false
       }
     },
     "parameters": {
@@ -2980,6 +3271,18 @@
         "schema": {
           "type": "string",
           "minLength": 1,
+          "pattern": "\\S"
+        }
+      },
+      "DecisionKey": {
+        "name": "Idempotency-Key",
+        "in": "header",
+        "required": true,
+        "description": "Send exactly one opaque key per decision. Reuse it for retries of that decision only.",
+        "schema": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
           "pattern": "\\S"
         }
       }

@@ -334,7 +334,7 @@ async function stagedReview(t: TestContext) {
       headers,
     });
   const approve = (family = 'family') =>
-    fetch(base + '/jobs/' + jobId + '/approve', {
+    fetch(base + '/v1/families/family/jobs/' + jobId + '/approve', {
       method: 'POST',
       headers: { ...headers, 'x-family-id': family, 'idempotency-key': 'approval' },
     });
@@ -364,7 +364,7 @@ for (const change of ['signer', 'receipt', 'parent', 'source', 'permissions'] as
     assert.equal(store.getJob(jobId)?.status, 'needs_review');
     const denied = await approve();
     assert.equal(denied.status, 403);
-    assert.deepEqual(await denied.json(), { error: 'convert_refused', jobId });
+    assert.deepEqual(await denied.json(), { error: 'convert_refused' });
     assert.equal(store.getJob(jobId)?.status, 'cancelled');
     assert.equal(store.reviewReceipts.size, 0);
     assert.deepEqual(await catalog(), []);

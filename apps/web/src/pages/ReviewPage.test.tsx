@@ -783,7 +783,7 @@ describe('guardian review', () => {
         'GET ' + queuePath + '/lesson%2Fnext',
       ]);
       expect(calls.filter((url) => url.startsWith('POST'))).toEqual([
-        'POST /api/jobs/job%2Fa/reject',
+        'POST ' + queuePath + '/job%2Fa/reject',
       ]);
       await userEvent.click(await button(ja ? '一覧に戻る' : 'Back to queue'));
       expect(await button(next.id)).toHaveFocus();
@@ -854,7 +854,7 @@ describe('guardian review', () => {
         expect(screen.queryByText(/audit-42/)).toBeNull();
         expect(screen.queryByRole('button', { name: advance })).toBeNull();
       }
-      expect(writes).toEqual(['/api/jobs/job%2Fa/reject']);
+      expect(writes).toEqual([queuePath + '/job%2Fa/reject']);
     },
   );
 

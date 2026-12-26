@@ -72,6 +72,8 @@ HTTP 200 returns `{"job": …}` with the original ID, `status: "needs_review"`, 
 | GET | `/v1/families/:familyId/jobs/:jobId` | family-scoped stub | `200 GuardianJobView` | 400 malformed path, 401 missing identity, 403 wrong family path, 404 unknown or other-family job |
 | GET | `/jobs/:id` | stub | `200 GuardianJobView` | 401, 403, 404 |
 | POST | `/families/:familyId/jobs/:jobId/prepare-demo-review` | family-scoped stub | `200 {"job": …}` with a synthetic lesson awaiting review | 400, 401, 403, 404, 409 |
+| POST | `/v1/families/:familyId/jobs/:jobId/approve` | stub + key | `200 {"job","intendedAudit","note"}` | 400, 401, 403, 404, 409 |
+| POST | `/v1/families/:familyId/jobs/:jobId/reject` | stub + key | `200 {"job","intendedAudit"}` | 400, 401, 403, 404, 409 |
 | POST | `/jobs/:id/approve` | stub | `200 {"job","intendedAudit","note"}` | 400 `invalid_idempotency_key`, 401, 403, 404, 409 `illegal_job_status` or `idempotency_conflict` |
 | POST | `/jobs/:id/reject` | stub | `200 {"job","intendedAudit"}` | 400 `invalid_idempotency_key`, 401, 403, 404, 409 `illegal_job_status` or `idempotency_conflict` |
 | POST | `/consents/:id/enrollments` | owning guardian and family | Empty body. Creates a pending voice-and-face record (`201`), or returns its current state on a matching keyed retry (`200`). | 400 unexpected body or invalid key, 401 missing identity, 403 insufficient scopes, 404 unknown or foreign receipt, 409 withdrawn consent or conflicting key |
@@ -130,12 +132,19 @@ The web review page checks `GET /v1/families/{familyId}/jobs/{jobId}/preview` be
 
 ### Retrying a guardian decision
 
-Clients can send a single `Idempotency-Key` header with an approval or rejection. Generate a fresh opaque key for each new decision and reuse it if the response is lost. The local store accepts 1–128 characters and keeps successful responses for its lifetime. A repeated request by the same family and guardian for the same job and decision returns the original 200 body, including its timestamp and audit event. Reusing that key for another job or the opposite decision returns 409 `idempotency_conflict`. A malformed key returns 400 `invalid_idempotency_key`. Without a key, a second decision on a terminal job returns 409 `illegal_job_status`.
+Use the family job URL with `/approve` or `/reject` appended. Encode each ID as one path segment. Send an empty POST with both local identity headers and one `Idempotency-Key` (1–128 characters). A missing, empty, repeated or oversized key, query parameters or a nonempty body returns 400. Responses use `Cache-Control: private, no-store`. A different family in the path returns 403. An unknown job and another family's job both return 404.
+
+Generate a fresh opaque key for each decision. If a response is lost, retry the same job and action with that key. The store returns the original 200 receipt, including its timestamp and audit event, without recording a second decision. Keys are scoped to family and guardian for this process only. Reuse for another job or the opposite action returns 409 `idempotency_conflict`. A new decision on a terminal job returns 409 `illegal_job_status`.
+
+Approval rechecks the current consent and enrollment for a staged lesson. If this check fails, the job is cancelled and the service returns 403 `convert_refused`. Replayed approvals describe past decisions only. Read the current approved lessons list for eligibility. The demo never serves media.
+
+Legacy `/jobs/{id}/approve` and `/jobs/{id}/reject` still accept requests without a key. Keyed requests share receipts with the versioned routes so a client can retry after upgrading.
 
 Example, approve:
 
 ```http
-POST /jobs/convert_1/approve HTTP/1.1
+POST /v1/families/fam_demo_1/jobs/convert_1/approve HTTP/1.1
+Idempotency-Key: demo-approval-1
 x-guardian-id: grd_demo_1
 x-family-id: fam_demo_1
 ```
