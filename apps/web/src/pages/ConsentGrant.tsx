@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { ApiError, type ReviewApiClient } from '../api/client';
 import {
   consentScopes,
@@ -8,6 +8,7 @@ import {
 } from '../api/types';
 import { errorMessage } from '../errors';
 import { useI18n } from '../i18n';
+import { observePageVisibility } from './pageVisibility';
 
 function focusHeading(heading: HTMLHeadingElement | null) {
   heading?.focus();
@@ -31,24 +32,46 @@ export function ConsentGrant({
   const [receipt, setReceipt] = useState<ConsentRecordView>();
   const key = useRef<string | null>(null);
   const busy = useRef(false);
+  const attempted = useRef(false);
+  const canSubmit = useRef(false);
+  const [returned, setReturned] = useState(false);
 
-  useEffect(() => {
-    let current = true;
-    client.consentPolicy().then(
-      (value) => {
-        if (current) setPolicy(value);
-      },
-      (cause) => {
-        if (current) setError({ cause });
-      },
-    );
+  useLayoutEffect(() => {
+    let visit = 0;
+    const stop = observePageVisibility((active) => {
+      canSubmit.current = active && attempted.current;
+      const current = ++visit;
+      // A sent grant owns its original wording, purposes and retry key.
+      if (attempted.current) return;
+      if (!active) {
+        setPolicy(undefined);
+        setError(undefined);
+        setScopes([]);
+        setAffirmed(false);
+        setReturned(true);
+        return;
+      }
+      client.consentPolicy().then(
+        (value) => {
+          if (visit !== current) return;
+          canSubmit.current = true;
+          setPolicy(value);
+        },
+        (cause) => {
+          if (visit === current) setError({ cause });
+        },
+      );
+    });
     return () => {
-      current = false;
+      visit++;
+      canSubmit.current = false;
+      stop();
     };
   }, [client]);
 
   async function submit() {
     if (
+      !canSubmit.current ||
       !policy ||
       !affirmed ||
       !scopes.length ||
@@ -56,6 +79,7 @@ export function ConsentGrant({
       (phase !== 'edit' && phase !== 'unknown')
     )
       return;
+    attempted.current = true;
     busy.current = true;
     setPhase('sending');
     try {
@@ -78,7 +102,7 @@ export function ConsentGrant({
   }
 
   return (
-    <section aria-labelledby="grant-title">
+    <section className="consent-grant" aria-labelledby="grant-title">
       <h3 id="grant-title" tabIndex={-1} ref={focusHeading}>
         {t('consent.newGrant')}
       </h3>
@@ -101,6 +125,7 @@ export function ConsentGrant({
           <p>
             {t('consent.demoPolicy')} · {t('consent.policy')} <strong>{policy.version}</strong>
           </p>
+          {returned && phase === 'edit' && <p role="status">{t('consent.reviewAgain')}</p>}
           <fieldset className="grant-options" disabled={phase !== 'edit'}>
             <legend>{t('consent.chooseScopes')}</legend>
             {consentScopes.map((scope) => (

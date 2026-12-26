@@ -191,6 +191,8 @@ export const en = {
   'consent.enrollmentReturned': 'Enrollment linked to this receipt: {id}',
   'consent.newGrant': 'New demo consent',
   'consent.demoPolicy': 'Synthetic consent policy',
+  'consent.reviewAgain':
+    'Review the current policy again. Leaving this tab cleared any unsubmitted choices.',
   'consent.loadingPolicy': 'Loading the current policy…',
   'consent.chooseScopes': 'Choose the purposes you agree to',
   'consent.affirm': 'I agree to the selected purposes under this policy version.',
@@ -636,6 +638,8 @@ export const ja: Record<MessageKey, string> = {
   'consent.enrollmentReturned': 'この同意記録に紐づく登録：{id}',
   'consent.newGrant': 'デモ用の同意を新規作成',
   'consent.demoPolicy': 'デモ用の同意ポリシー',
+  'consent.reviewAgain':
+    'タブを離れたため、未送信の選択内容をクリアしました。現在のポリシーをもう一度確認してください。',
   'consent.loadingPolicy': '現在のポリシーを読み込んでいます…',
   'consent.chooseScopes': '同意する利用目的を選択',
   'consent.affirm': 'この版のポリシーに基づき、選択した利用目的に同意します。',

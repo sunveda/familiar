@@ -43,6 +43,8 @@ See [docs/guardian-flow.md](./docs/guardian-flow.md) for the stub sequence (onbo
 
 ## Status
 
+The [local consent form](./docs/web-client.md#grant-consent-in-the-local-demo) clears unsubmitted purposes and agreement when a guardian leaves the tab. Returning requires a fresh policy check before a new grant.
+
 See [docs/CONTEXT.md](docs/CONTEXT.md) for current work and blockers. Specialist bot: **Familiar**. Coordinate via Chief of Staff.
 
 **Production auth is blocked / not ready** (stub tenancy only — [docs/auth-tenancy.md](./docs/auth-tenancy.md)). No IdP, OIDC, or JWT verification in this tree.

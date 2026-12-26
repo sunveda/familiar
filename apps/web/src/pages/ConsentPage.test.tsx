@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { render, screen, within } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { ConsentPage } from './ConsentPage';
 import { saveSettings } from '../api/settings';
@@ -846,6 +846,168 @@ describe('granting explicit demo consent', () => {
   const preview = () => screen.getByRole('checkbox', { name: /Guardian preview/ });
   const affirm = () => screen.getByRole('checkbox', { name: /I agree to the selected purposes/ });
   const send = () => screen.getByRole('button', { name: 'Record my demo consent' });
+
+  const leave = () => fireEvent(window, new Event('pagehide'));
+  const restore = () => fireEvent(window, new Event('pageshow'));
+
+  it.each([false, true])(
+    'requires a fresh choice on return even for unchanged wording (changed %s)',
+    async (changed) => {
+      let reads = 0;
+      const posts: unknown[] = [];
+      mount(async (url, init) => {
+        if (url.endsWith('/consent-policy')) {
+          reads++;
+          return json({ ...policy, version: changed && reads > 1 ? 'new-policy' : policy.version });
+        }
+        if (init?.method === 'POST') {
+          posts.push(JSON.parse(String(init.body)));
+          return json(
+            { consent: { ...receipt, policyVersion: changed ? 'new-policy' : policy.version } },
+            201,
+          );
+        }
+        return json({ consents: [], nextCursor: null });
+      });
+      await open();
+      await userEvent.click(preview());
+      await userEvent.click(affirm());
+      expect(send()).toBeEnabled();
+      leave();
+      expect(screen.queryByRole('checkbox')).toBeNull();
+      expect(screen.queryByText(policy.version)).toBeNull();
+      restore();
+      restore();
+      await screen.findByText(changed ? 'new-policy' : policy.version);
+      expect(reads).toBe(2);
+      expect(screen.getByText(/Review the current policy again/)).toBeVisible();
+      expect(preview()).not.toBeChecked();
+      expect(affirm()).not.toBeChecked();
+      expect(send()).toBeDisabled();
+      expect(posts).toEqual([]);
+      await userEvent.click(preview());
+      expect(send()).toBeDisabled();
+      await userEvent.click(affirm());
+      await userEvent.click(send());
+      await screen.findByRole('button', { name: 'Open receipt details' });
+      leave();
+      restore();
+      expect(screen.getByRole('button', { name: 'Open receipt details' })).toBeEnabled();
+      expect(reads).toBe(2);
+      expect(posts).toEqual([
+        {
+          scopes: ['guardian_preview'],
+          affirmed: true,
+          policyVersion: changed ? 'new-policy' : policy.version,
+        },
+      ]);
+    },
+  );
+
+  it('waits for a visible tab before fetching once and clearing the Japanese selection', async () => {
+    const hidden = vi.spyOn(document, 'hidden', 'get');
+    let reads = 0;
+    try {
+      mount(async (url) => {
+        if (url.endsWith('/consent-policy')) {
+          reads++;
+          return json(policy);
+        }
+        return json({ consents: [], nextCursor: null });
+      }, 'ja');
+      await userEvent.click(await screen.findByRole('button', { name: 'デモ用の同意を新規作成' }));
+      const option = () => screen.getByRole('checkbox', { name: /保護者によるプレビュー/ });
+      await userEvent.click(option());
+      expect(option()).toBeChecked();
+      hidden.mockReturnValue(true);
+      fireEvent(document, new Event('visibilitychange'));
+      leave();
+      restore();
+      expect(screen.queryByRole('checkbox')).toBeNull();
+      expect(reads).toBe(1);
+      hidden.mockReturnValue(false);
+      fireEvent(document, new Event('visibilitychange'));
+      fireEvent(document, new Event('visibilitychange'));
+      expect(await screen.findByText(/現在のポリシーをもう一度/)).toBeVisible();
+      expect(reads).toBe(2);
+      expect(option()).not.toBeChecked();
+      expect(screen.getByRole('button', { name: 'デモ用の同意を記録' })).toBeDisabled();
+    } finally {
+      hidden.mockRestore();
+    }
+  });
+
+  it('ignores late policy replies and keeps the form closed if the latest read fails', async () => {
+    let reads = 0;
+    let resolve!: (r: Response) => void;
+    const stale = new Promise<Response>((done) => {
+      resolve = done;
+    });
+    mount(async (url) => {
+      if (url.endsWith('/consent-policy')) {
+        reads++;
+        if (reads === 1) return stale;
+        if (reads === 2) return json({ error: 'unavailable' }, 503);
+        return json({ ...policy, version: 'current-policy' });
+      }
+      return json({ consents: [], nextCursor: null });
+    });
+    await open();
+    leave();
+    restore();
+    await screen.findByRole('alert');
+    await act(async () => {
+      resolve(json(policy));
+    });
+    expect(screen.queryByText(policy.version)).toBeNull();
+    expect(screen.queryByRole('checkbox')).toBeNull();
+    leave();
+    restore();
+    expect(await screen.findByText('current-policy')).toBeVisible();
+    expect(preview()).not.toBeChecked();
+  });
+
+  it('keeps a pending send locked across a tab change and offers only the same retry', async () => {
+    let reads = 0;
+    let complete!: (r: Response) => void;
+    const pending = new Promise<Response>((done) => {
+      complete = done;
+    });
+    const posts: unknown[] = [];
+    mount(async (url, init) => {
+      if (url.endsWith('/consent-policy')) {
+        reads++;
+        return json(policy);
+      }
+      if (init?.method === 'POST') {
+        posts.push([new Headers(init.headers).get('Idempotency-Key'), init.body]);
+        return posts.length === 1
+          ? pending
+          : json({ consent: { ...receipt, policyVersion: policy.version } });
+      }
+      return json({ consents: [], nextCursor: null });
+    });
+    await open();
+    await userEvent.click(preview());
+    await userEvent.click(affirm());
+    await userEvent.click(send());
+    leave();
+    restore();
+    expect(send()).toBeDisabled();
+    expect(preview()).toBeDisabled();
+    leave();
+    await act(async () => {
+      complete(json({ error: 'unavailable' }, 503));
+    });
+    restore();
+    expect(await screen.findByRole('alert')).toHaveTextContent('outcome is unknown');
+    expect(posts).toHaveLength(1);
+    expect(reads).toBe(1);
+    await userEvent.click(screen.getByRole('button', { name: 'Retry this selection' }));
+    await screen.findByRole('button', { name: 'Open receipt details' });
+    expect(posts).toHaveLength(2);
+    expect(posts[1]).toEqual(posts[0]);
+  });
 
   it.each([false, true])(
     'restores the filtered page only before a grant attempt (submitted %s)',
