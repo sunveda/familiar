@@ -108,6 +108,58 @@ function sendGuardianEnrollments(
   json(res, 200, { enrollments });
 }
 
+// Both routes share the same in-memory receipts so a retry across a client
+// upgrade cannot create a second decision or audit event.
+function sendDecision(
+  req: IncomingMessage,
+  res: ServerResponse,
+  store: ReviewStore,
+  ctx: AuthContext,
+  jobId: string,
+  decision: 'approve' | 'reject',
+  route: 'legacy' | 'family',
+): void {
+  const keys = req.headersDistinct['idempotency-key'];
+  const versioned = route === 'family';
+  const fail = (status: number, error: string) =>
+    json(res, status, versioned ? { error } : { error, jobId });
+  let receiptKey: string | undefined;
+  if (versioned || keys !== undefined) {
+    // Verify access to the requested job even when returning an earlier decision.
+    const current = store.getJob(jobId);
+    if (!current) return fail(404, 'not_found');
+    if (current.familyId !== ctx.familyId)
+      return versioned ? fail(404, 'not_found') : fail(403, 'wrong_family');
+    const key = keys?.[0];
+    if (keys?.length !== 1 || !key || key.length > 128) return fail(400, 'invalid_idempotency_key');
+    receiptKey = JSON.stringify([ctx.familyId, ctx.guardianId, key]);
+  }
+  const prior = receiptKey ? store.reviewReceipts.get(receiptKey) : undefined;
+  if (prior && (prior.job.id !== jobId || prior.decision !== decision)) {
+    fail(409, 'idempotency_conflict');
+    return;
+  }
+
+  let receipt = prior;
+  if (!receipt) {
+    const decide = decision === 'approve' ? approveJob : rejectJob;
+    const result = decide(store, jobId, nowIso(), ctx.guardianId, ctx.familyId);
+    if (!result.ok) {
+      fail(statusForFlowError(result.errorCode), result.errorCode);
+      return;
+    }
+    receipt = { decision, ...result.value };
+    if (receiptKey) store.reviewReceipts.set(receiptKey, receipt);
+  }
+  json(res, 200, {
+    job: receipt.job,
+    intendedAudit: receipt.intendedAudit,
+    ...(decision === 'approve'
+      ? { note: 'Kids must not see output until status is approved.' }
+      : {}),
+  });
+}
+
 export function createRouter(
   store: ReviewStore,
   lookupIngest?: IngestLookup,
@@ -132,18 +184,22 @@ export function createRouter(
         url,
       );
     const queueRead = method === 'GET' ? /^\/v1\/(families)\/([^/]+)\/(jobs)\/?$/.exec(url) : null;
-    if (familyRead || queueRead) res.setHeader('Cache-Control', 'private, no-store');
+    const decision =
+      method === 'POST' &&
+      /^\/v1\/families\/([^/]+)\/jobs\/([^/]+)\/(approve|reject)\/?$/.exec(url);
+    if (familyRead || queueRead || decision) res.setHeader('Cache-Control', 'private, no-store');
     const ctx = requireStubAuth(req, res);
     if (!ctx) {
       return;
     }
 
-    if (familyRead) {
+    const familyRoute = familyRead || decision;
+    if (familyRoute) {
       let familyId: string;
       let jobId: string | undefined;
       try {
-        familyId = decodeURIComponent(familyRead[1]!);
-        if (familyRead[2] !== undefined) jobId = decodeURIComponent(familyRead[2]);
+        familyId = decodeURIComponent(familyRoute[1]!);
+        if (familyRoute[2] !== undefined) jobId = decodeURIComponent(familyRoute[2]);
       } catch {
         json(res, 400, { error: 'invalid_resource_id' });
         return;
@@ -152,7 +208,21 @@ export function createRouter(
         json(res, 403, { error: 'wrong_family' });
         return;
       }
-      if (familyRead.groups?.summary) {
+      if (decision) {
+        if (new URLSearchParams(req.url?.slice(url.length)).size) {
+          json(res, 400, { error: 'invalid_decision_query' });
+          return;
+        }
+        const action = decision[3] === 'approve' ? 'approve' : 'reject';
+        // Do not act on the headers alone. Wait for the entire empty request,
+        // including when the caller uses chunked transfer encoding.
+        req.once('data', () => json(res, 400, { error: 'unexpected_body' }));
+        req.once('end', () => {
+          if (!res.writableEnded) sendDecision(req, res, store, ctx, jobId!, action, 'family');
+        });
+        return;
+      }
+      if (familyRoute.groups?.summary) {
         if (new URLSearchParams(req.url?.slice(url.length)).size) {
           json(res, 400, { error: 'invalid_summary_query' });
           return;
@@ -179,10 +249,10 @@ export function createRouter(
         });
         return;
       }
-      if (jobId !== undefined && familyRead[3] !== 'activity') {
+      if (jobId !== undefined && familyRoute[3] !== 'activity') {
         const detail = getFamilyJob(store, jobId, ctx.familyId);
         if (!detail.ok) json(res, 404, { error: 'not_found' });
-        else if (familyRead[3] === 'preview') json(res, 501, { ...mediaNotServedBody, jobId });
+        else if (familyRoute[3] === 'preview') json(res, 501, { ...mediaNotServedBody, jobId });
         else json(res, 200, detail.value);
         return;
       }
@@ -395,48 +465,7 @@ export function createRouter(
       collection === 'jobs' &&
       (action === 'approve' || action === 'reject')
     ) {
-      const jobId = id;
-      const decision = action;
-      const keys = req.headersDistinct['idempotency-key'];
-      let receiptKey: string | undefined;
-      if (keys !== undefined) {
-        // Verify access to the requested job even when returning an earlier decision.
-        const current = getFamilyJob(store, jobId, ctx.familyId);
-        if (!current.ok) {
-          json(res, statusForFlowError(current.errorCode), { error: current.errorCode, jobId });
-          return;
-        }
-        const [key] = keys;
-        if (keys.length !== 1 || !key || key.length > 128) {
-          json(res, 400, { error: 'invalid_idempotency_key', jobId });
-          return;
-        }
-        receiptKey = JSON.stringify([ctx.familyId, ctx.guardianId, key]);
-      }
-      const prior = receiptKey ? store.reviewReceipts.get(receiptKey) : undefined;
-      if (prior && (prior.job.id !== jobId || prior.decision !== decision)) {
-        json(res, 409, { error: 'idempotency_conflict', jobId });
-        return;
-      }
-
-      let receipt = prior;
-      if (!receipt) {
-        const decide = decision === 'approve' ? approveJob : rejectJob;
-        const result = decide(store, jobId, nowIso(), ctx.guardianId, ctx.familyId);
-        if (!result.ok) {
-          json(res, statusForFlowError(result.errorCode), { error: result.errorCode, jobId });
-          return;
-        }
-        receipt = { decision, ...result.value };
-        if (receiptKey) store.reviewReceipts.set(receiptKey, receipt);
-      }
-      json(res, 200, {
-        job: receipt.job,
-        intendedAudit: receipt.intendedAudit,
-        ...(decision === 'approve'
-          ? { note: 'Kids must not see output until status is approved.' }
-          : {}),
-      });
+      sendDecision(req, res, store, ctx, id, action, 'legacy');
       return;
     }
 

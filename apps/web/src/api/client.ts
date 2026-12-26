@@ -155,8 +155,8 @@ export interface ReviewApiClient {
   getJob(id: string): Promise<GuardianJobView>;
   getJobActivity(id: string): Promise<JobActivityEvent[]>;
   prepareDemoReview(job: GuardianJobView): Promise<void>;
-  approveJob(id: string, key?: string): Promise<TransitionResult>;
-  rejectJob(id: string, key?: string): Promise<TransitionResult>;
+  approveJob(id: string, key: string): Promise<TransitionResult>;
+  rejectJob(id: string, key: string): Promise<TransitionResult>;
   /** Media routes return 501 today; we never fabricate media. */
   getPreview(id: string): Promise<PreviewResult>;
   revokeEnrollment(id: string): Promise<Record<string, unknown>>;
@@ -296,9 +296,11 @@ export function createReviewApiClient(opts: ClientOptions): ReviewApiClient {
   async function decideJob(
     id: string,
     decision: 'approve' | 'reject',
-    key?: string,
+    key: string,
   ): Promise<TransitionResult> {
-    const { status, body } = await request('POST', '/jobs/' + enc(id) + '/' + decision, { key });
+    const { status, body } = await request('POST', jobsPath() + '/' + enc(id) + '/' + decision, {
+      key,
+    });
     const receipt = body as Partial<TransitionResult> | null;
     const code = 'invalid_decision_receipt';
     const job = readJob(receipt?.job, id, code);

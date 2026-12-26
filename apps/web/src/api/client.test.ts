@@ -220,13 +220,32 @@ describe('review-api client', () => {
     at: decisionJob.updatedAt,
     metadata: { previousStatus: 'needs_review', newStatus: 'approved' },
   };
+  it('sends an empty rejection to the encoded family path, without falling back on a failed request', async () => {
+    const f = mockFetch(409, { error: 'idempotency_conflict' });
+    const c = createReviewApiClient({
+      baseUrl: '/api',
+      auth: { ...auth, familyId: ' f/a%2F ' },
+      fetch: f,
+    });
+    await expect(c.rejectJob('j/2', 'review-key')).rejects.toMatchObject({
+      status: 409,
+      code: 'idempotency_conflict',
+    });
+    expect(f).toHaveBeenCalledTimes(1);
+    const [url, init] = f.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe('/api/v1/families/f%2Fa%252F/jobs/j%2F2/reject');
+    expect(init.method).toBe('POST');
+    expect(init.body).toBeUndefined();
+    expect(new Headers(init.headers).get('Idempotency-Key')).toBe('review-key');
+  });
+
   it('url-encodes the decision job, forwards the retry key and accepts a matching receipt', async () => {
     const receipt = { job: decisionJob, intendedAudit: decisionAudit, note: 'demo' };
     const f = mockFetch(200, receipt);
     const c = createReviewApiClient({ baseUrl: '/api', auth, fetch: f });
     expect(await c.approveJob('a/b', 'retry-key')).toEqual(receipt);
     const [url, init] = f.mock.calls[0] as unknown as [string, RequestInit];
-    expect(url).toBe('/api/jobs/a%2Fb/approve');
+    expect(url).toBe('/api/v1/families/fam_1/jobs/a%2Fb/approve');
     expect(init.method).toBe('POST');
     expect(new Headers(init.headers).get('Idempotency-Key')).toBe('retry-key');
   });
@@ -250,7 +269,7 @@ describe('review-api client', () => {
   ])('rejects a decision receipt that does not match the confirmed action', async (changed) => {
     const f = mockFetch(200, { job: decisionJob, intendedAudit: decisionAudit, ...changed });
     const c = createReviewApiClient({ baseUrl: '/api', auth, fetch: f });
-    await expect(c.approveJob(decisionJob.id)).rejects.toMatchObject({
+    await expect(c.approveJob(decisionJob.id, 'first')).rejects.toMatchObject({
       status: 502,
       code: 'invalid_decision_receipt',
     });

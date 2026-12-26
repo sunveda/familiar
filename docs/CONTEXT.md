@@ -31,6 +31,8 @@ Repo: https://github.com/sunveda/familiar
 
 ## Current status (2026-12-26)
 
+- Building on [#139](https://github.com/sunveda/familiar/pull/139), the local web client submits approval and rejection to family-scoped v1 routes. OpenAPI 1.16.0 requires a retry key. The original routes share the same in-memory decision receipts.
+
 - Building on [#138](https://github.com/sunveda/familiar/pull/138), the web client flags incomplete or contradictory removal records on pending and active enrollments. Cleanup preserves any existing revocation time.
 
 - Building on [#137](https://github.com/sunveda/familiar/pull/137), activation, conversion and approved lesson access require explicit null values for the enrollment's revocation and deletion timestamps. Guardians can still revoke or delete inconsistent records.
