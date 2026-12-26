@@ -1,6 +1,6 @@
 name: Claude Code Review
 
-# Claude reviews every pull request and leaves comments on it.
+# Claude reviews every pull request, drafts included, on every push and comments on it.
 # Needs the CLAUDE_CODE_OAUTH_TOKEN repo secret (from `claude setup-token`)
 # and the Claude GitHub App installed on this repo.
 
@@ -14,9 +14,8 @@ concurrency:
 
 jobs:
   claude-review:
-    # Skip drafts and PRs from forks (forks can't read repo secrets).
+    # Skip PRs from forks (forks can't read repo secrets).
     if: >-
-      github.event.pull_request.draft == false &&
       github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 20
