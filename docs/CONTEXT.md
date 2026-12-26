@@ -29,7 +29,9 @@ Repo: https://github.com/sunveda/familiar
 - **Auth:** stub tenancy only (`docs/auth-tenancy.md`). Production IdP / OIDC / JWT **blocked**
 - Safety rails required: consent records, enrollment scope, fail-closed family checks — see README + CONTRIBUTING
 
-## Current status (2026-12-25)
+## Current status (2026-12-26)
+
+- [Draft #133](https://github.com/sunveda/familiar/pull/133) shows the last visible estimate beside a different confirmed count for enrollments or conversions. Pending, failed or cancelled previews cannot supply estimates. A lesson count is never inferred from withdrawal. No change to the request or service.
 
 - [Draft PR #133](https://github.com/sunveda/familiar/pull/133) lets a guardian check the current counts before withdrawing a local consent receipt and see how many enrollments and conversions the confirmed request changed. Repeated checks show previous values for changed counts. A verified receipt still allows withdrawal if the enrollment list fails to load. Enrollment actions stay hidden until a successful refresh. On withdrawn receipts the guardian can filter linked enrollments by deletion status. If the reloaded list conflicts with a confirmed deletion or revocation time, the original confirmation stays visible with a read-only refresh option. The review demo still uses synthetic records and stub identity headers.
 

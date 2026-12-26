@@ -6,6 +6,7 @@ import {
   type ReviewApiClient,
   type ReceiptAnchor,
   type WithdrawalChanges,
+  type WithdrawalPreview,
 } from '../api/client';
 import type {
   ConsentPage as ReceiptList,
@@ -57,10 +58,6 @@ function enrollmentOperations(
   if (item.status !== 'revoked') actions.push({ id: item.id, action: 'revoke' });
   actions.push({ id: item.id, action: 'delete' });
   return actions;
-}
-
-function focusCancel(button: HTMLButtonElement | null) {
-  button?.focus();
 }
 
 export function ConsentPage() {
@@ -186,6 +183,7 @@ type Result =
       consent: ConsentRecordView;
       enrollments?: EnrollmentView[] | null;
       changes?: WithdrawalChanges;
+      estimate?: Pick<WithdrawalPreview, 'enrollments' | 'conversions'>;
     }
   | { withdrawalUnknown: true }
   | { error: unknown };
@@ -271,7 +269,7 @@ function ReceiptResults({
     };
   }, [client, anchors, id, status]);
 
-  async function withdraw(receiptId: string) {
+  async function withdraw(receiptId: string, preview?: WithdrawalPreview) {
     if (withdrawal !== 'confirm') return;
     setWithdrawal('sending');
     setSubmitting(true);
@@ -289,9 +287,15 @@ function ReceiptResults({
     }
     // The service has confirmed withdrawal. Show its receipt even if the second read fails.
     setCompleted(null);
-    setResult(confirmation);
+    // Compare the two counts that the service actually confirms. A preview
+    // never establishes the outcome of this request or a lesson count.
+    const estimate =
+      confirmation.changes && preview?.receiptId === receiptId
+        ? { enrollments: preview.enrollments, conversions: preview.conversions }
+        : undefined;
+    setResult({ ...confirmation, estimate });
     const enrollments = await client.listReceiptEnrollments(receiptId).catch(() => null);
-    setResult({ ...confirmation, enrollments });
+    setResult({ ...confirmation, estimate, enrollments });
   }
 
   if (withdrawal === 'sending') return <p role="status">{t('consent.withdrawing')}</p>;
@@ -421,9 +425,21 @@ function ReceiptResults({
           <h3>{t('consent.confirmedChanges')}</h3>
           <dl className="withdrawal-impact">
             <dt>{t('consent.revokedCount')}</dt>
-            <dd>{result.changes.enrollmentsRevoked}</dd>
+            <dd>
+              {result.changes.enrollmentsRevoked}
+              {result.estimate &&
+                result.estimate.enrollments !== result.changes.enrollmentsRevoked && (
+                  <small>{t('consent.lastEstimate', { count: result.estimate.enrollments })}</small>
+                )}
+            </dd>
             <dt>{t('consent.cancelledCount')}</dt>
-            <dd>{result.changes.conversionsCancelled}</dd>
+            <dd>
+              {result.changes.conversionsCancelled}
+              {result.estimate &&
+                result.estimate.conversions !== result.changes.conversionsCancelled && (
+                  <small>{t('consent.lastEstimate', { count: result.estimate.conversions })}</small>
+                )}
+            </dd>
           </dl>
         </div>
       )}
@@ -517,24 +533,16 @@ function ReceiptResults({
         )}
       {consent.revokedAt === null &&
         (withdrawal === 'confirm' ? (
-          <fieldset>
-            <legend>{t('consent.withdrawPrompt', { id: consent.id })}</legend>
-            <p>{t('consent.withdrawEffect')}</p>
-            <WithdrawalImpact key={consent.id} receiptId={consent.id} client={client} />
-            <button
-              type="button"
-              ref={focusCancel}
-              onClick={() => {
-                restoreWithdrawFocus.current = true;
-                setWithdrawal('idle');
-              }}
-            >
-              {t('review.cancel')}
-            </button>{' '}
-            <button type="button" onClick={() => withdraw(consent.id)}>
-              {t('consent.withdrawConfirm')}
-            </button>
-          </fieldset>
+          <WithdrawalImpact
+            key={consent.id}
+            receiptId={consent.id}
+            client={client}
+            onCancel={() => {
+              restoreWithdrawFocus.current = true;
+              setWithdrawal('idle');
+            }}
+            onConfirm={(preview) => withdraw(consent.id, preview)}
+          />
         ) : (
           <button
             type="button"

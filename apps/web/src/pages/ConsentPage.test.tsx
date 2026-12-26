@@ -458,6 +458,9 @@ describe('withdraw an owned consent receipt', () => {
     expect(screen.getByText('Changes made by this request').parentElement).toHaveFocus();
     expect(screen.getByText('Enrollments revoked').nextElementSibling).toHaveTextContent('1');
     expect(screen.getByText('Conversions cancelled').nextElementSibling).toHaveTextContent('2');
+    expect(screen.getByText('Last estimate 0')).toBeVisible();
+    expect(screen.getByText('Last estimate 4')).toBeVisible();
+    expect(screen.getAllByText(/^Last estimate /)).toHaveLength(2);
     expect(screen.queryByText('Unfinished conversions to cancel')).toBeNull();
     expect(calls).toEqual([read, read, 'POST ' + target + '/revoke?include=changes']);
   });
@@ -537,6 +540,63 @@ describe('withdraw an owned consent receipt', () => {
     expect(screen.queryByText(/counts are unchanged/)).toBeNull();
     expect([reads, writes]).toEqual([6, 0]);
   });
+
+  it.each(['same', 'changed', 'failed', 'pending', 'cancelled', 'unverified'] as const)(
+    'compares only the visible estimate and confirmed changes (%s)',
+    async (scenario) => {
+      let reads = 0;
+      let writes = 0;
+      let finish!: (value: Response) => void;
+      const pending = new Promise<Response>((resolve) => (finish = resolve));
+      const estimate = {
+        receiptId: receipt.id,
+        enrollments: 3,
+        conversions: 0,
+        approvedLessons: 7,
+      };
+      mount(async (url, init) => {
+        if (url.includes('/consents?')) return json({ consents: [receipt], nextCursor: null });
+        if (url.endsWith('/enrollments')) return writes ? json({}, 503) : json({ enrollments: [] });
+        if (url.endsWith('/withdrawal-preview')) {
+          if (++reads === 1) return json(estimate);
+          return scenario === 'failed' ? json({}, 503) : pending;
+        }
+        if (init?.method === 'POST') {
+          writes++;
+          return json({
+            consent: { ...receipt, revokedAt: withdrawnAt },
+            changes: {
+              enrollmentsRevoked: scenario === 'same' ? 3 : 0,
+              conversionsCancelled: scenario === 'unverified' ? -1 : 0,
+            },
+          });
+        }
+        return json({ consent: receipt });
+      });
+      await open();
+      const click = (name: string) => userEvent.click(screen.getByRole('button', { name }));
+      await click('Check what would change');
+      await screen.findByText('Enrollments to revoke');
+      if (scenario === 'failed' || scenario === 'pending') await click('Check again');
+      if (scenario === 'cancelled') {
+        await click('Cancel');
+        await click('Withdraw consent');
+      }
+      await click('Confirm withdrawal');
+      await screen.findByRole('alert');
+      finish(json(estimate));
+      await userEvent.tab();
+      expect(screen.getByText('Withdrawn')).toBeVisible();
+      expect(writes).toBe(1);
+      if (scenario === 'changed') {
+        expect(screen.getByText('Last estimate 3')).toBeVisible();
+        expect(screen.getAllByText(/^Last estimate /)).toHaveLength(1);
+      } else expect(screen.queryByText(/^Last estimate /)).toBeNull();
+      if (scenario === 'unverified') expect(screen.queryByText('Enrollments revoked')).toBeNull();
+      await click('Refresh');
+      expect(screen.queryByText(/^Last estimate /)).toBeNull();
+    },
+  );
 
   it('ignores a late preview after cancelling and reopening the prompt', async () => {
     let finish!: (value: Response) => void;

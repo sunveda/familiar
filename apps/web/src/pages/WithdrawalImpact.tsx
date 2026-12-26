@@ -10,14 +10,22 @@ const metrics = [
 
 type Snapshot = { current: WithdrawalPreview; previous?: WithdrawalPreview };
 
+function focusCancel(button: HTMLButtonElement | null) {
+  button?.focus();
+}
+
 // Mounted only during confirmation for one receipt. Closing the prompt
 // discards its snapshot, including a response that arrives after cancellation.
 export function WithdrawalImpact({
   client,
   receiptId,
+  onCancel,
+  onConfirm,
 }: {
   client: ReviewApiClient;
   receiptId: string;
+  onCancel: () => void;
+  onConfirm: (preview?: WithdrawalPreview) => void;
 }) {
   const { t } = useI18n();
   const [result, setResult] = useState<'idle' | 'loading' | 'failed' | Snapshot>('idle');
@@ -32,7 +40,9 @@ export function WithdrawalImpact({
     }
   }
   return (
-    <div>
+    <fieldset>
+      <legend>{t('consent.withdrawPrompt', { id: receiptId })}</legend>
+      <p>{t('consent.withdrawEffect')}</p>
       <button type="button" onClick={check} aria-disabled={result === 'loading'}>
         {t(
           result === 'idle'
@@ -67,6 +77,15 @@ export function WithdrawalImpact({
           </>
         )}
       </div>
-    </div>
+      <button type="button" ref={focusCancel} onClick={onCancel}>
+        {t('review.cancel')}
+      </button>{' '}
+      <button
+        type="button"
+        onClick={() => onConfirm(typeof result === 'object' ? result.current : undefined)}
+      >
+        {t('consent.withdrawConfirm')}
+      </button>
+    </fieldset>
   );
 }

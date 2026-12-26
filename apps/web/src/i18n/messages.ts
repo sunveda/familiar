@@ -242,6 +242,7 @@ export const en = {
   'consent.refreshImpact': 'Check again',
   'consent.checkingImpact': 'Checking linked work…',
   'consent.previousCount': 'Previously {count}',
+  'consent.lastEstimate': 'Last estimate {count}',
   'consent.countsUnchanged': 'All three counts are unchanged since the last check.',
   'consent.impactUnavailable': 'The counts could not be verified. You can still withdraw consent.',
   'consent.impactSnapshot':
@@ -661,6 +662,7 @@ export const ja: Record<MessageKey, string> = {
   'consent.refreshImpact': 'もう一度確認',
   'consent.checkingImpact': '関連する処理を確認中…',
   'consent.previousCount': '前回は{count}件',
+  'consent.lastEstimate': '直前の見込みは{count}件',
   'consent.countsUnchanged': '前回の確認から3項目の件数に変更はありません。',
   'consent.impactUnavailable': '件数を確認できませんでした。このまま同意を撤回することもできます。',
   'consent.impactSnapshot':
