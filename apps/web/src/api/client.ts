@@ -25,8 +25,25 @@ import type {
 
 // Use the API contract's date-time validator without bundling the schema compiler.
 const receiptDateTime = fullFormats['date-time'] as { validate: (value: string) => boolean };
-function isReceiptTime(value: unknown): value is string {
+export function isReceiptTime(value: unknown): value is string {
   return typeof value === 'string' && receiptDateTime.validate(value) && hasValidLocalClock(value);
+}
+
+export type EnrollmentSelection = Pick<EnrollmentView, 'id' | 'modality' | 'createdAt'>;
+
+// Earlier list responses can lack a type or creation time. Keep removal
+// available, but verify every known part of the selection on both reads.
+export function matchesEnrollment(selected: EnrollmentSelection, received: EnrollmentView) {
+  if (selected.id !== received.id) return false;
+  if (
+    ['voice', 'face', 'voice_and_face'].includes(selected.modality) &&
+    received.modality !== selected.modality
+  )
+    return false;
+  return (
+    !isReceiptTime(selected.createdAt) ||
+    matchesConfirmedTime(received.createdAt, selected.createdAt)
+  );
 }
 
 export function matchesConfirmedTime(value: unknown, confirmed: string | null): boolean {
@@ -97,9 +114,9 @@ export interface ReviewApiClient {
   receiptDetails(
     id: string,
   ): Promise<{ consent: ConsentRecordView; enrollments: EnrollmentView[] }>;
-  activateSample(id: string, modality: EnrollmentView['modality']): Promise<void>;
-  deleteLinkedEnrollment(id: string): Promise<string>;
-  revokeLinkedEnrollment(id: string): Promise<string>;
+  activateSample(selected: EnrollmentSelection): Promise<void>;
+  deleteLinkedEnrollment(selected: EnrollmentSelection): Promise<string>;
+  revokeLinkedEnrollment(selected: EnrollmentSelection): Promise<string>;
   startEnrollment(consentId: string, key: string): Promise<EnrollmentView>;
   withdrawReceipt(id: string): Promise<{ consent: ConsentRecordView; changes?: WithdrawalChanges }>;
   listReceiptEnrollments(id: string): Promise<EnrollmentView[]>;
@@ -545,7 +562,8 @@ export function createReviewApiClient(opts: ClientOptions): ReviewApiClient {
         throw new ApiError(502, 'invalid_enrollment_receipt', null);
       return item;
     },
-    async activateSample(id, modality) {
+    async activateSample(selected) {
+      const { id } = selected;
       const { status, body } = await request(
         'POST',
         '/v1/enrollments/' + enc(id) + '/activate-sample',
@@ -554,8 +572,8 @@ export function createReviewApiClient(opts: ClientOptions): ReviewApiClient {
       if (
         status !== 200 ||
         !item ||
-        item.id !== id ||
-        item.modality !== modality ||
+        !matchesEnrollment(selected, item) ||
+        item.modality !== selected.modality ||
         item.status !== 'active' ||
         !isReceiptTime(item.createdAt) ||
         item.revokedAt !== null ||
@@ -563,25 +581,28 @@ export function createReviewApiClient(opts: ClientOptions): ReviewApiClient {
       )
         throw new ApiError(502, 'invalid_activation_receipt', null);
     },
-    async deleteLinkedEnrollment(id) {
+    async deleteLinkedEnrollment(selected) {
+      const { id } = selected;
       const { status, body } = await request('POST', '/v1/enrollments/' + enc(id) + '/delete');
       const item = (body as { enrollment?: EnrollmentView } | null)?.enrollment;
       if (
         status !== 200 ||
-        item?.id !== id ||
+        !item ||
+        !matchesEnrollment(selected, item) ||
         item.status !== 'deleted' ||
         !isReceiptTime(item.deletedAt)
       )
         throw new ApiError(502, 'invalid_deletion_receipt', null);
       return item.deletedAt;
     },
-    async revokeLinkedEnrollment(id) {
+    async revokeLinkedEnrollment(selected) {
+      const { id } = selected;
       const { status, body } = await request('POST', '/v1/enrollments/' + enc(id) + '/revoke');
       const item = (body as { enrollment?: EnrollmentView } | null)?.enrollment;
       if (
         status !== 200 ||
         !item ||
-        item.id !== id ||
+        !matchesEnrollment(selected, item) ||
         item.status !== 'revoked' ||
         !isReceiptTime(item.revokedAt) ||
         item.deletedAt !== null

@@ -3,6 +3,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   ApiError,
   matchesConfirmedTime,
+  matchesEnrollment,
   type ReviewApiClient,
   type ReceiptAnchor,
   type WithdrawalChanges,
@@ -20,11 +21,29 @@ import { useSettings } from '../settings-context';
 import { ConsentGrant } from './ConsentGrant';
 import {
   EnrollmentAction,
+  EnrollmentCreated,
+  enrollmentTypeKey,
   focusControl,
   operationCopy,
   type EnrollmentOperation,
 } from './EnrollmentAction';
 import { EnrollmentStart } from './EnrollmentStart';
+
+const typeOptions = [
+  ['voice', 'consent.onlyVoice'],
+  ['face', 'consent.onlyFace'],
+  ['voice_and_face', 'consent.combined'],
+  ['unknown', 'consent.unknownType'],
+] as const;
+
+function matchesType(item: EnrollmentView, filter: string) {
+  return (
+    filter === 'all' ||
+    (filter === 'unknown'
+      ? enrollmentTypeKey(item.modality) === 'consent.typeUnknown'
+      : item.modality === filter)
+  );
+}
 
 function hasSampleScopes(
   modality: EnrollmentView['modality'],
@@ -45,6 +64,7 @@ function enrollmentOperations(
 ): EnrollmentOperation[] {
   if (item.status === 'deleted') return [];
   const actions: EnrollmentOperation[] = [];
+  const selected = { id: item.id, modality: item.modality, createdAt: item.createdAt };
   if (
     item.status === 'pending' &&
     item.id.trim() &&
@@ -53,10 +73,10 @@ function enrollmentOperations(
     consent.revokedAt === null &&
     hasSampleScopes(item.modality, consent.scopes)
   ) {
-    actions.push({ id: item.id, action: 'activate', modality: item.modality });
+    actions.push({ ...selected, action: 'activate' });
   }
-  if (item.status !== 'revoked') actions.push({ id: item.id, action: 'revoke' });
-  actions.push({ id: item.id, action: 'delete' });
+  if (item.status !== 'revoked') actions.push({ ...selected, action: 'revoke' });
+  actions.push({ ...selected, action: 'delete' });
   return actions;
 }
 
@@ -247,6 +267,7 @@ function ReceiptResults({
   const [operation, setOperation] = useState<EnrollmentOperation | null>(null);
   const [starting, setStarting] = useState(false);
   const [startedId, setStartedId] = useState<string | null>(null);
+  const [typeFilter, setTypeFilter] = useState('all');
   const [deletionFilter, setDeletionFilter] = useState('all');
   const restoreWithdrawFocus = useRef(false);
   const [withdrawal, setWithdrawal] = useState<'idle' | 'confirm' | 'sending'>('idle');
@@ -286,6 +307,7 @@ function ReceiptResults({
       setWithdrawal('idle');
     }
     // The service has confirmed withdrawal. Show its receipt even if the second read fails.
+    setTypeFilter('all');
     setCompleted(null);
     // Compare the two counts that the service actually confirms. A preview
     // never establishes the outcome of this request or a lesson count.
@@ -348,12 +370,13 @@ function ReceiptResults({
   const { consent, enrollments } = result;
   const withdrawn = consent.revokedAt !== null;
   const remaining = enrollments?.filter((item) => item.status !== 'deleted');
-  const visible =
+  const byDeletion =
     !withdrawn || deletionFilter === 'all'
       ? enrollments
       : deletionFilter === 'remaining'
         ? remaining
         : enrollments?.filter((item) => item.status === 'deleted');
+  const visible = byDeletion?.filter((item) => matchesType(item, typeFilter));
   if (operation)
     return (
       <EnrollmentAction
@@ -367,7 +390,7 @@ function ReceiptResults({
           // Keep the confirmed time on screen if the separate receipt read fails.
           const details = await client.receiptDetails(consent.id).catch(() => null);
           const item = details?.enrollments.find((e) => e.id === operation.id);
-          if (!details || !item) return false;
+          if (!details || !item || !matchesEnrollment(operation, item)) return false;
           if (operation.action === 'activate') {
             if (item.status === 'pending' || item.modality !== operation.modality) return false;
             setResult(details);
@@ -403,6 +426,7 @@ function ReceiptResults({
         cancel={() => setStarting(false)}
         complete={(details, enrollmentId) => {
           setResult(details);
+          setTypeFilter('all');
           setStartedId(enrollmentId);
           setStarting(false);
         }}
@@ -464,6 +488,25 @@ function ReceiptResults({
           </label>
         </>
       )}
+      {enrollments && (enrollments.length > 1 || typeFilter !== 'all') && byDeletion && (
+        <>
+          <label>
+            {t('consent.typeFilter')}
+            <select
+              value={typeFilter}
+              onChange={(event) => setTypeFilter(event.currentTarget.value)}
+            >
+              <option value="all">{t('consent.allTypes', { count: byDeletion.length })}</option>
+              {typeOptions.map(([type, label]) => (
+                <option key={type} value={type}>
+                  {t(label, { count: byDeletion.filter((item) => matchesType(item, type)).length })}
+                </option>
+              ))}
+            </select>
+          </label>
+          {!withdrawn && typeFilter !== 'all' && <p>{t('consent.filterScope')}</p>}
+        </>
+      )}
       {completed && (
         <p role="status" ref={focusControl} tabIndex={-1}>
           {t(operationCopy[completed.action].done, {
@@ -485,10 +528,15 @@ function ReceiptResults({
             <li key={item.id}>
               <span>{item.id}</span>
               <span>{t(`consent.${item.status}`)}</span>
+              <span>{t(enrollmentTypeKey(item.modality))}</span>
+              <EnrollmentCreated at={item.createdAt} />
               {item.status === 'deleted' &&
                 item.deletedAt &&
                 !(completed?.action === 'delete' && completed.id === item.id) && (
-                  <time dateTime={item.deletedAt}>{item.deletedAt}</time>
+                  <span>
+                    {t('consent.enrollmentDeleted')}{' '}
+                    <time dateTime={item.deletedAt}>{item.deletedAt}</time>
+                  </span>
                 )}
               {withdrawal === 'idle' &&
                 enrollmentOperations(item, consent).map((choice) => (
@@ -517,7 +565,13 @@ function ReceiptResults({
         </ul>
       ) : enrollments.length ? (
         <p role="status">
-          {t(deletionFilter === 'remaining' ? 'consent.noneRemaining' : 'consent.noneDeleted')}
+          {t(
+            byDeletion?.length
+              ? 'consent.noTypeMatch'
+              : deletionFilter === 'remaining'
+                ? 'consent.noneRemaining'
+                : 'consent.noneDeleted',
+          )}
         </p>
       ) : (
         <p>{t('consent.noLinked')}</p>
