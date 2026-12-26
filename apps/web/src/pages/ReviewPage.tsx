@@ -1,3 +1,4 @@
+import { observePageVisibility } from './pageVisibility';
 import { DateFields, RecordedTime, utcWindow, type DateRange } from './DateFields';
 import { useContext, useEffect, useRef, useState } from 'react';
 import {
@@ -482,42 +483,46 @@ function JobReview({
   const [refresh, setRefresh] = useState(0);
   const [choice, setChoice] = useState<'approve' | 'reject'>();
   const [busy, setBusy] = useState(false);
-  const preparing = useRef(false);
+  const writing = useRef(false);
+  const visit = useRef<symbol | null>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
     heading.current?.focus();
   }, [id]);
   const [audit, setAudit] = useState<string>();
   // The catalog may change independently. A refresh must still describe the
-  // approval that was verified in this detail view, even after a failed read.
-  const approval = useRef<{ id: string; at: string } | undefined>(undefined);
+  // decision that was verified in this detail view, even after a failed read.
+  const decision = useRef<{ id: string; at: string; status: 'approved' | 'rejected' } | undefined>(
+    undefined,
+  );
   const [keys] = useState(() => new Map<string, string>());
 
   useEffect(() => {
-    let current = true;
-    setJob(undefined);
-    setError(undefined);
-    setPreviewState('checking');
-    setChoice(undefined);
-    setAudit(undefined);
-    async function read() {
+    async function read(request: symbol) {
       const updated = await client.getJob(id);
-      if (!current) return;
+      if (visit.current !== request) return;
       if (enrollment && updated.targetEnrollmentId !== enrollment)
         throw new ApiError(502, 'enrollment_filter_mismatch', null);
       if (origin) checkOrigin(origin, updated);
       if (selection.current) checkSelection(selection.current, updated);
       else selection.current = updated;
-      const known = approval.current;
+      const known = decision.current;
       if (
         known &&
-        (updated.status !== 'approved' ||
+        (updated.status !== known.status ||
           updated.decisionAuditId !== known.id ||
           updated.updatedAt !== known.at)
       )
         throw new ApiError(502, 'invalid_decision_receipt', null);
-      if (updated.status === 'approved' && updated.decisionAuditId) {
-        approval.current = { id: updated.decisionAuditId, at: updated.updatedAt };
+      if (
+        (updated.status === 'approved' || updated.status === 'rejected') &&
+        updated.decisionAuditId
+      ) {
+        decision.current = {
+          id: updated.decisionAuditId,
+          at: updated.updatedAt,
+          status: updated.status,
+        };
       }
       setJob(updated);
       setAudit(updated.decisionAuditId);
@@ -528,38 +533,67 @@ function JobReview({
         updated.media === 'not_served'
       ) {
         const preview = await client.getPreview(id);
-        if (current)
+        if (visit.current === request)
           setPreviewState(!preview.available && preview.demoJobId === id ? 'demo' : 'unavailable');
       } else setPreviewState('unavailable');
     }
-    read().catch((cause: unknown) => {
-      if (current) setError({ cause });
+    const stop = observePageVisibility((visible) => {
+      const request = visible ? Symbol() : null;
+      visit.current = request;
+      setJob(undefined);
+      setError(undefined);
+      setPreviewState('checking');
+      setChoice(undefined);
+      setAudit(undefined);
+      if (!request || writing.current) return;
+      read(request).catch((cause: unknown) => {
+        if (visit.current === request) setError({ cause });
+      });
     });
     return () => {
-      current = false;
+      visit.current = null;
+      stop();
     };
   }, [client, id, refresh, readOnly, enrollment, origin]);
 
+  // A submitted write is allowed to settle. If the guardian has returned in
+  // the meantime, only a new read may restore the detail and decision controls.
+  function finishWrite(start: symbol) {
+    writing.current = false;
+    setBusy(false);
+    if (visit.current && visit.current !== start) setRefresh((n) => n + 1);
+  }
+
   async function prepare() {
-    if (busy || preparing.current || readOnly || !job || !canPrepare(job)) return;
-    preparing.current = true;
+    const start = visit.current;
+    if (!start || writing.current || readOnly || !job || !canPrepare(job)) return;
+    writing.current = true;
     setBusy(true);
     try {
       await client.prepareDemoReview(job);
+      if (visit.current !== start) return;
       // Read again before showing any decision: consent could have changed in the meantime.
       setJob(undefined);
       setRefresh((n) => n + 1);
     } catch (cause) {
-      setError({ cause });
+      if (visit.current === start) setError({ cause });
     } finally {
-      preparing.current = false;
-      setBusy(false);
+      finishWrite(start);
     }
   }
 
   async function decide() {
-    if (readOnly || !choice || previewState !== 'demo' || job?.status !== 'needs_review' || busy)
+    const start = visit.current;
+    if (
+      !start ||
+      writing.current ||
+      readOnly ||
+      !choice ||
+      previewState !== 'demo' ||
+      job?.status !== 'needs_review'
+    )
       return;
+    writing.current = true;
     setBusy(true);
     try {
       const key = keys.get(choice) ?? crypto.randomUUID();
@@ -567,16 +601,21 @@ function JobReview({
       const result =
         choice === 'approve' ? await client.approveJob(id, key) : await client.rejectJob(id, key);
       checkSelection(job, result.job);
-      if (result.job.status === 'approved') {
-        approval.current = { id: result.intendedAudit.id, at: result.intendedAudit.at };
+      if (result.job.status === 'approved' || result.job.status === 'rejected') {
+        decision.current = {
+          id: result.intendedAudit.id,
+          at: result.intendedAudit.at,
+          status: result.job.status,
+        };
       }
+      if (visit.current !== start) return;
       setJob(result.job);
       setAudit(result.intendedAudit.id);
     } catch (cause) {
-      setError({ cause });
+      if (visit.current === start) setError({ cause });
     } finally {
       setChoice(undefined);
-      setBusy(false);
+      finishWrite(start);
     }
   }
 

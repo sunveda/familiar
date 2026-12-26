@@ -1,3 +1,4 @@
+import { observePageVisibility } from './pageVisibility';
 import { DateFields, RecordedTime, utcWindow } from './DateFields';
 import { useContext, useEffect, useRef, useState, type RefObject } from 'react';
 import { recordedPosition } from '../../../../packages/shared/src/recorded-position';
@@ -65,8 +66,6 @@ function Catalog({
 
   useEffect(() => {
     let generation = 0;
-    let wasVisible = false;
-    let pageHidden = false;
     function showVerifiedPage(page: ApprovedLessonPage) {
       // Check the full response before applying local search filters or restoring focus.
       const selected = returnToLesson.current;
@@ -103,31 +102,14 @@ function Catalog({
 
     // Eligibility can change in another tab. Ignore late results even if a
     // newer read has already finished when the old request resolves.
-    function syncVisibility() {
-      const visible = !pageHidden && !document.hidden;
-      if (visible === wasVisible) return;
-      wasVisible = visible;
+    const stop = observePageVisibility((visible) => {
       generation++;
       if (visible) void read(generation);
       else setResult(undefined);
-    }
-    function hidePage() {
-      pageHidden = true;
-      syncVisibility();
-    }
-    function showRestoredPage() {
-      pageHidden = false;
-      syncVisibility();
-    }
-    document.addEventListener('visibilitychange', syncVisibility);
-    window.addEventListener('pagehide', hidePage);
-    window.addEventListener('pageshow', showRestoredPage);
-    syncVisibility();
+    });
     return () => {
       generation++;
-      document.removeEventListener('visibilitychange', syncVisibility);
-      window.removeEventListener('pagehide', hidePage);
-      window.removeEventListener('pageshow', showRestoredPage);
+      stop();
     };
   }, [client, anchors, searching]);
 
