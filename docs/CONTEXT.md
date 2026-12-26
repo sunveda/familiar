@@ -31,6 +31,8 @@ Repo: https://github.com/sunveda/familiar
 
 ## Current status (2026-12-26)
 
+- [Draft #135](https://github.com/sunveda/familiar/pull/135) shows recorded creation times before guardian actions. A known creation time must match the confirmation and subsequent read, including subsecond precision.
+
 - [Draft #135](https://github.com/sunveda/familiar/pull/135) lets guardians filter linked enrollments by recorded type within a deletion status. This local view leaves receipt-wide withdrawal unchanged.
 
 - [Draft #135](https://github.com/sunveda/familiar/pull/135) also checks the selected enrollment type on revocation and deletion responses and the follow-up list. Conflicts prompt a read-only refresh. Cleanup retries show the original selection.

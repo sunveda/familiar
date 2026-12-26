@@ -3,7 +3,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   ApiError,
   matchesConfirmedTime,
-  matchesSelectedModality,
+  matchesEnrollment,
   type ReviewApiClient,
   type ReceiptAnchor,
   type WithdrawalChanges,
@@ -21,6 +21,7 @@ import { useSettings } from '../settings-context';
 import { ConsentGrant } from './ConsentGrant';
 import {
   EnrollmentAction,
+  EnrollmentCreated,
   enrollmentTypeKey,
   focusControl,
   operationCopy,
@@ -63,6 +64,7 @@ function enrollmentOperations(
 ): EnrollmentOperation[] {
   if (item.status === 'deleted') return [];
   const actions: EnrollmentOperation[] = [];
+  const selected = { id: item.id, modality: item.modality, createdAt: item.createdAt };
   if (
     item.status === 'pending' &&
     item.id.trim() &&
@@ -71,11 +73,10 @@ function enrollmentOperations(
     consent.revokedAt === null &&
     hasSampleScopes(item.modality, consent.scopes)
   ) {
-    actions.push({ id: item.id, action: 'activate', modality: item.modality });
+    actions.push({ ...selected, action: 'activate' });
   }
-  if (item.status !== 'revoked')
-    actions.push({ id: item.id, action: 'revoke', modality: item.modality });
-  actions.push({ id: item.id, action: 'delete', modality: item.modality });
+  if (item.status !== 'revoked') actions.push({ ...selected, action: 'revoke' });
+  actions.push({ ...selected, action: 'delete' });
   return actions;
 }
 
@@ -389,8 +390,7 @@ function ReceiptResults({
           // Keep the confirmed time on screen if the separate receipt read fails.
           const details = await client.receiptDetails(consent.id).catch(() => null);
           const item = details?.enrollments.find((e) => e.id === operation.id);
-          if (!details || !item || !matchesSelectedModality(operation.modality, item.modality))
-            return false;
+          if (!details || !item || !matchesEnrollment(operation, item)) return false;
           if (operation.action === 'activate') {
             if (item.status === 'pending' || item.modality !== operation.modality) return false;
             setResult(details);
@@ -529,10 +529,14 @@ function ReceiptResults({
               <span>{item.id}</span>
               <span>{t(`consent.${item.status}`)}</span>
               <span>{t(enrollmentTypeKey(item.modality))}</span>
+              <EnrollmentCreated at={item.createdAt} />
               {item.status === 'deleted' &&
                 item.deletedAt &&
                 !(completed?.action === 'delete' && completed.id === item.id) && (
-                  <time dateTime={item.deletedAt}>{item.deletedAt}</time>
+                  <span>
+                    {t('consent.enrollmentDeleted')}{' '}
+                    <time dateTime={item.deletedAt}>{item.deletedAt}</time>
+                  </span>
                 )}
               {withdrawal === 'idle' &&
                 enrollmentOperations(item, consent).map((choice) => (

@@ -1,14 +1,26 @@
 import { useId, useRef, useState } from 'react';
-import { ApiError, type ReviewApiClient } from '../api/client';
-import type { EnrollmentModality } from '../api/types';
+import {
+  ApiError,
+  isReceiptTime,
+  type EnrollmentSelection,
+  type ReviewApiClient,
+} from '../api/client';
 import { errorMessage } from '../errors';
 import { useI18n } from '../i18n';
 
-export type EnrollmentOperation = {
-  id: string;
+export type EnrollmentOperation = EnrollmentSelection & {
   action: 'activate' | 'revoke' | 'delete';
-  modality: EnrollmentModality;
 };
+
+export function EnrollmentCreated({ at }: { at: unknown }) {
+  const { t } = useI18n();
+  if (!isReceiptTime(at)) return null;
+  return (
+    <span>
+      {t('consent.enrollmentCreated')} <time dateTime={at}>{at}</time>
+    </span>
+  );
+}
 
 // Older list responses may omit the type. Never infer it from the receipt's scopes.
 export function enrollmentTypeKey(modality: unknown) {
@@ -81,7 +93,13 @@ export function EnrollmentAction({
   const [result, setResult] = useState<Result>();
   const submitted = useRef(false);
   const { id, action } = operation;
-  const typeId = useId();
+  const descriptionId = useId();
+  const description = (
+    <p id={descriptionId}>
+      <span>{t(enrollmentTypeKey(operation.modality))}</span>{' '}
+      <EnrollmentCreated at={operation.createdAt} />
+    </p>
+  );
   const copy = operationCopy[action];
 
   async function submit() {
@@ -91,10 +109,9 @@ export function EnrollmentAction({
     setResult('sending');
     try {
       let at: string | null = null;
-      if (operation.action === 'activate') await client.activateSample(id, operation.modality);
-      else if (operation.action === 'revoke')
-        at = await client.revokeLinkedEnrollment(id, operation.modality);
-      else at = await client.deleteLinkedEnrollment(id, operation.modality);
+      if (operation.action === 'activate') await client.activateSample(operation);
+      else if (operation.action === 'revoke') at = await client.revokeLinkedEnrollment(operation);
+      else at = await client.deleteLinkedEnrollment(operation);
       setResult({ at });
       // A read failure cannot undo the server's confirmed write.
       if (!(await complete(at).catch(() => false))) setResult({ at, refreshNeeded: true });
@@ -130,8 +147,8 @@ export function EnrollmentAction({
         <p role="alert" ref={focusControl} tabIndex={-1}>
           {t('consent.cleanupFailed', { id })}
         </p>
-        <p id={typeId}>{t(enrollmentTypeKey(operation.modality))}</p>
-        <button type="button" onClick={submit} aria-describedby={typeId}>
+        {description}
+        <button type="button" onClick={submit} aria-describedby={descriptionId}>
           {t('consent.retryCleanup', { id })}
         </button>
       </>
@@ -156,9 +173,9 @@ export function EnrollmentAction({
       </p>
     );
   return (
-    <fieldset aria-describedby={typeId}>
+    <fieldset aria-describedby={descriptionId}>
       <legend>{t(copy.prompt, { id })}</legend>
-      <p id={typeId}>{t(enrollmentTypeKey(operation.modality))}</p>
+      {description}
       <p>{t(copy.effect)}</p>
       <button type="button" ref={focusControl} onClick={cancel}>
         {t('review.cancel')}

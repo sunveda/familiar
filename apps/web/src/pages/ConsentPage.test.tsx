@@ -1183,7 +1183,8 @@ describe('revoke one linked enrollment', () => {
           'x-guardian-id': 'guardian',
         });
         writes++;
-        return json({ enrollment: revoked });
+        // The response and subsequent list may use different UTC offsets.
+        return json({ enrollment: { ...revoked, createdAt: '2026-01-01T09:00:00.000000+09:00' } });
       }
       if (url.endsWith('/enrollments'))
         return json({ enrollments: [writes ? revoked : enrollment, sibling] });
@@ -1559,7 +1560,9 @@ describe('activate a synthetic enrollment from its receipt', () => {
       return json({ consent: activeReceipt });
     });
     await open();
-    expect(screen.getByRole('group')).toHaveAccessibleDescription('Enrollment type · Face');
+    expect(screen.getByRole('group')).toHaveAccessibleDescription(
+      'Enrollment type · Face Created on ' + receipt.grantedAt,
+    );
     const cancel = screen.getByRole('button', { name: 'Cancel' });
     expect(cancel).toHaveFocus();
     await userEvent.click(cancel);
@@ -1607,44 +1610,49 @@ describe('activate a synthetic enrollment from its receipt', () => {
     ).toBeNull();
   });
 
-  it.each(['lost response', 'different id', 'wrong modality', 'revocation', 'invalid date'])(
-    'recovers a %s with a read instead of resubmitting',
-    async (failure) => {
-      let writes = 0;
-      mount(async (url, init) => {
-        if (url.includes('?')) return json({ consents: [activeReceipt], nextCursor: null });
-        if (init?.method === 'POST') {
-          writes++;
-          if (failure === 'lost response') throw new Error('lost');
-          const malformed: Record<string, Record<string, string>> = {
-            'different id': { id: 'another' },
-            'wrong modality': { modality: 'voice' },
-            revocation: { revokedAt: receipt.grantedAt },
-            'invalid date': { createdAt: 'invalid' },
-          };
-          return json({ enrollment: { ...active, ...malformed[failure] } });
-        }
-        if (url.endsWith('/enrollments'))
-          return json({
-            enrollments: [
-              writes ? { ...pending, status: 'revoked', revokedAt: receipt.grantedAt } : pending,
-            ],
-          });
+  it.each([
+    'lost response',
+    'different id',
+    'wrong modality',
+    'revocation',
+    'invalid date',
+    'changed creation',
+  ])('recovers a %s with a read instead of resubmitting', async (failure) => {
+    let writes = 0;
+    mount(async (url, init) => {
+      if (url.includes('?')) return json({ consents: [activeReceipt], nextCursor: null });
+      if (init?.method === 'POST') {
+        writes++;
+        if (failure === 'lost response') throw new Error('lost');
+        const malformed: Record<string, Record<string, string>> = {
+          'different id': { id: 'another' },
+          'wrong modality': { modality: 'voice' },
+          revocation: { revokedAt: receipt.grantedAt },
+          'invalid date': { createdAt: 'invalid' },
+          'changed creation': { createdAt: '2026-02-02T00:00:00Z' },
+        };
+        return json({ enrollment: { ...active, ...malformed[failure] } });
+      }
+      if (url.endsWith('/enrollments'))
         return json({
-          consent: writes ? { ...activeReceipt, revokedAt: receipt.grantedAt } : activeReceipt,
+          enrollments: [
+            writes ? { ...pending, status: 'revoked', revokedAt: receipt.grantedAt } : pending,
+          ],
         });
+      return json({
+        consent: writes ? { ...activeReceipt, revokedAt: receipt.grantedAt } : activeReceipt,
       });
-      await open();
-      await confirm();
-      expect(await screen.findByRole('alert')).toHaveTextContent('could not be confirmed');
-      await userEvent.click(screen.getByRole('button', { name: 'Refresh' }));
-      expect(await screen.findByText('Revoked')).toBeVisible();
-      expect(
-        screen.queryByRole('button', { name: 'Activate sample enrollment ' + target }),
-      ).toBeNull();
-      expect(writes).toBe(1);
-    },
-  );
+    });
+    await open();
+    await confirm();
+    expect(await screen.findByRole('alert')).toHaveTextContent('could not be confirmed');
+    await userEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+    expect(await screen.findByText('Revoked')).toBeVisible();
+    expect(
+      screen.queryByRole('button', { name: 'Activate sample enrollment ' + target }),
+    ).toBeNull();
+    expect(writes).toBe(1);
+  });
 });
 
 describe('linked enrollment types', () => {
@@ -1683,14 +1691,21 @@ describe('linked enrollment types', () => {
   );
 });
 
-describe('linked enrollment type after confirmation', () => {
-  it.each(['revocation', 'deletion'] as const)(
-    'distinguishes an inconsistent %s response from an inconsistent follow-up read',
-    async (action) => {
+describe('linked enrollment details after confirmation', () => {
+  it.each([
+    ['revocation', 'type'],
+    ['deletion', 'type'],
+    ['revocation', 'time'],
+    ['deletion', 'time'],
+    ['deletion', 'missing time'],
+  ] as const)(
+    'distinguishes a conflicting %s %s from an inconsistent follow-up read',
+    async (action, conflict) => {
       const deleting = action === 'deletion';
       const stamp = '2026-11-29T16:00:00Z';
       const chosen = {
         id: 'chosen',
+        createdAt: '2026-01-01T00:00:00.000001Z',
         status: 'active',
         modality: 'voice',
         revokedAt: null,
@@ -1699,7 +1714,10 @@ describe('linked enrollment type after confirmation', () => {
       const done = deleting
         ? { ...chosen, status: 'deleted', deletedAt: stamp }
         : { ...chosen, status: 'revoked', revokedAt: stamp };
-      const mismatch = { ...done, modality: 'face' };
+      const mismatch =
+        conflict === 'type'
+          ? { ...done, modality: 'face' }
+          : { ...done, createdAt: conflict === 'time' ? '2026-01-01T00:00:00.000002Z' : undefined };
       let writes = 0;
       let reads = 0;
       mount(async (url, init) => {
@@ -1860,4 +1878,25 @@ describe('receipt enrollment type filter', () => {
     expect(await type()).toHaveValue('face');
     expect(writes).toBe(0);
   });
+});
+
+it('shows the selected creation timestamp on the Japanese receipt and prompt, never a malformed sibling value', async () => {
+  const time = '2026-02-01T12:00:01.123456+09:00';
+  mount(async (url) => {
+    if (url.includes('?')) return json({ consents: [receipt], nextCursor: null });
+    if (url.endsWith('/enrollments'))
+      return json({
+        enrollments: [
+          { id: 'older', status: 'active', modality: 'face', createdAt: 'private-bad-value' },
+          { id: 'chosen', status: 'active', modality: 'face', createdAt: time },
+        ],
+      });
+    return json({ consent: receipt });
+  }, 'ja');
+  await userEvent.click(await screen.findByRole('button', { name: receipt.id }));
+  const action = await screen.findByRole('button', { name: '登録 chosen を削除' });
+  expect(within(action.closest('li')!).getByText(time)).toHaveAttribute('datetime', time);
+  expect(screen.queryByText(/private-bad/)).toBeNull();
+  await userEvent.click(action);
+  expect(screen.getByRole('group')).toHaveAccessibleDescription('登録の種類 · 顔 登録日時 ' + time);
 });
