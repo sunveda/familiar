@@ -1666,3 +1666,97 @@ describe('guardian request dates', () => {
     },
   );
 });
+
+describe('catalog checks after approval', () => {
+  const approved = { ...job, status: 'approved', previewReady: false };
+  const detail = queuePath + '/job%2Fa';
+  const readback = { ...approved, decisionAuditId: 'approval-712', catalogStatus: 'listed' };
+  async function approve(results: unknown[], locale: 'en' | 'ja' = 'en') {
+    const requests: string[] = [];
+    let decided = false;
+    mount(async (url, init) => {
+      requests.push((init?.method ?? 'GET') + ' ' + url);
+      if (url === pendingPath)
+        return json({
+          familyId: 'family',
+          jobs: [job, { ...job, id: 'another' }],
+          nextCursor: null,
+        });
+      if (url === detail) return json(decided ? results.shift() : job);
+      if (url === detail + '/preview')
+        return json({ error: 'not_implemented', media: 'not_served', jobId: job.id }, 501);
+      if (url === detail + '/approve' && init?.method === 'POST') {
+        decided = true;
+        return json({
+          job: approved,
+          intendedAudit: {
+            ...rejectionAudit('approval-712'),
+            kind: 'review_approved',
+            metadata: { previousStatus: 'needs_review', newStatus: 'approved' },
+          },
+        });
+      }
+      throw Error('Unexpected request');
+    }, locale);
+    const ja = locale === 'ja';
+    const click = async (name: string) =>
+      userEvent.click(await screen.findByRole('button', { name }));
+    await click(job.id);
+    await click(ja ? 'デモジョブを承認' : 'Approve demo job');
+    await click(ja ? '判断を確定' : 'Confirm decision');
+    await screen.findByText(/approval-712/);
+    expect(requests.at(-1)).toBe('POST ' + detail + '/approve');
+    return { requests, click };
+  }
+  it.each(['en', 'ja'] as const)(
+    'checks the current listing without repeating approval or requesting a new preview in %s',
+    async (locale) => {
+      const ja = locale === 'ja';
+      const { requests, click } = await approve(
+        [readback, { ...readback, catalogStatus: 'not_listed' }],
+        locale,
+      );
+      const listed = ja ? /一覧にありました/ : /was in the approved catalog/;
+      expect(screen.queryByText(listed)).toBeNull();
+      await click(ja ? '一覧への掲載状況を確認' : 'Check catalog status');
+      await screen.findByText(listed);
+      await click(ja ? '一覧への掲載状況を再確認' : 'Check catalog status again');
+      await screen.findByText(
+        ja ? /一覧にありませんでした/ : /was absent from the approved catalog/,
+      );
+      expect(screen.queryByText(listed)).toBeNull();
+      expect(screen.getByText(/approval-712/)).toBeVisible();
+      expect(requests.slice(-3)).toEqual([
+        'POST ' + detail + '/approve',
+        'GET ' + detail,
+        'GET ' + detail,
+      ]);
+    },
+  );
+  it.each([
+    { ...readback, updatedAt: '2026-11-28T02:00:00.001Z' },
+    { ...readback, decisionAuditId: 'replacement' },
+    { ...approved, catalogStatus: 'not_listed' },
+    { ...approved, status: 'rejected', decisionAuditId: 'approval-712' },
+    job,
+  ])('requires the same decision on a read-only retry (%j)', async (changed) => {
+    const { requests, click } = await approve([readback, changed, readback]);
+    await click('Check catalog status');
+    await screen.findByText(/was in the approved catalog/);
+    await click('Check catalog status again');
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'decision receipt could not be verified',
+    );
+    expect(screen.queryByText(/approved catalog/)).toBeNull();
+    expect(screen.queryByText(/replacement/)).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Approve demo job' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Open next review/ })).toBeNull();
+    await click('Refresh status');
+    await screen.findByText(/was in the approved catalog/);
+    expect(screen.getByRole('button', { name: /Open next review/ })).toBeVisible();
+    expect(requests.slice(-4)).toEqual([
+      'POST ' + detail + '/approve',
+      ...Array(3).fill('GET ' + detail),
+    ]);
+  });
+});
