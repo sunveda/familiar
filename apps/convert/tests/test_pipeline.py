@@ -37,6 +37,7 @@ def _ok(**overrides: object) -> ConvertRequest:
         "enrollment_id": "enr_1",
         "enrollment_family_id": "fam_1",
         "enrollment_status": "active",
+        "enrollment_removal_clear": True,
         "consent_id": "cns_1",
         "consent_family_id": "fam_1",
         "consent_revoked": False,
@@ -89,6 +90,15 @@ class QueueConvertJobTests(unittest.TestCase):
     def test_refuses_revoked_consent(self) -> None:
         with self.assertRaises(ConvertRefused):
             queue_convert_job(_ok(consent_revoked=True))
+
+    def test_requires_explicit_enrollment_removal_check(self) -> None:
+        fields = vars(_ok()).copy()
+        fields.pop("enrollment_removal_clear")
+        with self.assertRaises(ConvertRefused):
+            queue_convert_job(ConvertRequest(**fields), abuse_hook=AlwaysAllowHook())
+        for value in (None, False, 1, "true"):
+            with self.subTest(value=value), self.assertRaises(ConvertRefused):
+                queue_convert_job(_ok(enrollment_removal_clear=value), abuse_hook=AlwaysAllowHook())
 
     def test_refuses_deleted_enrollment(self) -> None:
         with self.assertRaises(ConvertRefused):

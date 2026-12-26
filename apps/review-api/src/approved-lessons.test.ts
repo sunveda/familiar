@@ -121,6 +121,8 @@ test('a recorded guardian approval appears only while the consent and enrollment
   for (const changed of [
     { ...enrollment, status: 'revoked' as const, revokedAt: latest },
     { ...enrollment, status: 'deleted' as const, deletedAt: latest },
+    { ...enrollment, revokedAt: latest },
+    { ...enrollment, deletedAt: latest },
     { ...enrollment, status: 'pending' as const },
     { ...enrollment, familyId: 'foreign' },
     { ...enrollment, consentRecordId: 'missing' },

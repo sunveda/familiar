@@ -230,8 +230,12 @@ export function consentBindsEnrollment(enrollment: Enrollment, consent: ConsentR
   );
 }
 
+export function enrollmentRemovalFieldsClear(enrollment: Enrollment): boolean {
+  return enrollment.revokedAt === null && enrollment.deletedAt === null;
+}
+
 export function enrollmentAllowsInference(enrollment: Enrollment): boolean {
-  return enrollment.status === 'active';
+  return enrollment.status === 'active' && enrollmentRemovalFieldsClear(enrollment);
 }
 
 /**

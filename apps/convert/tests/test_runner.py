@@ -333,6 +333,13 @@ class GateBeforeBackendTests(unittest.TestCase):
         store2.put_enrollment(_enrollment(consentRecordId="cns_nope"))
         self._assert_refused(store2)
 
+    def test_removal_marker_on_still_active_target_stops_work(self) -> None:
+        for field in ("revokedAt", "deletedAt"):
+            with self.subTest(field=field):
+                store = _queued_store()
+                store.put_enrollment(_enrollment(**{field: AT}))
+                self._assert_refused(store)
+
     def test_withdrawal_inside_hook_stops_the_pending_stage(self) -> None:
         for when, expected in ((1, []), (2, []), (3, [("voice", "cvt_1")])):
             with self.subTest(check=when):

@@ -86,6 +86,20 @@ describe('enrollment transition table', () => {
 });
 
 describe('activateEnrollment', () => {
+  test('removal evidence blocks activation and active retries but still allows cleanup', () => {
+    for (const status of ['pending', 'active'] as const) {
+      for (const evidence of [{ revokedAt: at }, { deletedAt: at }]) {
+        const item = enrollment({ status, ...evidence });
+        assert.deepEqual(activateEnrollment(item, consent(), later, { acceptActive: true }), {
+          ok: false,
+          errorCode: 'illegal_transition',
+        });
+        assert.equal(revokeEnrollment(item, later).ok, true);
+        assert.equal(deleteEnrollment(item, later).ok, true);
+      }
+    }
+  });
+
   test('allows pending → active with unrevoked enrollment-scoped consent', () => {
     const result = activateEnrollment(enrollment(), consent(), later);
     assert.equal(result.ok, true);

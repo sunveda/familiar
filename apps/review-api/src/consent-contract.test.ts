@@ -579,6 +579,14 @@ test('the published guardian API contract describes the running HTTP service', a
         'put',
         () => ({ ok: false, errorCode: 'io_error' }) as const,
       );
+      for (const flag of [{ revokedAt: own.grantedAt }, { deletedAt: own.grantedAt }]) {
+        const removed = { ...pending, ...flag };
+        store.putEnrollment(removed);
+        await post(409);
+        assert.deepEqual(store.getEnrollment(id), removed);
+      }
+      assert.equal(storage.mock.callCount(), 0);
+      store.putEnrollment(pending);
       await post(503);
       assert.equal(store.getEnrollment(id)?.artifactRef, null);
       assert.equal(store.getEnrollment(id)?.status, 'pending');
