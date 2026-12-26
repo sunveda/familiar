@@ -395,6 +395,9 @@ export const en = {
   'review.noReceipt':
     'No verified receipt is available for this decision. Checking again will not resubmit it.',
   'review.refreshReceipt': 'Check decision receipt again',
+  'review.catalogUnknown':
+    'Approval is recorded. The current catalog listing has not been verified.',
+  'review.checkCatalog': 'Check catalog status',
   'review.refreshCatalog': 'Check catalog status again',
   'review.back': 'Back to queue',
   'review.status': 'Status',
@@ -832,6 +835,9 @@ export const ja: Record<MessageKey, string> = {
   'review.notListed': '前回の確認時、この教材は承認済み教材の一覧にありませんでした。',
   'review.noReceipt': '判断の記録を確認できません。再確認しても判断は再送信されません。',
   'review.refreshReceipt': '判断の記録を再確認',
+  'review.catalogUnknown':
+    '承認は記録されています。承認済み教材の一覧に現在掲載されているかは未確認です。',
+  'review.checkCatalog': '一覧への掲載状況を確認',
   'review.refreshCatalog': '一覧への掲載状況を再確認',
   'review.back': '一覧に戻る',
   'review.status': '状態',

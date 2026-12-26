@@ -31,6 +31,8 @@ Repo: https://github.com/sunveda/familiar
 
 ## Current status (2026-12-26)
 
+- Building on [#140](https://github.com/sunveda/familiar/pull/140), guardians can check the current catalog listing immediately after approval. A read must match the verified approval time and audit ID before the client shows the result. This check only reads local demo metadata.
+
 - Building on [#139](https://github.com/sunveda/familiar/pull/139), the local web client submits approval and rejection to family-scoped v1 routes. OpenAPI 1.16.0 requires a retry key. The original routes share the same in-memory decision receipts.
 
 - Building on [#138](https://github.com/sunveda/familiar/pull/138), the web client flags incomplete or contradictory removal records on pending and active enrollments. Cleanup preserves any existing revocation time.

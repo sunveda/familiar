@@ -488,6 +488,9 @@ function JobReview({
     heading.current?.focus();
   }, [id]);
   const [audit, setAudit] = useState<string>();
+  // The catalog may change independently. A refresh must still describe the
+  // approval that was verified in this detail view, even after a failed read.
+  const approval = useRef<{ id: string; at: string } | undefined>(undefined);
   const [keys] = useState(() => new Map<string, string>());
 
   useEffect(() => {
@@ -505,6 +508,17 @@ function JobReview({
       if (origin) checkOrigin(origin, updated);
       if (selection.current) checkSelection(selection.current, updated);
       else selection.current = updated;
+      const known = approval.current;
+      if (
+        known &&
+        (updated.status !== 'approved' ||
+          updated.decisionAuditId !== known.id ||
+          updated.updatedAt !== known.at)
+      )
+        throw new ApiError(502, 'invalid_decision_receipt', null);
+      if (updated.status === 'approved' && updated.decisionAuditId) {
+        approval.current = { id: updated.decisionAuditId, at: updated.updatedAt };
+      }
       setJob(updated);
       setAudit(updated.decisionAuditId);
       if (
@@ -553,6 +567,9 @@ function JobReview({
       const result =
         choice === 'approve' ? await client.approveJob(id, key) : await client.rejectJob(id, key);
       checkSelection(job, result.job);
+      if (result.job.status === 'approved') {
+        approval.current = { id: result.intendedAudit.id, at: result.intendedAudit.at };
+      }
       setJob(result.job);
       setAudit(result.intendedAudit.id);
     } catch (cause) {
@@ -588,18 +605,27 @@ function JobReview({
             <dd>{job.sourceRef ?? '—'}</dd>
             {(readOnly || isStoppedConversion(job)) && <JobStatusDetails job={job} />}
           </dl>
-          {readOnly && !error && job.catalogStatus && (
-            <div>
-              <p role="status">
-                {t(job.catalogStatus === 'listed' ? 'review.listed' : 'review.notListed')}
-              </p>
-              {!missingReceipt && (
-                <button type="button" onClick={() => setRefresh((n) => n + 1)}>
-                  {t('review.refreshCatalog')}
-                </button>
-              )}
-            </div>
-          )}
+          {!error &&
+            job.kind === 'convert' &&
+            job.status === 'approved' &&
+            (job.catalogStatus || (!readOnly && audit)) && (
+              <div>
+                <p role="status">
+                  {t(
+                    !job.catalogStatus
+                      ? 'review.catalogUnknown'
+                      : job.catalogStatus === 'listed'
+                        ? 'review.listed'
+                        : 'review.notListed',
+                  )}
+                </p>
+                {!missingReceipt && (
+                  <button type="button" onClick={() => setRefresh((n) => n + 1)}>
+                    {t(job.catalogStatus ? 'review.refreshCatalog' : 'review.checkCatalog')}
+                  </button>
+                )}
+              </div>
+            )}
           {!readOnly && !error && canPrepare(job) && (
             <>
               <p>{t('review.prepareNote')}</p>
