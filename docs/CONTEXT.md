@@ -31,6 +31,8 @@ Repo: https://github.com/sunveda/familiar
 
 ## Current status (2026-12-26)
 
+- After [#141](https://github.com/sunveda/familiar/pull/141), returning from a decision checks the source and exact approval time before restoring focus. A reused job ID with conflicting metadata hides the catalog response until a successful retry or a new selection.
+
 - Building on [#140](https://github.com/sunveda/familiar/pull/140), guardians can check the current catalog listing immediately after approval. A read must match the verified approval time and audit ID before the client shows the result. This check only reads local demo metadata.
 
 - Building on [#139](https://github.com/sunveda/familiar/pull/139), the local web client submits approval and rejection to family-scoped v1 routes. OpenAPI 1.16.0 requires a retry key. The original routes share the same in-memory decision receipts.

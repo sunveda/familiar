@@ -34,6 +34,8 @@ export const en = {
   'approved.openDecision': 'View review decision for {id}',
   'approved.back': 'Back to approved lessons',
   'approved.at': 'Approved at',
+  'error.approval_return_changed':
+    'The approval no longer matches the lesson you opened. Refresh to check again.',
   'error.invalid_approved_lessons':
     'The service returned an unexpected approved lesson catalog. Refresh to try again.',
   'nav.sources': 'Lesson sources',
@@ -480,6 +482,8 @@ export const ja: Record<MessageKey, string> = {
   'approved.openDecision': 'ジョブ {id} のレビュー結果を表示',
   'approved.back': '承認済みの教材に戻る',
   'approved.at': '承認日時',
+  'error.approval_return_changed':
+    '開いた教材の承認内容と一致しません。再読み込みして確認してください。',
   'error.invalid_approved_lessons':
     '承認済みの教材一覧を確認できませんでした。再読み込みしてください。',
   'nav.sources': '教材の参照先',
