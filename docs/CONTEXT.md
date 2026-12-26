@@ -31,6 +31,8 @@ Repo: https://github.com/sunveda/familiar
 
 ## Current status (2026-12-26)
 
+- Building on [#133](https://github.com/sunveda/familiar/pull/133), guardians now see the recorded enrollment type in the list and before activation, revocation or deletion. An unknown type stays unknown. This uses the existing local metadata only.
+
 - [Draft #133](https://github.com/sunveda/familiar/pull/133) requires a verified HTTP 200 withdrawal receipt. A 202 response leaves the outcome unknown and offers a read-only refresh.
 
 - [Draft #133](https://github.com/sunveda/familiar/pull/133) shows the last visible estimate beside a different confirmed count for enrollments or conversions. Pending, failed or cancelled previews cannot supply estimates. A lesson count is never inferred from withdrawal. No change to the request or service.

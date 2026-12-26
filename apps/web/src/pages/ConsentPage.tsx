@@ -20,6 +20,7 @@ import { useSettings } from '../settings-context';
 import { ConsentGrant } from './ConsentGrant';
 import {
   EnrollmentAction,
+  enrollmentTypeKey,
   focusControl,
   operationCopy,
   type EnrollmentOperation,
@@ -55,8 +56,9 @@ function enrollmentOperations(
   ) {
     actions.push({ id: item.id, action: 'activate', modality: item.modality });
   }
-  if (item.status !== 'revoked') actions.push({ id: item.id, action: 'revoke' });
-  actions.push({ id: item.id, action: 'delete' });
+  if (item.status !== 'revoked')
+    actions.push({ id: item.id, action: 'revoke', modality: item.modality });
+  actions.push({ id: item.id, action: 'delete', modality: item.modality });
   return actions;
 }
 
@@ -485,6 +487,7 @@ function ReceiptResults({
             <li key={item.id}>
               <span>{item.id}</span>
               <span>{t(`consent.${item.status}`)}</span>
+              <span>{t(enrollmentTypeKey(item.modality))}</span>
               {item.status === 'deleted' &&
                 item.deletedAt &&
                 !(completed?.action === 'delete' && completed.id === item.id) && (

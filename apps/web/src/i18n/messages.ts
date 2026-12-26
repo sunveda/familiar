@@ -223,6 +223,10 @@ export const en = {
   'consent.policy': 'Policy version',
   'consent.scopes': 'Agreed purposes',
   'consent.linked': 'Linked enrollments',
+  'consent.typeVoice': 'Enrollment type · Voice',
+  'consent.typeFace': 'Enrollment type · Face',
+  'consent.typeBoth': 'Enrollment type · Voice and face',
+  'consent.typeUnknown': 'Enrollment type · Unknown',
   'consent.separateDeletion':
     'Withdrawal stops use of these enrollments. Deleting an enrollment and its sample is a separate choice.',
   'consent.deletionFilter': 'Filter by deletion status',
@@ -643,6 +647,10 @@ export const ja: Record<MessageKey, string> = {
   'consent.policy': 'ポリシーの版',
   'consent.scopes': '同意した目的',
   'consent.linked': 'この同意に紐づく登録',
+  'consent.typeVoice': '登録の種類 · 音声',
+  'consent.typeFace': '登録の種類 · 顔',
+  'consent.typeBoth': '登録の種類 · 音声と顔',
+  'consent.typeUnknown': '登録の種類 · 不明',
   'consent.separateDeletion':
     '同意の撤回により、これらの登録の利用は停止されます。登録とサンプルを削除するには、別途操作が必要です。',
   'consent.deletionFilter': '削除状況で絞り込む',

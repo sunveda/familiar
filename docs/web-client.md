@@ -62,6 +62,8 @@ The filter stays on this device and applies to **Open next match**. Opening a jo
 
 ## Inspect consent and linked enrollments
 
+Each linked enrollment shows its recorded type alongside its ID and status. Check the same type in the confirmation before activating a sample, revoking an enrollment or deleting one. **Unknown** means the response omitted the type or returned an unsupported value. The list does not infer a type from the receipt’s permissions. The label describes the enrollment and cannot establish whether a sample was stored.
+
 **Check again** shows the previous value beneath each changed count. If all three counts match the previous check, the preview says so. Equal totals can still refer to different lessons or enrollments. The comparison uses only the last two successful reads in this prompt. A failed read or closing the prompt clears the comparison.
 
 If the receipt is verified but the linked list is unavailable or incomplete, you can still withdraw active consent. **Refresh** to try loading the list again. Enrollment actions and counts stay hidden until a complete list is available. If access is denied or the receipt cannot be verified, no withdrawal action appears.

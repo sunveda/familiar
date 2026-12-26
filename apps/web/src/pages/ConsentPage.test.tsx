@@ -1557,6 +1557,7 @@ describe('activate a synthetic enrollment from its receipt', () => {
       return json({ consent: activeReceipt });
     });
     await open();
+    expect(screen.getByRole('group')).toHaveAccessibleDescription('Enrollment type · Face');
     const cancel = screen.getByRole('button', { name: 'Cancel' });
     expect(cancel).toHaveFocus();
     await userEvent.click(cancel);
@@ -1640,6 +1641,42 @@ describe('activate a synthetic enrollment from its receipt', () => {
         screen.queryByRole('button', { name: 'Activate sample enrollment ' + target }),
       ).toBeNull();
       expect(writes).toBe(1);
+    },
+  );
+});
+
+describe('linked enrollment types', () => {
+  it.each([
+    ['en', 'voice', 'Enrollment type · Voice', 'Revoke enrollment target'],
+    ['en', 'face', 'Enrollment type · Face', 'Delete enrollment target'],
+    ['ja', 'voice_and_face', '登録の種類 · 音声と顔', '登録 target を削除'],
+    ['ja', undefined, '登録の種類 · 不明', '登録 target を取り消す'],
+    ['en', 'other-private-value', 'Enrollment type · Unknown', 'Delete enrollment target'],
+  ] as const)(
+    'identifies the selected %s %s enrollment without sending a change',
+    async (locale, modality, label, action) => {
+      const methods: string[] = [];
+      mount(async (url, init) => {
+        methods.push(init?.method ?? 'GET');
+        if (url.includes('?')) return json({ consents: [receipt], nextCursor: null });
+        if (url.endsWith('/enrollments'))
+          return json({
+            enrollments: [
+              { id: 'sibling', status: 'active', modality: modality === 'face' ? 'voice' : 'face' },
+              { id: 'target', status: 'active', modality },
+            ],
+          });
+        return json({ consent: receipt });
+      }, locale);
+      await userEvent.click(await screen.findByRole('button', { name: receipt.id }));
+      const selected = await screen.findByRole('button', { name: action });
+      expect(within(selected.closest('li')!).getByText(label)).toBeVisible();
+      expect(screen.queryByText(/other-private-value/)).toBeNull();
+      await userEvent.click(selected);
+      const prompt = screen.getByRole('group');
+      expect(within(prompt).getByText(label)).toBeVisible();
+      expect(prompt).toHaveAccessibleDescription(label);
+      expect(methods.every((method) => method === 'GET')).toBe(true);
     },
   );
 });

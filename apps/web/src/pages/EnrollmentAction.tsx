@@ -1,12 +1,28 @@
-import { useRef, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import { ApiError, type ReviewApiClient } from '../api/client';
 import type { EnrollmentModality } from '../api/types';
 import { errorMessage } from '../errors';
 import { useI18n } from '../i18n';
 
-export type EnrollmentOperation =
-  | { id: string; action: 'revoke' | 'delete' }
-  | { id: string; action: 'activate'; modality: EnrollmentModality };
+export type EnrollmentOperation = {
+  id: string;
+  action: 'activate' | 'revoke' | 'delete';
+  modality: EnrollmentModality;
+};
+
+// Older list responses may omit the type. Never infer it from the receipt's scopes.
+export function enrollmentTypeKey(modality: unknown) {
+  switch (modality) {
+    case 'voice':
+      return 'consent.typeVoice';
+    case 'face':
+      return 'consent.typeFace';
+    case 'voice_and_face':
+      return 'consent.typeBoth';
+    default:
+      return 'consent.typeUnknown';
+  }
+}
 
 export const operationCopy = {
   activate: {
@@ -65,6 +81,7 @@ export function EnrollmentAction({
   const [result, setResult] = useState<Result>();
   const submitted = useRef(false);
   const { id, action } = operation;
+  const typeId = useId();
   const copy = operationCopy[action];
 
   async function submit() {
@@ -137,8 +154,9 @@ export function EnrollmentAction({
       </p>
     );
   return (
-    <fieldset>
+    <fieldset aria-describedby={typeId}>
       <legend>{t(copy.prompt, { id })}</legend>
+      <p id={typeId}>{t(enrollmentTypeKey(operation.modality))}</p>
       <p>{t(copy.effect)}</p>
       <button type="button" ref={focusControl} onClick={cancel}>
         {t('review.cancel')}
