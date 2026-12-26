@@ -31,6 +31,8 @@ Repo: https://github.com/sunveda/familiar
 
 ## Current status (2026-12-26)
 
+- After [#145](https://github.com/sunveda/familiar/pull/145), leaving the local withdrawal prompt clears the estimate. Returning never triggers a read or a withdrawal. Guardians can check again or confirm without an estimate.
+
 - After [#144](https://github.com/sunveda/familiar/pull/144), the demo consent form clears unsent selections on tab departure and reads the current policy on return. A submitted request keeps its original retry key and purposes until the guardian leaves the form.
 
 - After [#143](https://github.com/sunveda/familiar/pull/143), leaving the review tab clears unsubmitted choices. Returning checks the job, preview eligibility and any known decision receipt. A pending submission finishes before that check and is never resent automatically.
