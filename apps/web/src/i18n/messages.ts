@@ -151,6 +151,8 @@ export const en = {
   'consent.enrollmentPrompt': 'Start voice and face enrollment using receipt {id}?',
   'consent.enrollmentNote':
     'This creates a pending demo record. You will not be asked for recordings or photos.',
+  'consent.enrollmentExpired':
+    'You left before confirming. Refresh this receipt to check whether you can still start an enrollment.',
   'consent.enrollmentConfirm': 'Create pending enrollment',
   'consent.enrollmentSending': 'Checking the enrollment with the demo service…',
   'consent.enrollmentUnknown':
@@ -600,6 +602,8 @@ export const ja: Record<MessageKey, string> = {
   'consent.startEnrollment': 'デモ登録を開始',
   'consent.enrollmentPrompt': '同意記録 {id} を使用して声と顔の登録を開始しますか？',
   'consent.enrollmentNote': 'デモ用の保留中の登録を作成します。録音や写真の提出は不要です。',
+  'consent.enrollmentExpired':
+    '確認前に画面を離れたため、登録は開始していません。「再読み込み」で同意記録を確認してください。',
   'consent.enrollmentConfirm': '保留中の登録を作成',
   'consent.enrollmentSending': 'デモサービスで登録を確認しています…',
   'consent.enrollmentUnknown':

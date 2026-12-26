@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { ApiError, createReviewApiClient } from './client';
+import { ApiError, confirmsEnrollmentStart, createReviewApiClient } from './client';
 
 function mockFetch(status: number, body: unknown) {
   return vi.fn(async () => new Response(JSON.stringify(body), { status }));
@@ -562,4 +562,36 @@ describe('linked enrollment receipt chronology', () => {
       await expect(client.deleteLinkedEnrollment(selection)).resolves.toBe(deletedAt);
     }
   });
+});
+
+it('accepts lifecycle progression on an enrollment replay without rewriting confirmed instants', () => {
+  const created = {
+    id: 'synthetic',
+    modality: 'voice_and_face',
+    status: 'pending',
+    createdAt: '2026-01-01T00:00:00Z',
+    revokedAt: null,
+    deletedAt: null,
+  } as const;
+  const active = { ...created, status: 'active' } as const;
+  const revoked = {
+    ...created,
+    status: 'revoked',
+    revokedAt: '2026-01-02T00:00:00.000001Z',
+  } as const;
+  const deleted = { ...revoked, status: 'deleted', deletedAt: '2026-01-03T00:00:00Z' } as const;
+  expect(confirmsEnrollmentStart(created, active)).toBe(true);
+  expect(confirmsEnrollmentStart(active, created)).toBe(false);
+  expect(confirmsEnrollmentStart(revoked, active)).toBe(false);
+  expect(confirmsEnrollmentStart(revoked, deleted)).toBe(true);
+  expect(confirmsEnrollmentStart(deleted, revoked)).toBe(false);
+  expect(
+    confirmsEnrollmentStart(deleted, { ...deleted, deletedAt: '2026-01-03T09:00:00+09:00' }),
+  ).toBe(true);
+  expect(
+    confirmsEnrollmentStart(deleted, { ...deleted, deletedAt: '2026-01-03T00:00:00.000001Z' }),
+  ).toBe(false);
+  expect(confirmsEnrollmentStart(deleted, { ...deleted, revokedAt: '2026-01-02T00:00:00Z' })).toBe(
+    false,
+  );
 });

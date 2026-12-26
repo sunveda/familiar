@@ -31,6 +31,8 @@ Repo: https://github.com/sunveda/familiar
 
 ## Current status (2026-12-26)
 
+- After [#146](https://github.com/sunveda/familiar/pull/146), leaving the pending enrollment prompt clears an unsent confirmation. Refresh the receipt before starting again. A recorded creation must agree with the linked enrollment’s type, timestamps and lifecycle. Recovery after a validated response only rereads the receipt and list.
+
 - After [#145](https://github.com/sunveda/familiar/pull/145), leaving the local withdrawal prompt clears the estimate. Returning never triggers a read or a withdrawal. Guardians can check again or confirm without an estimate.
 
 - After [#144](https://github.com/sunveda/familiar/pull/144), the demo consent form clears unsent selections on tab departure and reads the current policy on return. A submitted request keeps its original retry key and purposes until the guardian leaves the form.
