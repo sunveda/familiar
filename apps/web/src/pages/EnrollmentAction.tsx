@@ -1,4 +1,5 @@
-import { useId, useRef, useState } from 'react';
+import { useId, useLayoutEffect, useRef, useState } from 'react';
+import { observePageVisibility } from './pageVisibility';
 import {
   ApiError,
   enrollmentDatesConflict,
@@ -95,6 +96,19 @@ export function EnrollmentAction({
   const { t } = useI18n();
   const [result, setResult] = useState<Result>();
   const submitted = useRef(false);
+  const [expired, setExpired] = useState(false);
+  // Block a stale click synchronously, before React removes the confirmation.
+  const left = useRef(false);
+  useLayoutEffect(
+    () =>
+      observePageVisibility((visible) => {
+        if (!visible) {
+          left.current = true;
+          setExpired(true);
+        }
+      }),
+    [],
+  );
   const { id, action } = operation;
   const descriptionId = useId();
   const description = (
@@ -109,7 +123,7 @@ export function EnrollmentAction({
   const copy = operationCopy[action];
 
   async function submit() {
-    if (submitted.current) return;
+    if (submitted.current || left.current) return;
     submitted.current = true;
     setSubmitting(true);
     setResult('sending');
@@ -147,16 +161,25 @@ export function EnrollmentAction({
   }
 
   if (result === 'sending') return <p role="status">{t(copy.sending, { id })}</p>;
+  // Preserve outcomes for writes already sent, including an incomplete deletion.
+  if (expired && !result)
+    return (
+      <p role="status" ref={focusControl} tabIndex={-1}>
+        {t('consent.operationExpired', { id })}
+      </p>
+    );
   if (result === 'cleanupFailed')
     return (
       <>
         <p role="alert" ref={focusControl} tabIndex={-1}>
-          {t('consent.cleanupFailed', { id })}
+          {t(expired ? 'consent.cleanupExpired' : 'consent.cleanupFailed', { id })}
         </p>
         {description}
-        <button type="button" onClick={submit} aria-describedby={descriptionId}>
-          {t('consent.retryCleanup', { id })}
-        </button>
+        {!expired && (
+          <button type="button" onClick={submit} aria-describedby={descriptionId}>
+            {t('consent.retryCleanup', { id })}
+          </button>
+        )}
       </>
     );
   if (result === 'unknown')

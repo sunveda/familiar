@@ -31,6 +31,8 @@ Repo: https://github.com/sunveda/familiar
 
 ## Current status (2026-12-26)
 
+- After [#147](https://github.com/sunveda/familiar/pull/147), leaving an individual activation, revocation or deletion prompt in the local demo requires a fresh receipt. An incomplete cleanup stays visible. Returning never resends an action.
+
 - After [#146](https://github.com/sunveda/familiar/pull/146), leaving the pending enrollment prompt clears an unsent confirmation. Refresh the receipt before starting again. A recorded creation must agree with the linked enrollment’s type, timestamps and lifecycle. Recovery after a validated response only rereads the receipt and list.
 
 - After [#145](https://github.com/sunveda/familiar/pull/145), leaving the local withdrawal prompt clears the estimate. Returning never triggers a read or a withdrawal. Guardians can check again or confirm without an estimate.
