@@ -1900,3 +1900,103 @@ it('shows the selected creation timestamp on the Japanese receipt and prompt, ne
   await userEvent.click(action);
   expect(screen.getByRole('group')).toHaveAccessibleDescription('登録の種類 · 顔 登録日時 ' + time);
 });
+
+describe('recorded revocation on a linked enrollment', () => {
+  const revokedAt = '2026-03-01T12:00:00.000001+09:00';
+  const equivalent = '2026-03-01T03:00:00.000001Z';
+  const deletedAt = '2026-05-02T03:00:00Z';
+  const selected = { id: 'chosen', modality: 'face', status: 'revoked', revokedAt };
+  const deleted = { ...selected, status: 'deleted', deletedAt, revokedAt: equivalent };
+  async function begin() {
+    await userEvent.click(await screen.findByRole('button', { name: receipt.id }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Delete enrollment chosen' }));
+  }
+  const confirm = () =>
+    userEvent.click(screen.getByRole('button', { name: 'Confirm enrollment deletion' }));
+
+  it('shows the original revocation in both prompts and keeps the two dates separate after cleanup', async () => {
+    let writes = 0;
+    mount(async (url, init) => {
+      if (url.includes('?')) return json({ consents: [receipt], nextCursor: null });
+      if (init?.method === 'POST') {
+        expect(init.body).toBeUndefined();
+        return ++writes === 1
+          ? json({ error: 'artifact_cleanup_failed' }, 503)
+          : json({ enrollment: deleted });
+      }
+      if (url.endsWith('/enrollments'))
+        return json({ enrollments: [writes === 2 ? deleted : selected] });
+      return json({ consent: receipt });
+    });
+    await begin();
+    const description = 'Enrollment type · Face Revoked on ' + revokedAt;
+    expect(screen.getByRole('group')).toHaveAccessibleDescription(description);
+    await confirm();
+    const retry = await screen.findByRole('button', { name: 'Retry cleanup for chosen' });
+    expect(retry).toHaveAccessibleDescription(description);
+    await userEvent.click(retry);
+    expect((await screen.findByText(deletedAt)).closest('[role="status"]')).toHaveFocus();
+    expect(screen.getByText(equivalent)).toHaveAttribute('datetime', equivalent);
+    expect(writes).toBe(2);
+  });
+
+  it.each(['missing response', 'changed response', 'changed follow-up'] as const)(
+    'does not accept a %s revocation timestamp',
+    async (conflict) => {
+      let writes = 0;
+      const different = {
+        ...deleted,
+        revokedAt: conflict === 'missing response' ? null : '2026-03-01T03:00:00.000002Z',
+      };
+      mount(async (url, init) => {
+        if (url.includes('?')) return json({ consents: [receipt], nextCursor: null });
+        if (init?.method === 'POST') {
+          writes++;
+          return json({ enrollment: conflict === 'changed follow-up' ? deleted : different });
+        }
+        if (url.endsWith('/enrollments'))
+          return json({ enrollments: [writes ? different : selected] });
+        return json({ consent: receipt });
+      });
+      await begin();
+      await confirm();
+      if (conflict === 'changed follow-up') {
+        expect(
+          await screen.findByText(/could not verify the updated enrollment list/),
+        ).toBeVisible();
+        expect(screen.getByText(deletedAt)).toBeVisible();
+      } else {
+        expect(await screen.findByRole('alert')).toHaveTextContent('could not be confirmed');
+        expect(screen.queryByText(deletedAt)).toBeNull();
+      }
+      await userEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+      expect(await screen.findByText('chosen')).toBeVisible();
+      expect(writes).toBe(1);
+    },
+  );
+
+  it('shows Japanese revocation history only for valid dates and avoids duplicating a simultaneous deletion', async () => {
+    mount(async (url) => {
+      if (url.includes('?')) return json({ consents: [receipt], nextCursor: null });
+      if (url.endsWith('/enrollments'))
+        return json({
+          enrollments: [
+            selected,
+            { ...selected, id: 'legacy', revokedAt: 'private-invalid' },
+            { ...deleted, id: 'together', revokedAt: '2026-05-02T12:00:00+09:00' },
+            { ...selected, id: 'active', status: 'active', revokedAt: equivalent },
+          ],
+        });
+      return json({ consent: receipt });
+    }, 'ja');
+    await userEvent.click(await screen.findByRole('button', { name: receipt.id }));
+    expect(await screen.findByText(revokedAt)).toHaveAttribute('datetime', revokedAt);
+    expect(screen.getByText('取り消し日時')).toBeVisible();
+    expect(screen.queryByText(/private-invalid|2026-05-02T12:00|2026-03-01T03:00/)).toBeNull();
+    expect(screen.getByText(deletedAt)).toBeVisible();
+    await userEvent.click(screen.getByRole('button', { name: '登録 chosen を削除' }));
+    expect(screen.getByRole('group')).toHaveAccessibleDescription(
+      '登録の種類 · 顔 取り消し日時 ' + revokedAt,
+    );
+  });
+});

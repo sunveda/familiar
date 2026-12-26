@@ -29,12 +29,20 @@ export function isReceiptTime(value: unknown): value is string {
   return typeof value === 'string' && receiptDateTime.validate(value) && hasValidLocalClock(value);
 }
 
-export type EnrollmentSelection = Pick<EnrollmentView, 'id' | 'modality' | 'createdAt'>;
+export type EnrollmentSelection = Pick<
+  EnrollmentView,
+  'id' | 'modality' | 'createdAt' | 'revokedAt'
+>;
 
-// Earlier list responses can lack a type or creation time. Keep removal
+// Earlier list responses can lack a type or lifecycle dates. Keep removal
 // available, but verify every known part of the selection on both reads.
 export function matchesEnrollment(selected: EnrollmentSelection, received: EnrollmentView) {
   if (selected.id !== received.id) return false;
+  if (
+    isReceiptTime(selected.revokedAt) &&
+    !matchesConfirmedTime(received.revokedAt, selected.revokedAt)
+  )
+    return false;
   if (
     ['voice', 'face', 'voice_and_face'].includes(selected.modality) &&
     received.modality !== selected.modality

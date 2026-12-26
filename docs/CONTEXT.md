@@ -31,6 +31,8 @@ Repo: https://github.com/sunveda/familiar
 
 ## Current status (2026-12-26)
 
+- Building on [#135](https://github.com/sunveda/familiar/pull/135), guardians can see the original enrollment revocation time during deletion and after refresh. The client checks that known instant against both the deletion receipt and the follow-up read.
+
 - [Draft #135](https://github.com/sunveda/familiar/pull/135) shows recorded creation times before guardian actions. A known creation time must match the confirmation and subsequent read, including subsecond precision.
 
 - [Draft #135](https://github.com/sunveda/familiar/pull/135) lets guardians filter linked enrollments by recorded type within a deletion status. This local view leaves receipt-wide withdrawal unchanged.

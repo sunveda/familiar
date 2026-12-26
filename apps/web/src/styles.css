@@ -180,6 +180,16 @@ td {
   color: #555;
 }
 
+.enrollment-history > span {
+  display: block;
+  margin-block-start: 0.5rem;
+  overflow-wrap: anywhere;
+}
+.enrollment-history time {
+  display: block;
+  font-variant-numeric: tabular-nums;
+}
+
 .enrollment-confirmation {
   overflow-wrap: anywhere;
   text-wrap: balance;
