@@ -134,6 +134,10 @@ Landmarks (`banner` note, `nav`, `main`), skip link, labelled inputs, 44px targe
 
 In **Consent & enrollment**, open an active receipt that includes both voice and face enrollment. Choose **Start demo enrollment**, review the receipt ID, and confirm. The demo service creates a pending metadata record. The receipt shows the returned enrollment after checking its linked list. It collects no media. Additional inference or preview purposes are separate selections.
 
+Leaving the tab before confirming dismisses the unsent request. Choose **Refresh** to reload the receipt and linked enrollments. A withdrawn receipt no longer offers a start. Switching tabs never submits or retries a request.
+
+Once the service confirms a creation, the linked row must match its ID, modality and creation instant, including fractional seconds. Equivalent time zone offsets are accepted. A later state is allowed if its recorded revocation and deletion times are consistent. A conflicting row leaves the result unconfirmed. This check applies to the new enrollment and leaves removal available for older records.
+
 If the result is uncertain, **Retry the same enrollment** reuses the original request key. Once the service has returned the enrollment ID, retry only reloads the receipt and linked list. If you leave the screen or reload the browser, reopen the receipt and check its linked enrollments before starting another. A withdrawal in another tab takes effect on the service and is reflected when the receipt is refreshed.
 
 ### Activate a synthetic sample

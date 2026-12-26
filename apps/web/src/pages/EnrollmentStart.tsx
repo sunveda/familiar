@@ -1,5 +1,7 @@
-import { useRef, useState } from 'react';
-import { ApiError, type ReviewApiClient } from '../api/client';
+import { useLayoutEffect, useRef, useState } from 'react';
+import { observePageVisibility } from './pageVisibility';
+import type { EnrollmentView } from '../api/types';
+import { ApiError, confirmsEnrollmentStart, type ReviewApiClient } from '../api/client';
 import { errorMessage } from '../errors';
 import { useI18n } from '../i18n';
 
@@ -19,32 +21,42 @@ export function EnrollmentStart({
   complete: (details: Details, id: string) => void;
 }) {
   const { t } = useI18n();
-  const [phase, setPhase] = useState<'confirm' | 'sending' | 'unknown' | 'refused'>('confirm');
+  const [phase, setPhase] = useState<'confirm' | 'sending' | 'unknown' | 'refused' | 'expired'>(
+    'confirm',
+  );
   const [cause, setCause] = useState<unknown>();
   const key = useRef<string | null>(null);
-  const committed = useRef<string | null>(null);
+  const committed = useRef<EnrollmentView | null>(null);
   const busy = useRef(false);
 
+  const visible = useRef(false);
+  const expired = useRef(false);
+  useLayoutEffect(
+    () =>
+      observePageVisibility((shown) => {
+        visible.current = shown;
+        if (!shown && !busy.current && key.current === null) {
+          expired.current = true;
+          setPhase((current) => (current === 'confirm' ? 'expired' : current));
+        }
+      }),
+    [],
+  );
+
   async function submit() {
+    if (!visible.current || expired.current) return;
     if (busy.current || (phase !== 'confirm' && phase !== 'unknown')) return;
     busy.current = true;
     setSubmitting(true);
     setPhase('sending');
     try {
       key.current ??= crypto.randomUUID();
-      if (!committed.current) {
-        const created = await client.startEnrollment(consentId, key.current);
-        committed.current = created.id;
-      }
+      const created = (committed.current ??= await client.startEnrollment(consentId, key.current));
       // Recover the latest receipt and its scoped enrollment status, including a later withdrawal.
       const details = await client.receiptDetails(consentId);
-      if (
-        !details.enrollments.some(
-          (e) => e.id === committed.current && e.modality === 'voice_and_face',
-        )
-      )
+      if (!details.enrollments.some((e) => confirmsEnrollmentStart(created, e)))
         throw new ApiError(502, 'enrollment_link_unconfirmed', null);
-      complete(details, committed.current);
+      complete(details, created.id);
     } catch (error) {
       const refused =
         key.current === null ||
@@ -58,6 +70,7 @@ export function EnrollmentStart({
     }
   }
 
+  if (phase === 'expired') return <p role="status">{t('consent.enrollmentExpired')}</p>;
   return (
     <fieldset>
       <legend>{t('consent.enrollmentPrompt', { id: consentId })}</legend>

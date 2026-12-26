@@ -1287,6 +1287,137 @@ describe('starting a pending enrollment from its consent receipt', () => {
     await selectReceipt();
     expect(screen.queryByRole('button', { name: 'Start demo enrollment' })).toBeNull();
   });
+
+  it('retires an unsent confirmation on departure and checks the receipt before another start', async () => {
+    let departed = false,
+      posts = 0,
+      reads = 0;
+    mount(async (url, init) => {
+      if (init?.method === 'POST') posts++;
+      if (url.includes('?')) return json({ consents: [eligible], nextCursor: null });
+      if (url.endsWith(target)) {
+        reads++;
+        return json({ consent: departed ? { ...eligible, revokedAt: item.createdAt } : eligible });
+      }
+      return json({ enrollments: [] });
+    });
+    await selectReceipt();
+    await userEvent.click(screen.getByRole('button', { name: 'Start demo enrollment' }));
+    const submit = screen.getByRole('button', { name: 'Create pending enrollment' });
+    departed = true;
+    fireEvent(window, new Event('pagehide'));
+    fireEvent.click(submit);
+    fireEvent(window, new Event('pageshow'));
+    expect(screen.queryByRole('button', { name: 'Create pending enrollment' })).toBeNull();
+    expect(screen.getByText(/Refresh this receipt/)).toBeVisible();
+    expect([reads, posts]).toEqual([1, 0]);
+    await userEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+    expect(await screen.findByText('Withdrawn', { exact: true })).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Start demo enrollment' })).toBeNull();
+    expect([reads, posts]).toEqual([2, 0]);
+  });
+  it.each([
+    { createdAt: '2026-01-01T01:00:00.000001Z' },
+    { createdAt: null },
+    { revokedAt: item.createdAt },
+    { status: 'revoked', revokedAt: '2025-12-01T12:30:00Z' },
+    { status: 'deleted', deletedAt: item.createdAt, revokedAt: null },
+  ])('checks the original enrollment before confirming a linked row %j', async (change) => {
+    let writes = 0,
+      reads = 0;
+    mount(async (url, init) => {
+      if (url.includes('?')) return json({ consents: [eligible], nextCursor: null });
+      if (url.endsWith(target)) return json({ consent: eligible });
+      if (init?.method === 'POST') {
+        writes++;
+        return json({ enrollment: item }, 201);
+      }
+      if (!writes) return json({ enrollments: [] });
+      reads++;
+      return json({
+        enrollments: [
+          reads === 1
+            ? { ...item, ...change }
+            : { ...item, createdAt: '2026-01-01T10:00:00+09:00' },
+        ],
+      });
+    });
+    await selectReceipt();
+    await userEvent.click(screen.getByRole('button', { name: 'Start demo enrollment' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Create pending enrollment' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('unconfirmed');
+    expect(screen.queryByText(/Enrollment linked/)).toBeNull();
+    fireEvent(window, new Event('pagehide'));
+    fireEvent(window, new Event('pageshow'));
+    expect([writes, reads]).toEqual([1, 1]);
+    await userEvent.click(screen.getByRole('button', { name: 'Retry the same enrollment' }));
+    expect(
+      await screen.findByText('Enrollment linked to this receipt: enrollment-1'),
+    ).toBeVisible();
+    expect([writes, reads]).toEqual([1, 2]);
+  });
+
+  it('keeps a submitted enrollment locked through restoration and only retries the same request', async () => {
+    const keys: string[] = [];
+    let done!: (r: Response) => void;
+    const pending = new Promise<Response>((resolve) => {
+      done = resolve;
+    });
+    mount(async (url, init) => {
+      if (url.includes('?')) return json({ consents: [eligible], nextCursor: null });
+      if (url.endsWith(target)) return json({ consent: eligible });
+      if (init?.method === 'POST') {
+        keys.push(new Headers(init.headers).get('Idempotency-Key')!);
+        return keys.length === 1 ? pending : json({ enrollment: item }, 200);
+      }
+      return json({ enrollments: keys.length ? [item] : [] });
+    });
+    await selectReceipt();
+    await userEvent.click(screen.getByRole('button', { name: 'Start demo enrollment' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Create pending enrollment' }));
+    fireEvent(window, new Event('pagehide'));
+    fireEvent(window, new Event('pageshow'));
+    expect(screen.getByRole('button', { name: 'Refresh' })).toBeDisabled();
+    await act(async () => done(json({ enrollment: { ...item, deletedAt: item.createdAt } }, 201)));
+    const retry = await screen.findByRole('button', { name: 'Retry the same enrollment' });
+    fireEvent(window, new Event('pagehide'));
+    fireEvent.click(retry);
+    expect(keys).toHaveLength(1);
+    fireEvent(window, new Event('pageshow'));
+    await userEvent.click(retry);
+    expect(
+      await screen.findByText('Enrollment linked to this receipt: enrollment-1'),
+    ).toBeVisible();
+    expect(keys[0]).toBeTruthy();
+    expect(keys).toEqual([keys[0], keys[0]]);
+  });
+
+  it('requires a fresh receipt after a Japanese visibility change', async () => {
+    const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(false);
+    try {
+      mount(
+        async (url) =>
+          url.includes('?')
+            ? json({ consents: [eligible], nextCursor: null })
+            : url.endsWith(target)
+              ? json({ consent: eligible })
+              : json({ enrollments: [] }),
+        'ja',
+      );
+      await userEvent.click(await screen.findByRole('button', { name: receipt.id }));
+      await userEvent.click(await screen.findByRole('button', { name: 'デモ登録を開始' }));
+      hidden.mockReturnValue(true);
+      fireEvent(document, new Event('visibilitychange'));
+      hidden.mockReturnValue(false);
+      fireEvent(document, new Event('visibilitychange'));
+      expect(screen.getByText(/確認前に画面を離れた/)).toBeVisible();
+      expect(screen.queryByRole('button', { name: '保留中の登録を作成' })).toBeNull();
+      await userEvent.click(screen.getByRole('button', { name: '再読み込み' }));
+      expect(await screen.findByRole('button', { name: 'デモ登録を開始' })).toBeEnabled();
+    } finally {
+      hidden.mockRestore();
+    }
+  });
   it('cancels without writing and retries a lost response with the original key and empty body', async () => {
     const keys: string[] = [];
     mount(async (url, init) => {

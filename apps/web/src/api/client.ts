@@ -74,6 +74,32 @@ export function matchesConfirmedTime(value: unknown, confirmed: string | null): 
   return confirmed !== null && isReceiptTime(value) && sameRecordedInstant(value, confirmed);
 }
 
+// A newly created enrollment has a complete lifecycle. Keep the more permissive
+// historical list reader separate so older rows can still be removed.
+function completeLifecycle(item: EnrollmentView) {
+  if (!isReceiptTime(item.createdAt) || enrollmentDatesConflict(item)) return false;
+  switch (item.status) {
+    case 'pending':
+    case 'active':
+      return item.revokedAt === null && item.deletedAt === null;
+    case 'revoked':
+      return isReceiptTime(item.revokedAt) && item.deletedAt === null;
+    case 'deleted':
+      return isReceiptTime(item.revokedAt) && isReceiptTime(item.deletedAt);
+    default:
+      return false;
+  }
+}
+
+export function confirmsEnrollmentStart(created: EnrollmentView, linked: EnrollmentView) {
+  if (!matchesEnrollment(created, linked) || !completeLifecycle(linked)) return false;
+  // Replays can return a later lifecycle state. Do not accept an earlier one on reread.
+  if (created.status === 'active' && linked.status === 'pending') return false;
+  if (created.status === 'deleted')
+    return matchesConfirmedTime(linked.deletedAt, created.deletedAt);
+  return true;
+}
+
 /** Thrown for any non-2xx response or refused request. `code` mirrors the server `error` field. */
 export class ApiError extends Error {
   readonly status: number;
@@ -579,11 +605,8 @@ export function createReviewApiClient(opts: ClientOptions): ReviewApiClient {
         typeof item.id !== 'string' ||
         !item.id.trim() ||
         item.modality !== 'voice_and_face' ||
-        !isReceiptTime(item.createdAt) ||
-        !['pending', 'active', 'revoked', 'deleted'].includes(item.status) ||
-        !(status === 200 || (status === 201 && item.status === 'pending')) ||
-        !(item.revokedAt === null || isReceiptTime(item.revokedAt)) ||
-        !(item.deletedAt === null || isReceiptTime(item.deletedAt))
+        !completeLifecycle(item) ||
+        !(status === 200 || (status === 201 && item.status === 'pending'))
       )
         throw new ApiError(502, 'invalid_enrollment_receipt', null);
       return item;
