@@ -34,10 +34,26 @@ export type EnrollmentSelection = Pick<
   'id' | 'modality' | 'createdAt' | 'revokedAt'
 >;
 
+// The order is non-strict. Revocation and deletion can be one operation.
+// Compare recorded instants without discarding offsets or fractional seconds.
+export function enrollmentDatesConflict(
+  record: Pick<EnrollmentView, 'createdAt' | 'revokedAt'> &
+    Partial<Pick<EnrollmentView, 'deletedAt'>>,
+) {
+  const times = [record.createdAt, record.revokedAt, record.deletedAt].filter(isReceiptTime);
+  return times.some((time, index) => {
+    const previous = times[index - 1];
+    return (
+      previous !== undefined &&
+      compareNewestFirst(recordedPosition('', previous), recordedPosition('', time)) < 0
+    );
+  });
+}
+
 // Earlier list responses can lack a type or lifecycle dates. Keep removal
 // available, but verify every known part of the selection on both reads.
 export function matchesEnrollment(selected: EnrollmentSelection, received: EnrollmentView) {
-  if (selected.id !== received.id) return false;
+  if (selected.id !== received.id || enrollmentDatesConflict(received)) return false;
   if (
     isReceiptTime(selected.revokedAt) &&
     !matchesConfirmedTime(received.revokedAt, selected.revokedAt)

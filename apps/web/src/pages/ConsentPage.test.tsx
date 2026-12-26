@@ -2000,3 +2000,68 @@ describe('recorded revocation on a linked enrollment', () => {
     );
   });
 });
+
+describe('enrollment lifecycle date conflicts', () => {
+  const createdAt = '2026-02-01T12:00:00.000002+09:00';
+  const revokedAt = '2026-02-01T03:00:00.000001Z';
+  const chosen = { id: 'sample', modality: 'voice', status: 'revoked', createdAt, revokedAt };
+  it.each([
+    [
+      'en',
+      'The enrollment dates are out of order. Refresh to check the record.',
+      'Delete enrollment sample',
+    ],
+    [
+      'ja',
+      '登録記録の日時が前後しています。「再読み込み」で記録を確認してください。',
+      '登録 sample を削除',
+    ],
+  ] as const)(
+    'flags inconsistent history in %s without preventing deletion',
+    async (lang, label, button) => {
+      const writes: string[] = [];
+      mount(async (url, init) => {
+        if (init?.method === 'POST') writes.push(url);
+        if (url.includes('?')) return json({ consents: [receipt], nextCursor: null });
+        if (url.endsWith('/enrollments'))
+          return json({ enrollments: [chosen, { ...chosen, id: 'normal', revokedAt: createdAt }] });
+        return json({ consent: receipt });
+      }, lang);
+      await userEvent.click(await screen.findByRole('button', { name: receipt.id }));
+      expect(await screen.findByText(label)).toBeVisible();
+      await userEvent.click(screen.getByRole('button', { name: button }));
+      expect(screen.getByRole('group')).toHaveAccessibleDescription(expect.stringContaining(label));
+      expect(writes).toEqual([]);
+    },
+  );
+
+  it('keeps a valid deletion receipt separate from an impossible later read without repeating the write', async () => {
+    const deletedAt = '2026-04-02T03:00:00Z';
+    const deleted = { ...chosen, status: 'deleted', revokedAt: deletedAt, deletedAt };
+    let writes = 0;
+    mount(async (url, init) => {
+      if (url.includes('?')) return json({ consents: [receipt], nextCursor: null });
+      if (init?.method === 'POST') {
+        writes++;
+        return json({ enrollment: deleted });
+      }
+      if (url.endsWith('/enrollments'))
+        return json({
+          enrollments: [
+            writes
+              ? { ...deleted, revokedAt: '2026-04-02T03:00:00.000001Z' }
+              : { ...chosen, status: 'active', revokedAt: null },
+          ],
+        });
+      return json({ consent: receipt });
+    });
+    await userEvent.click(await screen.findByRole('button', { name: receipt.id }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Delete enrollment sample' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Confirm enrollment deletion' }));
+    expect(await screen.findByText(/could not verify the updated enrollment list/)).toBeVisible();
+    expect(screen.getByText(deletedAt)).toBeVisible();
+    await userEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+    expect(await screen.findByText(/enrollment dates are out of order/)).toBeVisible();
+    expect(writes).toBe(1);
+  });
+});

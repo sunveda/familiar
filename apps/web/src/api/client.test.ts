@@ -494,3 +494,53 @@ it.each([
     status: 502,
   });
 });
+
+describe('linked enrollment receipt chronology', () => {
+  const createdAt = '2026-02-03T18:00:00.000001+09:00';
+  const earlier = '2026-02-03T09:00:00.0000009Z';
+  const equal = '2026-02-03T09:00:00.0000010Z';
+  const selected = { id: 'sample', modality: 'voice' as const, createdAt, revokedAt: null };
+
+  it.each([
+    ['revoke', earlier, null],
+    ['delete', null, earlier],
+    ['delete', earlier, equal],
+    ['delete', '2026-02-03T09:00:00.000002Z', equal],
+  ] as const)(
+    'does not confirm %s with inconsistent dates %s and %s',
+    async (action, revokedAt, deletedAt) => {
+      const enrollment = {
+        ...selected,
+        status: action === 'delete' ? 'deleted' : 'revoked',
+        revokedAt,
+        deletedAt,
+      };
+      const fetch = mockFetch(200, { enrollment });
+      const client = createReviewApiClient({ baseUrl: '/api', auth, fetch });
+      const result =
+        action === 'delete'
+          ? client.deleteLinkedEnrollment(selected)
+          : client.revokeLinkedEnrollment(selected);
+      await expect(result).rejects.toMatchObject({
+        code: action === 'delete' ? 'invalid_deletion_receipt' : 'invalid_revocation_receipt',
+      });
+      expect(fetch).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it('accepts simultaneous events in different zones and a leap second before midnight', async () => {
+    for (const [revokedAt, deletedAt] of [
+      [createdAt, equal],
+      ['2016-12-31T23:59:60.9Z', '2017-01-01T00:00:00Z'],
+    ] as const) {
+      const selection = { ...selected, createdAt: revokedAt, revokedAt };
+      const enrollment = { ...selection, status: 'deleted', deletedAt };
+      const client = createReviewApiClient({
+        baseUrl: '/api',
+        auth,
+        fetch: mockFetch(200, { enrollment }),
+      });
+      await expect(client.deleteLinkedEnrollment(selection)).resolves.toBe(deletedAt);
+    }
+  });
+});

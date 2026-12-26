@@ -31,6 +31,8 @@ Repo: https://github.com/sunveda/familiar
 
 ## Current status (2026-12-26)
 
+- Building on [#136](https://github.com/sunveda/familiar/pull/136), the web client flags enrollment dates recorded out of order and checks chronology on action receipts and subsequent reads. Removal remains available.
+
 - Building on [#135](https://github.com/sunveda/familiar/pull/135), guardians can see the original enrollment revocation time during deletion and after refresh. The client checks that known instant against both the deletion receipt and the follow-up read.
 
 - [Draft #135](https://github.com/sunveda/familiar/pull/135) shows recorded creation times before guardian actions. A known creation time must match the confirmation and subsequent read, including subsecond precision.
