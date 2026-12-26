@@ -1582,6 +1582,66 @@ describe('activate a synthetic enrollment from its receipt', () => {
     expect(writes).toBe(1);
   });
 
+  it.each([
+    ['revoked after activation', { revokedAt: '2026-01-01T02:00:00Z' }],
+    ['missing revocation field', { revokedAt: undefined }],
+    ['missing deletion field', { deletedAt: undefined }],
+    ['invalid revocation field', { revokedAt: 'damaged' }],
+  ] as const)('withholds an active result on refresh with %s', async (_, fields) => {
+    let writes = 0;
+    let corrected = false;
+    mount(async (url, init) => {
+      if (url.includes('?')) return json({ consents: [activeReceipt], nextCursor: null });
+      if (init?.method === 'POST') {
+        writes++;
+        return json({ enrollment: active });
+      }
+      if (url.endsWith('/enrollments'))
+        return json({
+          enrollments: [writes ? (corrected ? active : { ...active, ...fields }) : pending],
+        });
+      return json({ consent: activeReceipt });
+    });
+    await open();
+    await confirm();
+    expect(await screen.findByText('Enrollment status unverified')).toBeVisible();
+    const row = within(screen.getByRole('listitem'));
+    expect(row.queryByText('Active')).toBeNull();
+    expect(screen.queryByText(/confirmed activation/)).toBeNull();
+    expect(row.getByRole('button', { name: 'Delete enrollment ' + target })).toBeEnabled();
+    expect(row.getByRole('button', { name: 'Revoke enrollment ' + target })).toBeEnabled();
+    expect(row.queryByText('damaged')).toBeNull();
+    corrected = true;
+    await userEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+    expect(await screen.findByRole('listitem')).toHaveTextContent('Active');
+    expect(screen.queryByText('Enrollment status unverified')).toBeNull();
+    expect(writes).toBe(1);
+  });
+
+  it.each(['en', 'ja'] as const)(
+    'keeps removal available for a pending row with a recorded revocation in %s',
+    async (lang) => {
+      const at = '2026-01-02T03:00:00Z';
+      const warning = lang === 'en' ? 'Enrollment status unverified' : '登録状態を確認できません';
+      const remove = lang === 'en' ? 'Delete enrollment ' + target : '登録 ' + target + ' を削除';
+      mount(async (url) => {
+        if (url.includes('?')) return json({ consents: [activeReceipt], nextCursor: null });
+        if (url.endsWith('/enrollments'))
+          return json({ enrollments: [{ ...pending, revokedAt: at }] });
+        return json({ consent: activeReceipt });
+      }, lang);
+      await userEvent.click(await screen.findByRole('button', { name: receipt.id }));
+      expect(await screen.findByText(warning)).toBeVisible();
+      expect(screen.queryByText(at)).toBeNull();
+      expect(within(screen.getByRole('listitem')).getAllByRole('button')).toHaveLength(2);
+      await userEvent.click(screen.getByRole('button', { name: remove }));
+      expect(screen.getByRole('group')).toHaveAccessibleDescription(
+        expect.stringContaining(warning),
+      );
+      expect(screen.queryByText(at)).toBeNull();
+    },
+  );
+
   it('uses the latest receipt if consent is withdrawn after activation', async () => {
     let sent = false;
     mount(async (url, init) => {
@@ -1685,7 +1745,11 @@ describe('linked enrollment types', () => {
       await userEvent.click(selected);
       const prompt = screen.getByRole('group');
       expect(within(prompt).getByText(label)).toBeVisible();
-      expect(prompt).toHaveAccessibleDescription(label);
+      expect(prompt).toHaveAccessibleDescription(
+        label +
+          ' ' +
+          (locale === 'ja' ? '登録状態を確認できません' : 'Enrollment status unverified'),
+      );
       expect(methods.every((method) => method === 'GET')).toBe(true);
     },
   );
@@ -1898,7 +1962,9 @@ it('shows the selected creation timestamp on the Japanese receipt and prompt, ne
   expect(within(action.closest('li')!).getByText(time)).toHaveAttribute('datetime', time);
   expect(screen.queryByText(/private-bad/)).toBeNull();
   await userEvent.click(action);
-  expect(screen.getByRole('group')).toHaveAccessibleDescription('登録の種類 · 顔 登録日時 ' + time);
+  expect(screen.getByRole('group')).toHaveAccessibleDescription(
+    '登録の種類 · 顔 登録状態を確認できません 登録日時 ' + time,
+  );
 });
 
 describe('recorded revocation on a linked enrollment', () => {

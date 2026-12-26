@@ -160,7 +160,8 @@ export function revokeEnrollment(
     enrollment: {
       ...enrollment,
       status: 'revoked',
-      revokedAt: at,
+      // A stale status must not move the original revocation forward.
+      revokedAt: enrollment.revokedAt ?? at,
     },
   };
 }

@@ -59,6 +59,15 @@ function hasSampleScopes(
   );
 }
 
+// Older lists can omit lifecycle fields. Keep removal available, but never
+// infer an active or pending state from an incomplete or contradictory row.
+function unverifiedStatus(item: EnrollmentView) {
+  return (
+    (item.status === 'pending' || item.status === 'active') &&
+    (item.revokedAt !== null || item.deletedAt !== null)
+  );
+}
+
 function enrollmentOperations(
   item: EnrollmentView,
   consent: ConsentRecordView,
@@ -69,13 +78,13 @@ function enrollmentOperations(
     id: item.id,
     modality: item.modality,
     createdAt: item.createdAt,
-    revokedAt: item.status === 'revoked' ? item.revokedAt : null,
+    revokedAt: item.revokedAt,
+    unverified: unverifiedStatus(item),
   };
   if (
     item.status === 'pending' &&
     item.id.trim() &&
-    item.revokedAt === null &&
-    item.deletedAt === null &&
+    !selected.unverified &&
     consent.revokedAt === null &&
     hasSampleScopes(item.modality, consent.scopes)
   ) {
@@ -401,7 +410,9 @@ function ReceiptResults({
             if (item.status === 'pending' || item.modality !== operation.modality) return false;
             setResult(details);
             setCompleted(
-              item.status === 'active' && details.consent.revokedAt === null
+              item.status === 'active' &&
+                !unverifiedStatus(item) &&
+                details.consent.revokedAt === null
                 ? { ...operation, at }
                 : null,
             );
@@ -533,7 +544,14 @@ function ReceiptResults({
           {visible.map((item) => (
             <li key={item.id}>
               <span>{item.id}</span>
-              <span>{t(`consent.${item.status}`)}</span>
+              {unverifiedStatus(item) ? (
+                <>
+                  <strong>{t('consent.unverifiedStatus')}</strong>
+                  <span>{t('consent.checkRemoval')}</span>
+                </>
+              ) : (
+                <span>{t(`consent.${item.status}`)}</span>
+              )}
               <span>{t(enrollmentTypeKey(item.modality))}</span>
               <EnrollmentTime event="created" at={item.createdAt} />
               {(item.status === 'revoked' || item.status === 'deleted') &&
@@ -549,10 +567,9 @@ function ReceiptResults({
                     <time dateTime={item.deletedAt}>{item.deletedAt}</time>
                   </span>
                 )}
-              {(item.status === 'revoked' || item.status === 'deleted') &&
-                enrollmentDatesConflict(item) && (
-                  <strong>{t('consent.enrollmentDateConflict')}</strong>
-                )}
+              {enrollmentDatesConflict(item) && (
+                <strong>{t('consent.enrollmentDateConflict')}</strong>
+              )}
               {withdrawal === 'idle' &&
                 enrollmentOperations(item, consent).map((choice) => (
                   <button

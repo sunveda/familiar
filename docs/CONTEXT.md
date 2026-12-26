@@ -31,6 +31,8 @@ Repo: https://github.com/sunveda/familiar
 
 ## Current status (2026-12-26)
 
+- Building on [#138](https://github.com/sunveda/familiar/pull/138), the web client flags incomplete or contradictory removal records on pending and active enrollments. Cleanup preserves any existing revocation time.
+
 - Building on [#137](https://github.com/sunveda/familiar/pull/137), activation, conversion and approved lesson access require explicit null values for the enrollment's revocation and deletion timestamps. Guardians can still revoke or delete inconsistent records.
 
 - Building on [#136](https://github.com/sunveda/familiar/pull/136), the web client flags enrollment dates recorded out of order and checks chronology on action receipts and subsequent reads. Removal remains available.

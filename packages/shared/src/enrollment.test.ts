@@ -186,6 +186,17 @@ describe('activateEnrollment', () => {
 });
 
 describe('revokeEnrollment', () => {
+  test('preserves a prior revocation instant when cleaning up stale pending and active states', () => {
+    for (const status of ['pending', 'active'] as const) {
+      const result = revokeEnrollment(enrollment({ status, revokedAt: at }), later);
+      assert.equal(result.ok, true);
+      if (result.ok) {
+        assert.equal(result.enrollment.status, 'revoked');
+        assert.equal(result.enrollment.revokedAt, at);
+      }
+    }
+  });
+
   test('allows active → revoked and stamps revokedAt', () => {
     const result = revokeEnrollment(enrollment({ status: 'active' }), later);
     assert.equal(result.ok, true);
