@@ -38,6 +38,10 @@ curl -s -H 'x-family-id: fam_1' -H 'x-guardian-id: grd_1' localhost:8001/familie
 - Request bodies are capped at 64 KiB; malformed JSON is treated as an empty body and refused by the route (400), never a crash.
 - No `/media` or `/preview` routes exist (404).
 
+### Read a registration receipt
+
+The local ingest service accepts `GET /registration-receipt` with the two stub identity headers and exactly one `Idempotency-Key` from a source registration. Keep the key out of the URL. The response contains the current job and `media: not_stored` and uses `Cache-Control: no-store`. A missing key, duplicate key header or query parameter gives 400. An unknown key, different guardian or different family gives the same 404. This read leaves the in-memory job and retry record unchanged. A restart discards both.
+
 ## Tests
 
 ```bash

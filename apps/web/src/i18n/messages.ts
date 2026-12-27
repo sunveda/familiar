@@ -111,6 +111,11 @@ export const en = {
   'sources.register': 'Register source',
   'sources.registrationRetry':
     'A previous registration was not confirmed. Registering this reference again will retry the same request.',
+  'sources.lookup': 'Find original receipt',
+  'sources.lookupHint':
+    'Check this request with its retry key. This does not send the reference again or register another lesson.',
+  'error.registration_not_found':
+    'No receipt was found in this demo session. The original request may still be processing or the service may have restarted.',
   'sources.registered': 'Registration confirmed for {id}.',
   'sources.staged': 'Source staged for {id}.',
   'sources.stageLabel': 'Stage source',
@@ -570,6 +575,11 @@ export const ja: Record<MessageKey, string> = {
   'sources.register': '参照先を登録する',
   'sources.registrationRetry':
     '前回の登録結果を確認できませんでした。この参照先をもう一度登録すると、同じリクエストを再送します。',
+  'sources.lookup': '元の登録結果を確認',
+  'sources.lookupHint':
+    '再試行キーを使って登録結果を確認します。参照先の再送信や新たな教材登録は行いません。',
+  'error.registration_not_found':
+    'このデモで登録結果が見つかりません。処理中またはサービスの再起動後の可能性があります。',
   'sources.registered': '{id} の登録を確認しました。',
   'sources.staged': '{id} の準備が完了しました。',
   'sources.stageLabel': '教材を準備する',

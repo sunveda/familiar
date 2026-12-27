@@ -32,6 +32,51 @@ function mount(fetchImpl: FetchLike, guardian = 'guardian', page = <SourcesPage 
 }
 
 describe('lesson sources', () => {
+  it('finds the original receipt after a lost response without submitting another registration', async () => {
+    let key = '';
+    let writes = 0,
+      checks = 0;
+    mount(async (url, init) => {
+      if (url === firstPagePath) return json({ familyId: family, jobs: [], nextCursor: null });
+      const requestKey = new Headers(init?.headers).get('Idempotency-Key');
+      if (url === listPath && init?.method === 'POST') {
+        key = requestKey ?? '';
+        writes++;
+        throw new Error('lost response');
+      }
+      if (url !== '/ingest-api/registration-receipt') throw Error(url);
+      expect(init?.method).toBe('GET');
+      expect(init?.body).toBeUndefined();
+      expect(init?.cache).toBe('no-store');
+      expect(requestKey).toBe(key);
+      checks++;
+      if (checks === 1) return json({ error: 'registration_not_found' }, 404);
+      if (checks === 2) return json({ job: { ...row, requestedByGuardianId: 'other' } });
+      if (checks === 3) return json({ job: { ...row, sourceRef: 'library:different' } });
+      return json({ job: row });
+    });
+    await screen.findByText('No lesson sources registered.');
+    const field = screen.getByLabelText('Source reference');
+    await userEvent.type(field, row.sourceRef);
+    await userEvent.click(screen.getByRole('button', { name: 'Register source' }));
+    const check = async () =>
+      userEvent.click(await screen.findByRole('button', { name: 'Find original receipt' }));
+    await check();
+    expect(await screen.findByRole('alert')).toHaveTextContent('No receipt was found');
+    for (let i = 0; i < 2; i++) {
+      await check();
+      await screen.findByRole('alert');
+      expect(field).toHaveValue(row.sourceRef);
+      expect(screen.queryByText(/Registration confirmed/)).toBeNull();
+    }
+    await check();
+    await screen.findByText('Registration confirmed for ingest_1.');
+    expect(field).toHaveValue('');
+    expect(screen.queryByRole('button', { name: 'Find original receipt' })).toBeNull();
+    expect(key).toBeTruthy();
+    expect([writes, checks]).toEqual([1, 4]);
+    expect(document.body.textContent).not.toContain(key);
+  });
   it('refreshes the queued list after staging and keeps the separate receipt', async () => {
     let writes = 0;
     const calls: string[] = [];
@@ -125,6 +170,42 @@ describe('lesson sources', () => {
     },
   );
 
+  it('keeps the original key when leaving a receipt lookup before its reply', async () => {
+    const keys: string[] = [];
+    let finish!: (r: Response) => void;
+    mount(
+      async (url, init) => {
+        if (url === firstPagePath) return json({ familyId: family, jobs: [], nextCursor: null });
+        keys.push(new Headers(init?.headers).get('Idempotency-Key') ?? '');
+        if (url === listPath && init?.method === 'POST') throw Error('lost response');
+        if (url !== '/ingest-api/registration-receipt' || init?.method !== 'GET') throw Error(url);
+        if (keys.length === 2)
+          return new Promise<Response>((resolve) => {
+            finish = resolve;
+          });
+        return json({ job: row });
+      },
+      'guardian',
+      <App />,
+    );
+    const click = async (name: string) =>
+      userEvent.click(await screen.findByRole('button', { name }));
+    async function open() {
+      await click('Lesson sources');
+      await screen.findByText('No lesson sources registered.');
+      await userEvent.type(screen.getByLabelText('Source reference'), row.sourceRef);
+    }
+    await open();
+    await click('Register source');
+    await click('Find original receipt');
+    await click('Home');
+    await act(async () => finish(json({ job: row })));
+    await open();
+    await click('Find original receipt');
+    await screen.findByText('Registration confirmed for ingest_1.');
+    expect(keys[0]).toBeTruthy();
+    expect(keys).toEqual([keys[0], keys[0], keys[0]]);
+  });
   it('never reuses an interrupted registration after changing guardian settings', async () => {
     const keys: string[] = [];
     mount(

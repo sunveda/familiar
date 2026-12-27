@@ -50,6 +50,17 @@ export function createIngestClient(options: ClientOptions) {
     };
   }
 
+  function registration(body: unknown, sourceRef: string) {
+    const response = receipt(body);
+    const saved = job('job' in response && response.job);
+    if (
+      saved.sourceRef !== sourceRef ||
+      saved.requestedByGuardianId !== options.auth.guardianId.trim()
+    )
+      throw new ApiError(502, 'invalid_ingest_response', null);
+    return saved;
+  }
+
   async function readList(path: string) {
     const body = receipt((await request('GET', path)).body);
     if (
@@ -113,16 +124,17 @@ export function createIngestClient(options: ClientOptions) {
     async register(sourceRef: string, key: string) {
       if (!isExternalSourceRef(sourceRef)) throw new ApiError(400, 'invalid_source_ref', null);
       sourceRef = sourceRef.trim();
-      const body = receipt(
+      return registration(
         (await request('POST', familyPath, { payload: { sourceRef }, key })).body,
+        sourceRef,
       );
-      const saved = job('job' in body && body.job);
-      if (
-        saved.sourceRef !== sourceRef ||
-        saved.requestedByGuardianId !== options.auth.guardianId.trim()
-      )
-        throw new ApiError(502, 'invalid_ingest_response', null);
-      return saved;
+    },
+    async findRegistration(sourceRef: string, key: string) {
+      if (!isExternalSourceRef(sourceRef) || !key.trim())
+        throw new ApiError(400, 'invalid_receipt_request', null);
+      const response = await request('GET', '/registration-receipt', { key });
+      if (response.status !== 200) throw new ApiError(502, 'invalid_ingest_response', null);
+      return registration(response.body, sourceRef.trim());
     },
     async stage(target: IngestJob) {
       const body = receipt(

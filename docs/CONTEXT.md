@@ -31,6 +31,8 @@ Repo: https://github.com/sunveda/familiar
 
 ## Current status (2026-12-28)
 
+- After [#149](https://github.com/sunveda/familiar/pull/149), **Find original receipt** checks an interrupted registration with its existing key in the local demo. A miss leaves the retry available. Chromium and WebKit both recovered a lost response from the loopback ingest service with one registration and one receipt read.
+
 - After [#148](https://github.com/sunveda/familiar/pull/148), leaving the local lesson conversion form in another tab clears an unsent parent choice. Returning refreshes suggestions. A submitted request keeps its target and retry key until a visible receipt or a definite refusal. English Chromium and Japanese WebKit checks used synthetic responses at 320 px.
 
 ## Current status (2026-12-27)

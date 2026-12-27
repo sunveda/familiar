@@ -217,6 +217,45 @@ function Sources() {
     readPage(status ? [] : [...anchors]);
   }
 
+  function confirmRegistration(ref: string, job: IngestJob) {
+    // A response to an abandoned form cannot confirm a receipt to the guardian.
+    if (!mounted.current) return;
+    pendingRegistrations.delete(ref);
+    setSource('');
+    setQuery(undefined);
+    setPreviousSearch(undefined);
+    setExactReference(false);
+    setRepeatedOnly(false);
+    setRegistrant('all');
+    setNotice({ job, action: 'registered' });
+    readPage([], true);
+  }
+
+  async function findReceipt() {
+    const ref = source.trim();
+    const key = pendingRegistrations.get(ref);
+    if (busy || writing.current || !key) return;
+    writing.current = true;
+    setBusy(true);
+    setShowPending(false);
+    setError(undefined);
+    setNotice(undefined);
+    try {
+      const job = await ingest.findRegistration(ref, key);
+      if (pendingRegistrations.get(ref) !== key) {
+        if (mounted.current) setBusy(false);
+        return;
+      }
+      confirmRegistration(ref, job);
+    } catch (cause) {
+      if (!mounted.current) return;
+      setError({ cause });
+      setBusy(false);
+    } finally {
+      writing.current = false;
+    }
+  }
+
   async function save(target?: IngestJob) {
     if (busy || writing.current || needsRead || !currentPage || (!target && !validSource)) return;
     writing.current = true;
@@ -245,17 +284,7 @@ function Sources() {
         const key = pendingRegistrations.get(ref) ?? crypto.randomUUID();
         pendingRegistrations.set(ref, key);
         const job = await ingest.register(ref, key);
-        // A response to an abandoned form cannot confirm a receipt to the guardian.
-        if (!mounted.current) return;
-        pendingRegistrations.delete(ref);
-        setSource('');
-        setQuery(undefined);
-        setPreviousSearch(undefined);
-        setExactReference(false);
-        setRepeatedOnly(false);
-        setRegistrant('all');
-        setNotice({ job, action: 'registered' });
-        readPage([], true);
+        confirmRegistration(ref, job);
         return;
       }
     } catch (cause) {
@@ -388,7 +417,13 @@ function Sources() {
         }}
       >
         {!busy && pendingRegistrations.has(source.trim()) && (
-          <p role="status">{t('sources.registrationRetry')}</p>
+          <>
+            <p role="status">{t('sources.registrationRetry')}</p>
+            <button type="button" onClick={() => void findReceipt()}>
+              {t('sources.lookup')}
+            </button>
+            <p>{t('sources.lookupHint')}</p>
+          </>
         )}
         <label>
           {t('sources.reference')}
