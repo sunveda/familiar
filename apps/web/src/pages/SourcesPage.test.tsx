@@ -1284,13 +1284,19 @@ describe('staged lesson conversion', () => {
     }
   });
 
-  it('clears the profile after the service rejects a changed lesson', async () => {
+  it('requires a fresh lesson read after a changed source and never resubmits automatically', async () => {
     let request: unknown;
+    let reads = 0;
+    let writes = 0;
     const api = queueServer(async () =>
       Response.json({ error: 'conversion_source_changed' }, { status: 409 }),
     );
     mount(async (url, init) => {
-      if (url === queuePath) request = JSON.parse(String(init?.body));
+      if (url === firstPagePath && ++reads === 2) throw Error('offline');
+      if (url === queuePath) {
+        writes++;
+        request = JSON.parse(String(init?.body));
+      }
       return api(url, init);
     });
     const field = await openConversion();
@@ -1301,7 +1307,20 @@ describe('staged lesson conversion', () => {
       targetEnrollmentId: 'my-profile',
       expectedSourceSha256: sourceDigest(),
     });
-    expect(field).toHaveValue('');
+    expect(field).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Queue demo conversion' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Choose a parent profile/ })).toBeNull();
+    expect(
+      Object.keys(sessionStorage).some((key) => key.startsWith('familiar.dev.pendingConversion.')),
+    ).toBe(false);
+    await userEvent.click(screen.getByRole('button', { name: 'Refresh lesson sources' }));
+    await waitFor(() => expect(reads).toBe(2));
+    expect(screen.queryByRole('button', { name: /Choose a parent profile/ })).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+    expect(await openConversion()).toHaveValue('');
+    expect(reads).toBe(3);
+    expect(writes).toBe(1);
+    expect(screen.queryByRole('alert')).toBeNull();
     expect(screen.getByRole('button', { name: 'Queue demo conversion' })).toBeDisabled();
     expect(screen.queryByRole('button', { name: 'Find conversion receipt' })).toBeNull();
   });

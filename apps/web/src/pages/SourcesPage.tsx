@@ -348,11 +348,15 @@ function Sources() {
       ? item.sourceRef === term
       : !term || item.id.includes(term) || item.sourceRef.includes(term));
   const receiptOutsideList = notice && page && !page.jobs.some((row) => row.id === notice.job.id);
+  function refreshSources() {
+    readPage([...anchors], !!notice && (!currentPage || !!receiptOutsideList));
+  }
   function sourceAction(item: IngestJob, shown = true) {
     if (item.status === 'staged')
       return (
         <LessonConversion
           source={item}
+          refresh={disabled || !shown ? undefined : refreshSources}
           disabled={disabled || !shown}
           openJob={
             navigation
@@ -630,11 +634,7 @@ function Sources() {
         </select>
       </label>
       <div className="row">
-        <button
-          type="button"
-          disabled={busy}
-          onClick={() => readPage([...anchors], !!notice && (!currentPage || !!receiptOutsideList))}
-        >
+        <button type="button" disabled={busy} onClick={refreshSources}>
           {t('consent.refresh')}
         </button>
         {!searching && anchors.length > 0 && (
