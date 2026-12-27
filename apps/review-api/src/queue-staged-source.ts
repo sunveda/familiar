@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import type { IncomingMessage } from 'node:http';
 import {
   isExternalSourceRef,
@@ -82,16 +82,23 @@ export async function queueStagedSource(
   if (
     !raw ||
     typeof raw !== 'object' ||
-    Object.keys(raw).length !== 1 ||
+    Object.keys(raw).some(
+      (key) => key !== 'targetEnrollmentId' && key !== 'expectedSourceSha256',
+    ) ||
     !('targetEnrollmentId' in raw) ||
     typeof raw.targetEnrollmentId !== 'string' ||
     !raw.targetEnrollmentId.trim()
   )
     return failure(400, 'invalid_conversion');
   const targetEnrollmentId = raw.targetEnrollmentId.trim();
+  const expected = 'expectedSourceSha256' in raw ? raw.expectedSourceSha256 : undefined;
+  if (expected !== undefined && (typeof expected !== 'string' || !/^[a-f0-9]{64}$/.test(expected)))
+    return failure(400, 'invalid_conversion');
 
   function replay(prior: ConversionReceipt) {
-    return prior.ingestJobId === ingestJobId && prior.targetEnrollmentId === targetEnrollmentId
+    return prior.ingestJobId === ingestJobId &&
+      prior.targetEnrollmentId === targetEnrollmentId &&
+      prior.sourceSha256 === expected
       ? { status: 201, body: prior }
       : failure(409, 'idempotency_conflict');
   }
@@ -109,6 +116,13 @@ export async function queueStagedSource(
   if (source === undefined) return failure(404, 'not_found');
   if (!validIngestJob(source, ingestJobId)) return failure(502, 'invalid_ingest_response');
   if (source.familyId !== ctx.familyId) return failure(404, 'not_found');
+  // Only the trusted row supplies the job. A stale selection cannot redirect a conversion.
+  if (expected !== undefined) {
+    const digest = createHash('sha256')
+      .update(JSON.stringify([source.id, source.sourceRef, source.requestedByGuardianId]))
+      .digest('hex');
+    if (digest !== expected) return failure(409, 'conversion_source_changed');
+  }
   const { enrollment, consent } = conversionProfile(store, targetEnrollmentId);
   const jobId = 'convert_' + randomUUID();
   const queued = queueConvertFromIngest({
@@ -129,7 +143,13 @@ export async function queueStagedSource(
     if (queued.errorCode === 'illegal_job_status') return failure(409, queued.errorCode);
     return failure(403, 'convert_refused');
   }
-  const receipt: ConversionReceipt = { jobId, ingestJobId, targetEnrollmentId, status: 'queued' };
+  const receipt: ConversionReceipt = {
+    jobId,
+    ingestJobId,
+    targetEnrollmentId,
+    status: 'queued',
+    ...(expected !== undefined && { sourceSha256: expected }),
+  };
   store.recordQueuedLesson(receiptKey, receipt, queued.job);
   return { status: 201, body: receipt };
 }

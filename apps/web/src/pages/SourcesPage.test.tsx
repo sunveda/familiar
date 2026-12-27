@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -1160,6 +1161,10 @@ describe('source history pages', () => {
 });
 
 const staged = { ...row, id: 'staged/a', status: 'staged' };
+const sourceDigest = (job = staged) =>
+  createHash('sha256')
+    .update(JSON.stringify([job.id, job.sourceRef, job.requestedByGuardianId]))
+    .digest('hex');
 const queuePath = '/api/v1/ingest-jobs/staged%2Fa/conversions';
 type StubWrite = (target: string, key: string) => Promise<Response>;
 function queueServer(write: StubWrite): FetchLike {
@@ -1175,13 +1180,20 @@ function queueServer(write: StubWrite): FetchLike {
       });
     if (url !== queuePath || init?.method !== 'POST') throw new Error(url);
     const body = JSON.parse(String(init.body));
-    expect(Object.keys(body)).toEqual(['targetEnrollmentId']);
+    expect(Object.keys(body)).toEqual(['targetEnrollmentId', 'expectedSourceSha256']);
+    expect(body.expectedSourceSha256).toMatch(/^[a-f0-9]{64}$/);
     return write(body.targetEnrollmentId, new Headers(init.headers).get('Idempotency-Key') ?? '');
   };
 }
-const queued = (target: string, jobId = 'job-7') =>
+const queued = (target: string, jobId = 'job-7', selected = staged) =>
   Response.json(
-    { jobId, ingestJobId: staged.id, targetEnrollmentId: target, status: 'queued' },
+    {
+      jobId,
+      ingestJobId: staged.id,
+      targetEnrollmentId: target,
+      status: 'queued',
+      sourceSha256: sourceDigest(selected),
+    },
     { status: 201 },
   );
 const openConversion = async () => {
@@ -1201,7 +1213,7 @@ describe('staged lesson conversion', () => {
       const api = queueServer(async (target, key) => {
         keys.push(key);
         if (keys.length === 1) throw Error('interrupted');
-        return queued(target);
+        return queued(target, 'job-7', current);
       });
       const read: FetchLike = async (url, init) => {
         if (url === firstPagePath)
@@ -1272,6 +1284,28 @@ describe('staged lesson conversion', () => {
     }
   });
 
+  it('clears the profile after the service rejects a changed lesson', async () => {
+    let request: unknown;
+    const api = queueServer(async () =>
+      Response.json({ error: 'conversion_source_changed' }, { status: 409 }),
+    );
+    mount(async (url, init) => {
+      if (url === queuePath) request = JSON.parse(String(init?.body));
+      return api(url, init);
+    });
+    const field = await openConversion();
+    await userEvent.type(field, 'my-profile');
+    await userEvent.click(screen.getByRole('button', { name: 'Queue demo conversion' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('The lesson has changed');
+    expect(request).toEqual({
+      targetEnrollmentId: 'my-profile',
+      expectedSourceSha256: sourceDigest(),
+    });
+    expect(field).toHaveValue('');
+    expect(screen.getByRole('button', { name: 'Queue demo conversion' })).toBeDisabled();
+    expect(screen.queryByRole('button', { name: 'Find conversion receipt' })).toBeNull();
+  });
+
   it('recovers a lost conversion receipt without queueing again, keeping the key across misses and mismatches', async () => {
     const keys: string[] = [];
     const writes: string[] = [];
@@ -1282,6 +1316,7 @@ describe('staged lesson conversion', () => {
     });
     const original = {
       jobId: 'found-job',
+      sourceSha256: sourceDigest(),
       ingestJobId: staged.id,
       targetEnrollmentId: 'my-profile',
       status: 'queued',
@@ -1289,6 +1324,8 @@ describe('staged lesson conversion', () => {
     const replies = [
       Response.json({ error: 'not_found' }, { status: 404 }),
       Response.json({ ...original, ingestJobId: 'different' }),
+      Response.json({ ...original, sourceSha256: undefined }),
+      Response.json({ ...original, sourceSha256: 'a'.repeat(64) }),
       Response.json({ ...original, targetEnrollmentId: 'other' }),
       Response.json({ ...original, status: 'approved' }),
       Response.json(original, { status: 201 }),
@@ -1306,7 +1343,7 @@ describe('staged lesson conversion', () => {
     const find = () => screen.findByRole('button', { name: 'Find conversion receipt' });
     await userEvent.click(await find());
     expect(await screen.findByRole('alert')).toHaveTextContent('No matching receipt');
-    for (let i = 0; i < 4; i++) {
+    for (let i = 0; i < 6; i++) {
       await userEvent.click(await find());
       expect(await screen.findByRole('alert')).toHaveTextContent('unexpected queue receipt');
       expect(screen.queryByText(/found-job/)).toBeNull();
@@ -1316,7 +1353,7 @@ describe('staged lesson conversion', () => {
     expect(writes).toEqual(['my-profile']);
     expect(keys[0]).toBeTruthy();
     expect(new Set(keys).size).toBe(1);
-    expect(reads).toEqual(Array(6).fill([undefined, 'no-store']));
+    expect(reads).toEqual(Array(8).fill([undefined, 'no-store']));
   });
 
   it('blocks concurrent writes during receipt lookup and reuses the key after a miss', async () => {

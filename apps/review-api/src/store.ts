@@ -23,6 +23,7 @@ interface ReviewReceipt {
 }
 
 export interface ConversionReceipt {
+  sourceSha256?: string;
   jobId: string;
   ingestJobId: string;
   targetEnrollmentId: string;
