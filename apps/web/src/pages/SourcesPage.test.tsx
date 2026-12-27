@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 import type { FetchLike } from '../api/client';
 import { App } from '../App';
 import { saveSettings } from '../api/settings';
@@ -1071,6 +1071,124 @@ const openConversion = async () => {
 };
 
 describe('staged lesson conversion', () => {
+  beforeEach(() => sessionStorage.clear());
+  it('expires unsent choices and ignores a previous visit’s late suggestions', async () => {
+    let finish!: (response: Response) => void;
+    let reads = 0;
+    let writes = 0;
+    const base = queueServer(async (target) => {
+      writes++;
+      return queued(target);
+    });
+    mount(async (url, init) => {
+      if (url === '/api/v1/enrollments' && ++reads === 1)
+        return new Promise<Response>((resolve) => {
+          finish = resolve;
+        });
+      return base(url, init);
+    });
+    const field = await openConversion();
+    await userEvent.type(field, 'previous-parent');
+    fireEvent(window, new Event('pagehide'));
+    fireEvent.submit(field.closest('form')!);
+    expect(writes).toBe(0);
+    expect(field).toHaveValue('');
+    fireEvent(window, new Event('pageshow'));
+    fireEvent(document, new Event('visibilitychange'));
+    await waitFor(() =>
+      expect(document.querySelector('datalist option')).toHaveValue('my-profile'),
+    );
+    await act(async () =>
+      finish(
+        Response.json({
+          enrollments: [
+            { id: 'previous-parent', status: 'active', revokedAt: null, deletedAt: null },
+          ],
+        }),
+      ),
+    );
+    expect(document.querySelector('datalist option')).toHaveValue('my-profile');
+    expect(reads).toBe(2);
+    expect(screen.getByRole('button', { name: 'Queue demo conversion' })).toBeDisabled();
+    expect(screen.getByText(/Choose a parent profile again/)).toBeInTheDocument();
+    expect(writes).toBe(0);
+  });
+
+  it('keeps an uncertain write bound to its original profile and never retries on return', async () => {
+    const writes: string[][] = [];
+    const api = queueServer(async (target, key) => {
+      writes.push([target, key]);
+      if (writes.length === 1) throw new Error('lost response');
+      return queued(target);
+    });
+    mount(api);
+    const field = await openConversion();
+    await userEvent.type(field, 'other-parent');
+    await userEvent.click(screen.getByRole('button', { name: 'Queue demo conversion' }));
+    const retry = await screen.findByRole('button', { name: 'Retry the same request' });
+    fireEvent(window, new Event('pagehide'));
+    fireEvent.submit(field.closest('form')!);
+    fireEvent(window, new Event('pageshow'));
+    expect(writes).toHaveLength(1);
+    expect(field).toHaveValue('other-parent');
+    expect(field).toBeDisabled();
+    await userEvent.click(retry);
+    await screen.findByText(/Demo job job-7 was queued.*other-parent/);
+    expect(writes[0]?.[1]).toBeTruthy();
+    expect(writes).toEqual([writes[0], writes[0]]);
+  });
+
+  it('requires a fresh choice when a pending conversion is refused after leaving', async () => {
+    let finish!: (response: Response) => void;
+    mount(
+      queueServer(
+        () =>
+          new Promise<Response>((resolve) => {
+            finish = resolve;
+          }),
+      ),
+    );
+    const field = await openConversion();
+    await userEvent.type(field, 'other-parent');
+    await userEvent.click(screen.getByRole('button', { name: 'Queue demo conversion' }));
+    fireEvent(window, new Event('pagehide'));
+    fireEvent(window, new Event('pageshow'));
+    await act(async () => finish(Response.json({ error: 'convert_refused' }, { status: 403 })));
+    expect(await screen.findByRole('alert')).toHaveTextContent('current consent');
+    expect(field).toHaveValue('');
+    expect(field).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Queue demo conversion' })).toBeDisabled();
+  });
+
+  it('keeps a hidden receipt recoverable until the guardian returns', async () => {
+    let finish!: (response: Response) => void;
+    mount(
+      queueServer(
+        () =>
+          new Promise<Response>((resolve) => {
+            finish = resolve;
+          }),
+      ),
+    );
+    await userEvent.type(await openConversion(), 'other-parent');
+    await userEvent.click(screen.getByRole('button', { name: 'Queue demo conversion' }));
+    fireEvent(window, new Event('pagehide'));
+    await act(async () => finish(queued('other-parent')));
+    const pending = () =>
+      Object.keys(sessionStorage).some((item) =>
+        item.startsWith('familiar.dev.pendingConversion.'),
+      );
+    expect(pending()).toBe(true);
+    fireEvent(window, new Event('pageshow'));
+    expect(await screen.findByText(/Demo job job-7 was queued.*other-parent/)).toHaveFocus();
+    expect(pending()).toBe(false);
+    const close = screen.getByRole('button', { name: 'Close' });
+    close.focus();
+    fireEvent(window, new Event('pagehide'));
+    fireEvent(window, new Event('pageshow'));
+    expect(close).toHaveFocus();
+  });
+
   it('requires an explicit choice and recovers a mismatched receipt in the original guardian context', async () => {
     const keys: string[] = [];
     const api = queueServer(async (target, key) => {

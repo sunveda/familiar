@@ -45,6 +45,7 @@ export const en = {
   'sources.choose': 'Choose parent profile',
   'sources.chooseFor': 'Choose a parent profile for {id}',
   'sources.target': 'Parent enrollment ID',
+  'sources.targetExpired': 'Choose a parent profile again. Leaving the tab clears unsent choices.',
   'sources.targetHint':
     'Choose one of your active enrollments or enter a known enrollment ID for another parent in this family. The service checks current consent before queuing this demo.',
   'sources.targetUnavailable':
@@ -503,6 +504,8 @@ export const ja: Record<MessageKey, string> = {
   'sources.choose': '保護者プロフィールを選ぶ',
   'sources.chooseFor': '教材 {id} に使用する保護者プロフィールを選ぶ',
   'sources.target': '保護者の登録ID',
+  'sources.targetExpired':
+    'タブを離れると未送信の選択は解除されます。保護者プロフィールをもう一度選んでください。',
   'sources.targetHint':
     'ご自身の有効な登録を選ぶか、同じ家族の別の保護者の登録IDを入力してください。デモの変換予約時に現在の同意内容が確認されます。',
   'sources.targetUnavailable': '登録候補を取得できませんでした。同じ家族の登録IDを入力できます。',
