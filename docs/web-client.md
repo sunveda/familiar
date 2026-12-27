@@ -186,6 +186,10 @@ A registration ID can occur only once as you page through the list. If an older 
 
 **Refresh** retries the page you were reading. If the ingest service restarted and no longer recognizes that page, choose **Back to newest sources** to load the current history. The newer ingest service supplies ten rows per request. With an older service, the client reads the family list and displays it locally in the same newest-first pages. [Ingest paging API in PR #69](https://github.com/sunveda/familiar/pull/69).
 
+### Recheck a changed review
+
+When you confirm a demo approval or rejection, the web client sends a fingerprint of the job you reviewed. If the service reports a different version, return to the queue, open the job and check the lesson and enrollment again. A changed job does not receive the earlier choice. This check compares synthetic metadata only.
+
 ### Queue a staged lesson
 
 Start the loopback review service with `npm run start -w @familiar/review-api` alongside the ingest and web servers. Use `demo-family` and `demo-guardian` to try the seeded active enrollment. In **Lesson sources**, stage a synthetic library reference, choose **Choose parent profile**, then select or enter the target enrollment ID and choose **Queue demo conversion**. For the seeded family, use `demo-enrollment`. Each lesson requires an explicit choice.

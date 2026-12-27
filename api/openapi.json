@@ -2301,6 +2301,9 @@
           },
           {
             "$ref": "#/components/parameters/DecisionKey"
+          },
+          {
+            "$ref": "#/components/parameters/ReviewedJob"
           }
         ],
         "responses": {
@@ -2408,6 +2411,9 @@
           },
           {
             "$ref": "#/components/parameters/DecisionKey"
+          },
+          {
+            "$ref": "#/components/parameters/ReviewedJob"
           }
         ],
         "responses": {
@@ -2580,7 +2586,8 @@
                     "invalid_resource_id",
                     "invalid_idempotency_key",
                     "unexpected_body",
-                    "invalid_decision_query"
+                    "invalid_decision_query",
+                    "invalid_review_selection"
                   ]
                 }
               },
@@ -2591,7 +2598,7 @@
         }
       },
       "DecisionConflict": {
-        "description": "The job is no longer awaiting review or the key belongs to another job or decision.",
+        "description": "The reviewed job changed, is no longer awaiting review or the key belongs to a different selection or decision.",
         "headers": {
           "Cache-Control": {
             "schema": {
@@ -2606,7 +2613,7 @@
               "properties": {
                 "error": {
                   "type": "string",
-                  "enum": ["illegal_job_status", "idempotency_conflict"]
+                  "enum": ["illegal_job_status", "idempotency_conflict", "review_selection_changed"]
                 }
               },
               "required": ["error"],
@@ -3377,6 +3384,13 @@
           "minLength": 1,
           "pattern": "\\S"
         }
+      },
+      "ReviewedJob": {
+        "name": "X-Reviewed-Job-SHA256",
+        "in": "header",
+        "required": false,
+        "description": "Lowercase SHA-256 of the reviewed job fields in the fixed order specified in docs/api-contracts.md. The web demo sends this on approval and rejection.",
+        "schema": { "type": "string", "pattern": "^[a-f0-9]{64}$" }
       },
       "DecisionKey": {
         "name": "Idempotency-Key",

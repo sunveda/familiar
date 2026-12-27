@@ -1,3 +1,4 @@
+import { reviewSelection } from '../../../../packages/shared/src/review-selection';
 import { observePageVisibility } from './pageVisibility';
 import { DateFields, RecordedTime, utcWindow, type DateRange } from './DateFields';
 import { useContext, useEffect, useRef, useState } from 'react';
@@ -501,7 +502,9 @@ function JobReview({
   const [job, setJob] = useState<GuardianJobView>();
   // A direct link supplies partial identity. Keep the full validated read for refreshes.
   const selection = useRef(listed);
-  const [previewState, setPreviewState] = useState<'checking' | 'demo' | 'unavailable'>('checking');
+  const [previewState, setPreviewState] = useState<
+    'checking' | { reviewedSha256: string } | 'unavailable'
+  >('checking');
   const [error, setError] = useState<{ cause: unknown }>();
   const [refresh, setRefresh] = useState(0);
   const [choice, setChoice] = useState<'approve' | 'reject'>();
@@ -556,8 +559,19 @@ function JobReview({
         updated.media === 'not_served'
       ) {
         const preview = await client.getPreview(id);
-        if (visit.current === request)
-          setPreviewState(!preview.available && preview.demoJobId === id ? 'demo' : 'unavailable');
+        if (visit.current !== request) return;
+        if (preview.available || preview.demoJobId !== id) {
+          setPreviewState('unavailable');
+          return;
+        }
+        const bytes = new TextEncoder().encode(reviewSelection(updated));
+        const hash = await crypto.subtle.digest('SHA-256', bytes);
+        if (visit.current !== request) return;
+        setPreviewState({
+          reviewedSha256: Array.from(new Uint8Array(hash), (byte) =>
+            byte.toString(16).padStart(2, '0'),
+          ).join(''),
+        });
       } else setPreviewState('unavailable');
     }
     const stop = observePageVisibility((visible) => {
@@ -612,7 +626,7 @@ function JobReview({
       writing.current ||
       readOnly ||
       !choice ||
-      previewState !== 'demo' ||
+      typeof previewState !== 'object' ||
       job?.status !== 'needs_review'
     )
       return;
@@ -622,7 +636,9 @@ function JobReview({
       const key = keys.get(choice) ?? crypto.randomUUID();
       keys.set(choice, key);
       const result =
-        choice === 'approve' ? await client.approveJob(id, key) : await client.rejectJob(id, key);
+        choice === 'approve'
+          ? await client.approveJob(id, key, previewState.reviewedSha256)
+          : await client.rejectJob(id, key, previewState.reviewedSha256);
       checkSelection(job, result.job);
       if (result.job.status === 'approved' || result.job.status === 'rejected') {
         decision.current = {
@@ -748,7 +764,7 @@ function JobReview({
             <p className="warn">{t('review.noMedia')}</p>
             {previewState === 'checking' && <p role="status">{t('review.loading')}</p>}
             {previewState === 'unavailable' && <p role="status">{t('review.noDecision')}</p>}
-            {previewState === 'demo' &&
+            {typeof previewState === 'object' &&
               (choice ? (
                 <div>
                   <p>

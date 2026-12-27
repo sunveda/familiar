@@ -17,6 +17,7 @@ import {
 import type { GuardianJobView } from './flow';
 
 interface ReviewReceipt {
+  reviewedSha256?: string;
   decision: 'approve' | 'reject';
   job: GuardianJobView;
   intendedAudit: AuditEvent;

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { createServer, request } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { test, type TestContext } from 'node:test';
@@ -77,7 +78,59 @@ async function fixture(t: TestContext) {
   return { send, store, origin };
 }
 
+const selection = createHash('sha256')
+  .update(
+    JSON.stringify([
+      job.id,
+      job.familyId,
+      job.kind,
+      job.requestedByGuardianId,
+      job.sourceRef,
+      job.targetEnrollmentId,
+      job.createdAt,
+      job.updatedAt,
+      job.status,
+      job.errorCode,
+    ]),
+  )
+  .digest('hex');
+const selected = { ...headers, 'x-reviewed-job-sha256': selection };
+
 for (const choice of ['approve', 'reject'] as const) {
+  test(`family ${choice} checks the reviewed job before writing and binds its retry`, async (t) => {
+    const { send, store } = await fixture(t);
+    const url = route + '/' + choice;
+    for (const change of [
+      { sourceRef: 'library:replacement' },
+      { targetEnrollmentId: 'other' },
+      { requestedByGuardianId: 'other' },
+      { updatedAt: '2026-01-02T00:00:00Z' },
+      { createdAt: '2025-01-01T00:00:00Z' },
+    ]) {
+      const replacement = { ...job, ...change };
+      store.putJob(replacement);
+      assert.deepEqual(await send(url, 409, selected), { error: 'review_selection_changed' });
+      assert.deepEqual(store.getJob(jobId), replacement);
+      assert.equal(store.reviewReceipts.size, 0);
+      assert.equal(store.listAuditsByJob(jobId).length, 0);
+    }
+    store.putJob(job);
+    const invalid = { ...headers, 'x-reviewed-job-sha256': 'not-a-digest' };
+    assert.deepEqual(await send(url, 400, invalid), { error: 'invalid_review_selection' });
+    assert.deepEqual(await send(path + 'foreign/' + choice, 404, invalid), { error: 'not_found' });
+    assert.equal(store.reviewReceipts.size, 0);
+    const receipt = await send(url, 200, selected);
+    assert.deepEqual(await send(url, 200, selected), receipt);
+    assert.deepEqual(
+      await send(url, 409, { ...selected, 'x-reviewed-job-sha256': 'a'.repeat(64) }),
+      { error: 'idempotency_conflict' },
+    );
+    assert.deepEqual(await send(legacy + '/' + choice, 200), receipt);
+    assert.equal(store.reviewReceipts.size, 1);
+    assert.equal(store.listAuditsByJob(jobId).length, 1);
+    assert.ok(!JSON.stringify(receipt).includes(selection));
+  });
+
   test(`family ${choice} returns one receipt across concurrent requests and legacy retries`, async (t) => {
     const { send, store } = await fixture(t);
     const url = route + '/' + choice;
@@ -135,13 +188,18 @@ test('rejects missing identity, mismatched family, malformed requests and unknow
     assert.deepEqual(await send(url, 400, h), { error: 'invalid_idempotency_key' });
   assert.deepEqual(await send(url + '?id=second', 400), { error: 'invalid_decision_query' });
   assert.deepEqual(await send(route + '/reject', 400, headers, '{}'), { error: 'unexpected_body' });
-  for (const duplicate of [true, false]) {
+  for (const invalid of ['duplicate-key', 'duplicate-selection', 'body']) {
     const status = await new Promise<number | undefined>((resolve, reject) => {
       const r = request(
         origin + url,
         {
           method: 'POST',
-          headers: { ...owner, 'idempotency-key': duplicate ? ['one', 'two'] : 'valid' },
+          headers: {
+            ...owner,
+            'idempotency-key': invalid === 'duplicate-key' ? ['one', 'two'] : 'valid',
+            'x-reviewed-job-sha256':
+              invalid === 'duplicate-selection' ? [selection, selection] : selection,
+          },
         },
         (res) => {
           res.resume();
@@ -149,7 +207,7 @@ test('rejects missing identity, mismatched family, malformed requests and unknow
         },
       );
       r.once('error', reject);
-      if (!duplicate) {
+      if (invalid === 'body') {
         r.write('first');
         r.write('second');
       }
