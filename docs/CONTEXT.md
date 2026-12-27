@@ -31,6 +31,8 @@ Repo: https://github.com/sunveda/familiar
 
 ## Current status (2026-12-28)
 
+- After [#152](https://github.com/sunveda/familiar/pull/152), **Compare** opens all currently eligible approvals with the same reference. Returning restores the prior search. A fresh read removes ineligible rows and can leave the comparison empty.
+
 - After [#151](https://github.com/sunveda/familiar/pull/151), guardians can filter approved lessons by repeated source reference. Counts use the current eligible catalog and refresh on return. Separate decisions stay separate. This remains a local metadata demo.
 
 - After [#150](https://github.com/sunveda/familiar/pull/150), the local source form holds a registration or lookup receipt received in a hidden tab until the guardian returns. Leaving the form keeps the original retry key available for recovery in the same settings session.

@@ -216,6 +216,8 @@ Choose **Search all approved lessons** on any page to load the family's currentl
 
 Choose **Only sources approved more than once** in the full search to compare decisions for the same reference. Each job keeps its own row. The count includes every currently eligible approval with that exact, case-sensitive reference, even when the text or UTC date filters hide other rows. Two references that point to the same content can still differ. A repeated reference alone does not establish that the lessons are identical. Returning from a decision or a hidden tab rechecks eligibility before showing counts again.
 
+Choose **Compare** under a repeated reference to see all its currently listed approvals regardless of the active job text or dates. Related job IDs and similar reference prefixes do not qualify. Opening a decision and returning keeps the comparison and rechecks eligibility. Use **Back to my filters** to restore the original search on that refreshed list. Comparing uses the loaded metadata and never opens media.
+
 Select the **Job ID** in an approved lesson’s row to open its decision in **Review**. Review reads the current record for that ID and family, showing the job’s status, target enrollment, source reference and decision audit ID when available. This detail is read-only, including when the job’s status has changed since the catalog loaded. If the read fails, choose **Refresh status** to retry.
 
 An approved conversion shows whether the lesson was listed at the last check. **Check catalog status again** reloads the decision and checks membership without playing media or changing the decision. An absent lesson can still have a recorded approval. Older services that omit this status make no membership claim.

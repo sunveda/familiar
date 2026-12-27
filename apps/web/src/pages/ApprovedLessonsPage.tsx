@@ -48,6 +48,8 @@ function Catalog({
   );
   const searching = search !== null;
   const searchInput = useRef<HTMLInputElement>(null);
+  const backToFilters = useRef<HTMLButtonElement>(null);
+  const comparison = search?.compareSource;
   function updateSearch(fields: Partial<CatalogSearch>) {
     returnToLesson.current = undefined;
     if (search) setSearch({ ...search, ...fields });
@@ -56,12 +58,16 @@ function Catalog({
   const returnToLesson = useRef(origin?.from === 'approved' ? origin : undefined);
   const decisionButton = useRef<HTMLButtonElement>(null);
   useEffect(() => {
-    if (searching && returnToLesson.current === undefined) searchInput.current?.focus();
-  }, [searching]);
+    if (searching && returnToLesson.current === undefined) {
+      (comparison ? backToFilters.current : searchInput.current)?.focus();
+    }
+  }, [searching, comparison]);
   useEffect(() => {
     if (!result || 'error' in result || returnToLesson.current === undefined) return;
     returnToLesson.current = undefined;
-    if (document.activeElement === heading.current) decisionButton.current?.focus();
+    if (document.activeElement === heading.current) {
+      (decisionButton.current ?? backToFilters.current)?.focus();
+    }
   }, [result, heading]);
 
   useEffect(() => {
@@ -138,6 +144,7 @@ function Catalog({
   }
   const visible = searching
     ? page?.lessons.filter(({ jobId, sourceRef, approvedAt }) => {
+        if (comparison) return sourceRef === comparison;
         if (search.repeatedOnly && (approvals.get(sourceRef) ?? 0) < 2) return false;
         if (query && !jobId.includes(query) && !sourceRef.includes(query)) return false;
         return range.includes(jobId, approvedAt);
@@ -191,7 +198,19 @@ function Catalog({
           </button>
         )}
       </div>
-      {searching && (
+      {comparison && (
+        <>
+          <p>{t('approved.compareHint')}</p>
+          <button
+            type="button"
+            ref={backToFilters}
+            onClick={() => updateSearch({ compareSource: null })}
+          >
+            {t('approved.backToFilters')}
+          </button>
+        </>
+      )}
+      {searching && !comparison && (
         <>
           <label>
             {t('approved.searchLabel')}
@@ -232,6 +251,8 @@ function Catalog({
         <p className="err" role="alert">
           {errorMessage(result.error, t)}
         </p>
+      ) : comparison && !visible?.length ? (
+        <p role="status">{t('approved.compareEmpty')}</p>
       ) : invalidRange ? null : !result.lessons.length ? (
         <p role="status">
           {t(!searching && anchors.length ? 'approved.emptyPage' : 'approved.empty')}
@@ -252,8 +273,17 @@ function Catalog({
               <tr key={lesson.jobId}>
                 <td>
                   <span>{lesson.sourceRef}</span>
-                  {searching && (approvals.get(lesson.sourceRef) ?? 0) > 1 && (
-                    <div>{t('approved.count', { total: approvals.get(lesson.sourceRef)! })}</div>
+                  {searching && !comparison && (approvals.get(lesson.sourceRef) ?? 0) > 1 && (
+                    <>
+                      <div>{t('approved.count', { total: approvals.get(lesson.sourceRef)! })}</div>
+                      <button
+                        type="button"
+                        aria-label={t('approved.compareJob', { id: lesson.jobId })}
+                        onClick={() => updateSearch({ compareSource: lesson.sourceRef })}
+                      >
+                        {t('approved.compare')}
+                      </button>
+                    </>
                   )}
                 </td>
                 <td>
