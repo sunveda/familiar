@@ -31,6 +31,7 @@ Repo: https://github.com/sunveda/familiar
 
 ## Current status (2026-12-28)
 
+- After [#156](https://github.com/sunveda/familiar/pull/156), interrupted conversions reopen only for the original lesson reference and registrant within the same guardian context. Older attempts without that information prompt a review queue check.
 - After [#155](https://github.com/sunveda/familiar/pull/155), a conversion receipt received while its source row is filtered out or refreshing stays recoverable. Showing the row again preserves focus in the active filter.
 - After [#154](https://github.com/sunveda/familiar/pull/154), **Find conversion receipt** reads the original queue receipt with the same family, guardian, source and retry key. A missing or mismatched result preserves the pending request. The receipt records the original submission only.
 

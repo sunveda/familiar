@@ -52,6 +52,10 @@ export const en = {
   'sources.heading': 'Stage a lesson source',
   'sources.description':
     'Enter a synthetic source reference. The local service stages the reference without fetching media. Selecting a parent profile is a separate step.',
+  'sources.cannotIdentify':
+    'Unable to check for a previous submission. Try again in a secure browser context.',
+  'sources.legacyAttempt':
+    'An older submission used this ID without identifying the exact lesson. Check the review queue before submitting again.',
   'sources.choose': 'Choose parent profile',
   'sources.chooseFor': 'Choose a parent profile for {id}',
   'sources.target': 'Parent enrollment ID',
@@ -530,6 +534,9 @@ export const ja: Record<MessageKey, string> = {
   'sources.heading': '教材の参照先を準備する',
   'sources.description':
     '架空の教材の参照先を入力してください。ローカルサービスはメディアを取得せず、参照先だけを準備します。保護者のプロフィールは別の手順で選びます。',
+  'sources.cannotIdentify': '以前の申請を確認できませんでした。安全な接続で再試行してください。',
+  'sources.legacyAttempt':
+    '以前の申請に同じIDがありますが、教材が一致するか確認できません。再申請の前にレビュー一覧を確認してください。',
   'sources.choose': '保護者プロフィールを選ぶ',
   'sources.chooseFor': '教材 {id} に使用する保護者プロフィールを選ぶ',
   'sources.target': '保護者の登録ID',
