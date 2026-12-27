@@ -56,6 +56,7 @@ def _json(handler: BaseHTTPRequestHandler, status: int, body: Any) -> None:
     payload = json.dumps(body).encode("utf-8")
     handler.send_response(status)
     handler.send_header("content-type", "application/json")
+    handler.send_header("Cache-Control", "no-store")
     handler.send_header("content-length", str(len(payload)))
     handler.end_headers()
     handler.wfile.write(payload)
@@ -154,6 +155,18 @@ def create_handler(store: IngestStore) -> type[BaseHTTPRequestHandler]:
 
             ctx = _require_stub_auth(self)
             if ctx is None:
+                return
+
+            if path == "/registration-receipt":
+                keys = self.headers.get_all("Idempotency-Key", [])
+                if urlparse(self.path).query or len(keys) != 1 or not keys[0].strip() or len(keys[0]) > 128:
+                    _json(self, 400, {"error": "invalid_receipt_request"})
+                    return
+                saved = store.registration_receipt(ctx.family_id, ctx.guardian_id, keys[0].strip())
+                if saved is None:
+                    _json(self, 404, {"error": "registration_not_found"})
+                    return
+                _json(self, 200, {"job": saved, "media": "not_stored"})
                 return
 
             family_jobs = _match(path, "/families/", "/jobs")

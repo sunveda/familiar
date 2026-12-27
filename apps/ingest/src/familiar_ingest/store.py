@@ -68,6 +68,16 @@ class IngestStore:
                 self._registrations[scope] = job["id"]
             return dict(job), True
 
+    def registration_receipt(self, family_id: str, guardian_id: str, key: str) -> Job | None:
+        """Read the current job for this caller's registration without replaying a write."""
+        with self._jobs_lock:
+            job_id = self._registrations.get((family_id, guardian_id, key))
+            job = self._jobs.get(job_id) if job_id else None
+            if (not job or job.get("familyId") != family_id or job.get("kind") != "ingest"
+                    or job.get("requestedByGuardianId") != guardian_id):
+                return None
+            return dict(job)
+
     def list_jobs(self, family_id: str, *, kind: str | None = None) -> list[Job]:
         out: list[Job] = []
         with self._jobs_lock:

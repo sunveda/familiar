@@ -86,6 +86,41 @@ class IngestHttpTests(unittest.TestCase):
             with err:
                 return err.code, json.loads(err.read().decode("utf-8"))
 
+    def test_lookup_receipt_without_creating_or_replaying_a_registration(self):
+        path = "/registration-receipt"
+        headers = {**STUB_AUTH, "Idempotency-Key": "original-request"}
+        self.assertEqual(self._json("GET", path, headers=headers)[0], 404)
+        self.assertEqual(self.store.list_jobs("fam_1"), [])
+        data = {"sourceRef": "library:demo/lesson"}
+        code, saved = self._json("POST", "/families/fam_1/jobs", data, headers)
+        self.assertEqual(code, 201)
+        job_id = saved["job"]["id"]
+        self.assertEqual(self._json("POST", f"/jobs/{job_id}/stage", {}, headers)[0], 200)
+        for _ in range(2):
+            with urlopen(Request(self.base + path, headers=headers), timeout=5) as response:
+                self.assertEqual(response.headers["Cache-Control"], "no-store")
+                body = response.read().decode()
+                self.assertNotIn("original-request", body)
+                self.assertEqual(json.loads(body), {"job": {**saved["job"], "status": "staged"},
+                                                    "media": "not_stored"})
+        for changes in ({"x-family-id":"fam_2"}, {"x-guardian-id":"other"}, {"Idempotency-Key":"unknown"}):
+            self.assertEqual(self._json("GET", path, headers={**headers, **changes}),
+                             (404, {"error": "registration_not_found"}))
+        self.assertEqual(len(self.store.list_jobs("fam_1")), 1)
+        self.assertIsNone(create_memory_store().registration_receipt("fam_1", "grd_1", "original-request"))
+
+    def test_lookup_requires_stub_auth_and_a_single_header_key(self):
+        path = "/registration-receipt"
+        self.assertEqual(self._json("GET", path)[0], 401)
+        for key in (None, "", "x" * 129):
+            headers = dict(STUB_AUTH)
+            if key is not None:
+                headers["Idempotency-Key"] = key
+            self.assertEqual(self._json("GET", path, headers=headers)[0], 400)
+        headers = {**STUB_AUTH, "Idempotency-Key": "example"}
+        self.assertEqual(self._json("GET", path + "?ref=anything", headers=headers)[0], 400)
+        self.assertEqual(self._json("POST", path, {}, headers)[0], 404)
+
     def test_restart_does_not_reassign_an_old_job_id(self):
         from familiar_ingest.jobs import create_ingest_job_in_store, stage_ingest_job
 
