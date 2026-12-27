@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FetchLike } from '../api/client';
 import { App } from '../App';
 import { saveSettings } from '../api/settings';
@@ -1188,11 +1188,90 @@ const openConversion = async () => {
   await userEvent.click(
     await screen.findByRole('button', { name: 'Choose a parent profile for staged/a' }),
   );
-  return screen.getByRole('combobox', { name: 'Parent enrollment ID' });
+  return screen.findByRole('combobox', { name: 'Parent enrollment ID' });
 };
 
 describe('staged lesson conversion', () => {
   beforeEach(() => sessionStorage.clear());
+  it.each([{ sourceRef: 'library:replacement' }, { requestedByGuardianId: 'other-registrant' }])(
+    'isolates an interrupted submission when the same source ID changes (%j)',
+    async (change) => {
+      const keys: string[] = [];
+      let current = staged;
+      const api = queueServer(async (target, key) => {
+        keys.push(key);
+        if (keys.length === 1) throw Error('interrupted');
+        return queued(target);
+      });
+      const read: FetchLike = async (url, init) => {
+        if (url === firstPagePath)
+          return json({ familyId: family, jobs: [current], nextCursor: null });
+        return api(url, init);
+      };
+      const original = mount(read);
+      await userEvent.type(await openConversion(), 'my-profile');
+      await userEvent.click(screen.getByRole('button', { name: 'Queue demo conversion' }));
+      await screen.findByRole('button', { name: 'Find conversion receipt' });
+      original.unmount();
+
+      current = { ...staged, ...change };
+      const replacement = mount(read);
+      const field = await openConversion();
+      expect(field).toHaveValue('');
+      expect(screen.queryByRole('button', { name: 'Find conversion receipt' })).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Retry the same request' })).toBeNull();
+      await userEvent.type(field, 'my-profile');
+      await userEvent.click(screen.getByRole('button', { name: 'Queue demo conversion' }));
+      await screen.findByText(/Demo job job-7 was queued/);
+      expect(new Set(keys).size).toBe(2);
+      replacement.unmount();
+
+      current = staged;
+      mount(read);
+      expect(await openConversion()).toHaveValue('my-profile');
+      expect(screen.getByRole('button', { name: 'Find conversion receipt' })).toBeEnabled();
+      expect(keys).toHaveLength(2);
+      expect(JSON.stringify(sessionStorage)).not.toContain(staged.sourceRef);
+    },
+  );
+
+  it('warns about unbound older attempts without reusing their target or key', async () => {
+    const slot =
+      'familiar.dev.pendingConversion.' + JSON.stringify(['/api', family, 'guardian', staged.id]);
+    const legacy = JSON.stringify({ target: 'legacy-profile', key: 'legacy-key' });
+    sessionStorage.setItem(slot, legacy);
+    mount(
+      queueServer(async () => {
+        throw Error('unexpected write');
+      }),
+    );
+    expect(await openConversion()).toHaveValue('');
+    expect(await screen.findByRole('alert')).toHaveTextContent('Check the review queue');
+    expect(screen.queryByRole('button', { name: 'Retry the same request' })).toBeNull();
+    expect(screen.queryByText('legacy-profile')).toBeNull();
+    expect(sessionStorage.getItem(slot)).toBe(legacy);
+  });
+
+  it('never falls back to an unscoped submission when matching fails', async () => {
+    const digest = vi.spyOn(crypto.subtle, 'digest').mockRejectedValueOnce(Error('private detail'));
+    try {
+      mount(
+        queueServer(async () => {
+          throw Error('unexpected write');
+        }),
+      );
+      await userEvent.click(
+        await screen.findByRole('button', { name: 'Choose a parent profile for staged/a' }),
+      );
+      expect(await screen.findByRole('alert')).toHaveTextContent('Unable to check');
+      expect(screen.queryByRole('button', { name: 'Queue demo conversion' })).toBeNull();
+      expect(await openConversion()).toHaveValue('');
+      expect(screen.queryByRole('alert')).toBeNull();
+    } finally {
+      digest.mockRestore();
+    }
+  });
+
   it('recovers a lost conversion receipt without queueing again, keeping the key across misses and mismatches', async () => {
     const keys: string[] = [];
     const writes: string[] = [];

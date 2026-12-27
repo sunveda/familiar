@@ -12,6 +12,14 @@ interface Attempt {
   target: string;
 }
 
+// A source ID can be reused after an ingest restart. Keep the complete
+// selection in the scope without writing the lesson reference to tab storage.
+const prefix = 'familiar.dev.pendingConversion.';
+async function conversionSlot(identity: string) {
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(identity));
+  return prefix + 'v2.' + btoa(String.fromCharCode(...new Uint8Array(digest)));
+}
+
 function readAttempt(slot: string): Attempt | null {
   try {
     const value = JSON.parse(sessionStorage.getItem(slot) ?? 'null') as Attempt | null;
@@ -51,11 +59,26 @@ export function LessonConversion({
 }) {
   const { settings } = useSettings();
   const { t } = useI18n();
-  const [open, setOpen] = useState(false);
   const opener = useRef<HTMLButtonElement>(null);
-  const slot =
-    'familiar.dev.pendingConversion.' +
-    JSON.stringify([settings.baseUrl, settings.familyId, settings.guardianId, source.id]);
+  const context = [settings.baseUrl, settings.familyId, settings.guardianId, source.id];
+  const identity = JSON.stringify([...context, source.sourceRef, source.requestedByGuardianId]);
+  const [selection, setSelection] = useState<{ identity: string; slot: string; legacy: boolean }>();
+  const [opening, setOpening] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const open = selection?.identity === identity;
+  async function choose() {
+    setOpening(true);
+    setFailed(false);
+    try {
+      const slot = await conversionSlot(identity);
+      const legacy = !!readAttempt(prefix + JSON.stringify(context));
+      setSelection({ identity, slot, legacy });
+    } catch {
+      setFailed(true);
+    } finally {
+      setOpening(false);
+    }
+  }
   return (
     <>
       <button
@@ -63,20 +86,22 @@ export function LessonConversion({
         type="button"
         aria-expanded={open}
         aria-label={t('sources.chooseFor', { id: source.id })}
-        disabled={disabled || open}
-        onClick={() => setOpen(true)}
+        disabled={disabled || opening || open}
+        onClick={() => void choose()}
       >
         {t('sources.choose')}
       </button>
+      {failed && <p role="alert">{t('sources.cannotIdentify')}</p>}
+      {open && selection.legacy && <p role="alert">{t('sources.legacyAttempt')}</p>}
       {open && (
         <ConversionForm
-          key={slot}
-          slot={slot}
+          key={selection.slot}
+          slot={selection.slot}
           openJob={openJob}
           sourceId={source.id}
           disabled={disabled}
           close={() => {
-            setOpen(false);
+            setSelection(undefined);
             requestAnimationFrame(() => opener.current?.focus());
           }}
         />

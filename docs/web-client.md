@@ -192,6 +192,10 @@ Start the loopback review service with `npm run start -w @familiar/review-api` a
 
 Leaving the tab clears an unsent profile choice. When you return, check the updated suggestions and choose a profile again. A submitted request keeps its original target and retry key until the result is known. Returning never sends another request to queue a conversion. A receipt that arrives while the tab is hidden, the list is refreshing or a filter hides the lesson stays recoverable until the row is visible again. Clear the filter to see the receipt. If the form has closed, reopen the source and choose **Find conversion receipt**.
 
+Pending conversion attempts belong to the current review service, family, guardian, source ID, exact lesson reference and registering guardian. If a different lesson reuses an ID, choose a profile afresh. Returning to the original row can still recover its receipt. The tab uses a SHA-256 digest of those fields for matching so the storage key does not contain the lesson URL. This does not prove the source is authentic. The retry key and selected enrollment ID remain in tab storage until resolved.
+
+If an older attempt lacks the lesson details, check the review queue before submitting again. The form will not reuse that attempt. Open the demo on localhost or HTTPS for browser support.
+
 If the response is interrupted, reopen the source in the same tab and choose **Find conversion receipt**. This checks the original request without queueing a job. A missing receipt can mean the submission is still in progress or the demo service restarted. Check again or choose **Retry the same request** to send the original selection again. After a restart the service may create a new job, so check the queue before resending.
 
 Open the job to check its current status. The receipt shows only the original submission. The receipt identifies the queued job, source job and target enrollment. The review service checks the staged source with ingest and reads the current consent itself. Withdrawal or enrollment revocation cancels unfinished jobs.
