@@ -111,6 +111,7 @@ function ConversionForm({
   const [suggestions, setSuggestions] = useState<string[]>();
   const [listFailed, setListFailed] = useState(false);
   const [sending, setSending] = useState(false);
+  const [checking, setChecking] = useState(false);
   const busy = useRef(false);
   const [error, setError] = useState<{ cause: unknown }>();
   const [jobId, setJobId] = useState<string>();
@@ -161,6 +162,35 @@ function ConversionForm({
   useEffect(() => {
     if (error && !attempt) remember(slot, null);
   }, [error, attempt, slot]);
+
+  async function findReceipt() {
+    if (
+      !attempt ||
+      !active.current ||
+      visit !== generation.current ||
+      busy.current ||
+      disabled ||
+      jobId
+    )
+      return;
+    busy.current = true;
+    setChecking(true);
+    setError(undefined);
+    try {
+      setJobId(await client.findConversionReceipt(sourceId, attempt.target, attempt.key));
+    } catch (cause) {
+      // A lookup can race the original write. Even a miss must keep its retry key.
+      setError({
+        cause:
+          cause instanceof ApiError && cause.status === 404
+            ? new ApiError(404, 'conversion_receipt_missing', null)
+            : cause,
+      });
+    } finally {
+      busy.current = false;
+      setChecking(false);
+    }
+  }
 
   async function submit() {
     if (
@@ -239,10 +269,21 @@ function ConversionForm({
             {!!visit && !attempt && !choice && <p role="status">{t('sources.targetExpired')}</p>}
             {listFailed && <p role="status">{t('sources.targetUnavailable')}</p>}
             {error && <p role="alert">{errorMessage(error.cause, t)}</p>}
-            {attempt && !sending && <p role="status">{t('sources.queueUnknown')}</p>}
+            {attempt && !sending && (
+              <>
+                <p role="status">{t(checking ? 'sources.checkQueue' : 'sources.queueUnknown')}</p>
+                <button
+                  type="button"
+                  disabled={visit === null || disabled || checking}
+                  onClick={() => void findReceipt()}
+                >
+                  {t('sources.findQueue')}
+                </button>{' '}
+              </>
+            )}
             <button
               type="submit"
-              disabled={visit === null || disabled || sending || !target.trim()}
+              disabled={visit === null || disabled || sending || checking || !target.trim()}
             >
               {t(
                 sending ? 'sources.queueSending' : attempt ? 'sources.retryQueue' : 'sources.queue',
@@ -250,7 +291,7 @@ function ConversionForm({
             </button>{' '}
           </>
         )}
-        <button type="button" disabled={sending} onClick={close}>
+        <button type="button" disabled={sending || checking} onClick={close}>
           {t(jobId || attempt ? 'sources.close' : 'review.cancel')}
         </button>
       </fieldset>

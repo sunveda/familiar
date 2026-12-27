@@ -192,7 +192,9 @@ Start the loopback review service with `npm run start -w @familiar/review-api` a
 
 Leaving the tab clears an unsent profile choice. When you return, check the updated suggestions and choose a profile again. A submitted request keeps its original target and retry key until the result is known. Returning never sends another request to queue a conversion. A receipt that arrives while the tab is hidden stays recoverable until you see it.
 
-If the response is interrupted, reopen the source in the same tab and choose **Retry the same request**. The receipt identifies the queued job, source job and target enrollment. The review service checks the staged source with ingest and reads the current consent itself. Withdrawal or enrollment revocation cancels unfinished jobs.
+If the response is interrupted, reopen the source in the same tab and choose **Find conversion receipt**. This checks the original request without queueing a job. A missing receipt can mean the submission is still in progress or the demo service restarted. Check again or choose **Retry the same request** to send the original selection again. After a restart the service may create a new job, so check the queue before resending.
+
+Open the job to check its current status. The receipt shows only the original submission. The receipt identifies the queued job, source job and target enrollment. The review service checks the staged source with ingest and reads the current consent itself. Withdrawal or enrollment revocation cancels unfinished jobs.
 
 ### Prepare a queued lesson for review
 
