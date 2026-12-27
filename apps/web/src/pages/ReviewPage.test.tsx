@@ -48,6 +48,36 @@ function mount(fetchImpl: FetchLike, locale: 'en' | 'ja' = 'en') {
 }
 
 describe('guardian review', () => {
+  it('retains the exact reference when history changes and clears it on queue switch', async () => {
+    const approved = { ...job, status: 'approved', previewReady: false };
+    const other = { ...approved, id: 'case', sourceRef: 'library:Sample' };
+    const reads: string[] = [];
+    mount(async (url) => {
+      reads.push(url);
+      if (url === pendingPath) return json({ familyId: 'family', jobs: [], nextCursor: null });
+      if (url === queuePath)
+        return json({ familyId: 'family', jobs: reads.length === 2 ? [approved, other] : [other] });
+      if (url === queuePath + '/job%2Fa') return json({ ...approved, sourceRef: other.sourceRef });
+      throw Error(url);
+    });
+    const view = () => screen.getByLabelText('Show jobs');
+    const exact = () => screen.findByLabelText('Exact source reference');
+    await userEvent.selectOptions(view(), 'decided');
+    await userEvent.selectOptions(await exact(), job.sourceRef);
+    expect(screen.queryByRole('button', { name: other.id })).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: job.id }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('different job');
+    await userEvent.click(screen.getByRole('button', { name: 'Back to past decisions' }));
+    await screen.findByText(/No .*match this search/);
+    expect(await exact()).toHaveValue(job.sourceRef);
+    expect(screen.queryByRole('button', { name: other.id })).toBeNull();
+    expect(reads).toEqual([pendingPath, queuePath, queuePath + '/job%2Fa', queuePath]);
+    await userEvent.selectOptions(view(), 'pending');
+    await userEvent.selectOptions(view(), 'decided');
+    expect(await exact()).toHaveValue('');
+    expect(await screen.findByRole('button', { name: other.id })).toBeVisible();
+  });
+
   it.each([
     { sourceRef: 'library:other' },
     { targetEnrollmentId: 'different' },
@@ -722,6 +752,7 @@ describe('guardian review', () => {
       const ja = locale === 'ja';
       const next = { ...job, id: 'lesson/next' };
       const other = { ...job, id: 'other', sourceRef: 'library:other' };
+      const similar = { ...job, id: 'similar', sourceRef: 'library:sample-2' };
       const near = { ...job, id: 'near', targetEnrollmentId: 'enrollment-10' };
       const earlier = { ...job, id: 'earlier', createdAt: '2026-11-27T23:59:59Z' };
       const calls: string[] = [];
@@ -732,7 +763,9 @@ describe('guardian review', () => {
         if (url === queuePath)
           return json({
             familyId: 'family',
-            jobs: decided ? [other, near, earlier, next] : [job, other, near, earlier, next],
+            jobs: decided
+              ? [other, similar, near, earlier, next]
+              : [job, similar, other, near, earlier, next],
           });
         if (url.endsWith('/job%2Fa')) return json(job);
         if (url.endsWith('/job%2Fa/preview'))
@@ -760,6 +793,10 @@ describe('guardian review', () => {
       );
       await userEvent.type(await screen.findByRole('searchbox'), 'library:sample');
       const exactLabel = ja ? '対象の登録ID（完全一致）' : 'Exact enrollment ID';
+      const sourceLabel = ja ? '参照先の完全一致' : 'Exact source reference';
+      expect(await button(similar.id)).toBeVisible();
+      await userEvent.selectOptions(screen.getByLabelText(sourceLabel), job.sourceRef);
+      expect(screen.queryByRole('button', { name: similar.id })).toBeNull();
       await userEvent.selectOptions(await screen.findByLabelText(exactLabel), 'enrollment-1');
       expect(screen.queryByRole('button', { name: near.id })).toBeNull();
       fireEvent.change(screen.getByLabelText(ja ? '依頼日（開始・UTC）' : 'Requested from (UTC)'), {
@@ -789,6 +826,8 @@ describe('guardian review', () => {
       expect(await button(next.id)).toHaveFocus();
       expect(screen.getByRole('searchbox')).toHaveValue('library:sample');
       expect(screen.getByLabelText(exactLabel)).toHaveValue('enrollment-1');
+      expect(screen.getByLabelText(sourceLabel)).toHaveValue(job.sourceRef);
+      expect(screen.queryByRole('button', { name: similar.id })).toBeNull();
       expect(screen.queryByRole('button', { name: other.id })).toBeNull();
     },
   );
