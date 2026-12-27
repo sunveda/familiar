@@ -8,7 +8,7 @@ export interface CatalogAnchor {
   jobIds: ReadonlySet<string>;
 }
 
-export type CatalogSearch = { query: string; from: string; through: string };
+export type CatalogSearch = { query: string; from: string; through: string; repeatedOnly: boolean };
 
 export interface SourceAnchor {
   cursor: string;

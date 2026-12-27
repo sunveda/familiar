@@ -17,6 +17,10 @@ export const en = {
   'dates.invalidRange':
     'Start date must be on or before the end date. Use years from 0001 through 9999.',
   'approved.matches': 'Matching lessons: {shown} of {total}',
+  'approved.repeatedOnly': 'Only sources approved more than once',
+  'approved.countHint':
+    'Counts include all currently listed approvals with the same source reference, even outside the search dates.',
+  'approved.count': '{total} approvals for this source',
   'approved.noMatch': 'No approved lessons match your search.',
   'approved.description': 'This catalog shows lesson details only. Playback is unavailable.',
   'approved.loading': 'Loading approved lessons…',
@@ -481,6 +485,10 @@ export const ja: Record<MessageKey, string> = {
   'dates.invalidRange':
     '開始日は終了日以前にしてください。年は0001年から9999年の範囲で指定してください。',
   'approved.matches': '全{total}件中{shown}件が一致しました',
+  'approved.repeatedOnly': '複数回承認された参照先のみ',
+  'approved.countHint':
+    '同じ参照先で現在掲載されている承認済み教材を、検索期間外も含めて数えます。',
+  'approved.count': '同じ参照先の承認数 {total}件',
   'approved.noMatch': '検索条件に一致する承認済みの教材はありません。',
   'approved.description': 'この一覧には教材の情報のみ表示されます。動画や音声は再生できません。',
   'approved.loading': '承認済みの教材を読み込んでいます…',

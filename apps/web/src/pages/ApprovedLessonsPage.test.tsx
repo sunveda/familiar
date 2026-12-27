@@ -888,3 +888,66 @@ it('defers a hidden catalog read and stops checking when the guardian leaves it'
   hide(false);
   expect(calls).toBe(1);
 });
+
+it('counts exact eligible references before filtering by job and day, without another read', async () => {
+  const same = { ...earlier, sourceRef: newest.sourceRef };
+  const different = {
+    ...earlier,
+    jobId: 'solo',
+    sourceRef: 'library:Math',
+    approvedAt: '2026-11-28T08:00:00Z',
+  };
+  const calls: string[] = [];
+  mount(async (url) => {
+    calls.push(url);
+    if (url === endpoint(familyId)) return response(familyId, [newest]);
+    if (url === allLessons) return catalog([newest, same, different]);
+    throw Error('Unexpected request');
+  });
+  await clickButton('Approved lessons');
+  await screen.findByText(newest.jobId);
+  expect(screen.queryByRole('checkbox')).toBeNull();
+  await clickButton('Search all approved lessons');
+  expect(await screen.findAllByText('2 approvals for this source')).toHaveLength(2);
+  await userEvent.click(
+    screen.getByRole('checkbox', { name: 'Only sources approved more than once' }),
+  );
+  expect(screen.queryByText('solo')).toBeNull();
+  expect(screen.getByText('Matching lessons: 2 of 3')).toBeVisible();
+  fireEvent.change(screen.getByLabelText('Approved from (UTC)'), {
+    target: { value: '2026-11-30' },
+  });
+  await userEvent.type(screen.getByRole('searchbox'), 'recent');
+  expect(screen.getByText('2 approvals for this source')).toBeVisible();
+  expect(screen.getByText('Matching lessons: 1 of 3')).toBeVisible();
+  await userEvent.selectOptions(screen.getByLabelText('Language'), 'ja');
+  expect(screen.getByRole('checkbox', { name: '複数回承認された参照先のみ' })).toBeChecked();
+  expect(screen.getByText('同じ参照先の承認数 2件')).toBeVisible();
+  expect(calls).toEqual([endpoint(familyId), allLessons]);
+});
+
+it('recomputes repeated approvals on decision return and drops the filter on search close', async () => {
+  let reads = 0;
+  mount(async (url) => {
+    if (url === endpoint(familyId)) return response(familyId, [newest]);
+    if (url === allLessons)
+      return catalog(
+        ++reads === 1 ? [newest, { ...earlier, sourceRef: newest.sourceRef }] : [newest],
+      );
+    return Response.json({ error: 'job_not_found' }, { status: 404 });
+  });
+  await clickButton('Approved lessons');
+  await clickButton('Search all approved lessons');
+  await userEvent.click(screen.getByRole('checkbox'));
+  await clickButton('View review decision for recent');
+  await clickButton('Back to approved lessons');
+  await screen.findByText('No approved lessons match your search.');
+  expect(screen.getByRole('checkbox')).toBeChecked();
+  expect(screen.queryByRole('table')).toBeNull();
+  await clickButton('Close search and return to page');
+  await screen.findByText(newest.jobId);
+  await clickButton('Search all approved lessons');
+  await screen.findByText(newest.jobId);
+  expect(screen.getByRole('checkbox')).not.toBeChecked();
+  expect(screen.queryByText('2 approvals for this source')).toBeNull();
+});

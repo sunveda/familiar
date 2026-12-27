@@ -31,6 +31,8 @@ Repo: https://github.com/sunveda/familiar
 
 ## Current status (2026-12-28)
 
+- After [#151](https://github.com/sunveda/familiar/pull/151), guardians can filter approved lessons by repeated source reference. Counts use the current eligible catalog and refresh on return. Separate decisions stay separate. This remains a local metadata demo.
+
 - After [#150](https://github.com/sunveda/familiar/pull/150), the local source form holds a registration or lookup receipt received in a hidden tab until the guardian returns. Leaving the form keeps the original retry key available for recovery in the same settings session.
 
 - After [#149](https://github.com/sunveda/familiar/pull/149), **Find original receipt** checks an interrupted registration with its existing key in the local demo. A miss leaves the retry available. Chromium and WebKit both recovered a lost response from the loopback ingest service with one registration and one receipt read.
