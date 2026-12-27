@@ -60,7 +60,9 @@ From **Lesson sources**, opening a conversion receipt checks the staged lesson r
 
 If a decision response describes a different job, the browser hides the receipt and next button. The request may already have reached the service. Return to the list and check the current status before deciding again.
 
-### Find jobs for one enrollment
+### Find jobs for one source or enrollment
+
+Choose **Exact source reference** in the full pending search, queued lessons or either history list. For example, selecting `library:sample` excludes `library:sample-2` and `library:Sample`. To narrow the list to one parent enrollment as well, set both selectors. **Open next match** uses the same filters. If the last matching row disappears on refresh, choose **All references** to see other sources. Switching queues or closing the pending search resets the selection.
 
 Use **Exact enrollment ID** in **Search all pending reviews**, **Queued lessons**, **Past decisions** or **Stopped conversions**. The selector uses complete IDs from the current family list. Selecting `enrollment-1` excludes `enrollment-10` even when both match the text search. Date, outcome and text filters still apply. Jobs with no target appear only under **All enrollments**.
 

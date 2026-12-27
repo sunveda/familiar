@@ -86,6 +86,7 @@ function Queue({
   const [dates, setDates] = useState<DateRange>({ from: '', through: '' });
   const [jobSearch, setJobSearch] = useState('');
   const [enrollment, setEnrollment] = useState('');
+  const [source, setSource] = useState('');
   const [anchors, setAnchors] = useState<QueueAnchor[]>([]);
   const [page, setPage] = useState<{ jobs: GuardianJobView[]; nextCursor: string | null }>();
   const [selected, setSelected] = useState(initialJob?.id ?? null);
@@ -149,13 +150,17 @@ function Queue({
     return view !== 'pending' || job.status === 'needs_review';
   });
   // Retain an explicit choice after refresh even if its last matching job disappeared.
+  const sources = new Set<string>();
+  if (source) sources.add(source);
   const enrollments = new Set<string>();
   if (enrollment) enrollments.add(enrollment);
   for (const job of candidates ?? []) {
     if (job.targetEnrollmentId) enrollments.add(job.targetEnrollmentId);
+    if (job.sourceRef) sources.add(job.sourceRef);
   }
   const visible = candidates?.filter((job) => {
     if (enrollment && job.targetEnrollmentId !== enrollment) return false;
+    if (source && job.sourceRef !== source) return false;
     const reason = view === 'stopped' ? cancellationReasonKey(job) : null;
     return (
       (outcome === 'all' || job.status === outcome) &&
@@ -220,13 +225,40 @@ function Queue({
     cause instanceof ApiError &&
     (cause.status === 0 || [408, 429, 500, 502, 503, 504].includes(cause.status));
   const nextCursor = page?.nextCursor;
+  function exactFilter(
+    label: string,
+    all: string,
+    options: Set<string>,
+    selectedValue: string,
+    select: (value: string) => void,
+  ) {
+    if (paged || !options.size) return null;
+    return (
+      <label>
+        {label}
+        <select
+          value={selectedValue}
+          onChange={(event) => {
+            returningJob.current = null;
+            select(event.target.value);
+          }}
+        >
+          <option value="">{all}</option>
+          {[...options].sort().map((value) => (
+            <option key={value} value={value}>
+              {value}
+            </option>
+          ))}
+        </select>
+      </label>
+    );
+  }
   function emptyLabel() {
-    if (searchPending && (query || range.active || enrollment))
-      return 'review.noPendingMatch' as const;
+    const filtered = query || range.active || enrollment || source;
+    if (searchPending && filtered) return 'review.noPendingMatch' as const;
     if (paged && anchors.length) return 'review.emptyPage' as const;
-    if (view === 'queued' && (query || range.active || enrollment))
-      return 'review.noQueuedMatch' as const;
-    if (readOnly && (query || range.active || enrollment)) return 'review.noSearchResults' as const;
+    if (view === 'queued' && filtered) return 'review.noQueuedMatch' as const;
+    if (readOnly && filtered) return 'review.noSearchResults' as const;
     if (readOnly && outcome !== 'all') return emptyOutcome[outcome];
     return queueLabels[view].empty;
   }
@@ -246,6 +278,7 @@ function Queue({
             setDates({ from: '', through: '' });
             setSearchPending(false);
             setEnrollment('');
+            setSource('');
             setJobSearch('');
             setView(event.target.value as typeof view);
           }}
@@ -287,6 +320,7 @@ function Queue({
             setError(undefined);
             setJobSearch('');
             setEnrollment('');
+            setSource('');
             setDates({ from: '', through: '' });
             setSearchPending(!searchPending);
           }}
@@ -307,25 +341,14 @@ function Queue({
           />
         </label>
       )}
-      {!paged && enrollments.size > 0 && (
-        <label>
-          {t('review.exactEnrollment')}
-          <select
-            value={enrollment}
-            onChange={(event) => {
-              returningJob.current = null;
-              setEnrollment(event.target.value);
-            }}
-          >
-            <option value="">{t('review.allEnrollments')}</option>
-            {[...enrollments].sort().map((id) => (
-              <option key={id} value={id}>
-                {id}
-              </option>
-            ))}
-          </select>
-        </label>
+      {exactFilter(
+        t('review.exactEnrollment'),
+        t('review.allEnrollments'),
+        enrollments,
+        enrollment,
+        setEnrollment,
       )}
+      {exactFilter(t('sources.exact'), t('sources.allRefs'), sources, source, setSource)}
       {!paged && (
         <DateFields
           kind={readOnly ? 'updated' : 'requested'}
