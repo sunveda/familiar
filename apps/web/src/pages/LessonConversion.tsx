@@ -1,9 +1,11 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { ApiError } from '../api/client';
 import type { IngestJob } from '../api/ingest';
 import { errorMessage } from '../errors';
 import { useI18n } from '../i18n';
 import { useSettings } from '../settings-context';
+
+import { observePageVisibility } from './pageVisibility';
 
 interface Attempt {
   key: string;
@@ -100,7 +102,12 @@ function ConversionForm({
   const { client } = useSettings();
   const id = useId();
   const [attempt, setAttempt] = useState<Attempt | null>(() => readAttempt(slot));
-  const [target, setTarget] = useState(attempt?.target ?? '');
+  // The editable choice expires per visit. A sent request retains its own identity.
+  const [choice, setChoice] = useState('');
+  const target = attempt?.target ?? choice;
+  const active = useRef(false);
+  const generation = useRef(0);
+  const [visit, setVisit] = useState<number | null>(null);
   const [suggestions, setSuggestions] = useState<string[]>();
   const [listFailed, setListFailed] = useState(false);
   const [sending, setSending] = useState(false);
@@ -108,45 +115,71 @@ function ConversionForm({
   const [error, setError] = useState<{ cause: unknown }>();
   const [jobId, setJobId] = useState<string>();
   const receipt = useRef<HTMLParagraphElement>(null);
+  const delivered = useRef(false);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
+    const stop = observePageVisibility((visible) => {
+      active.current = visible;
+      if (!visible) {
+        generation.current++;
+        setChoice('');
+      }
+      setVisit(visible ? generation.current : null);
+    });
+    return () => {
+      active.current = false;
+      stop();
+    };
+  }, []);
+
+  useLayoutEffect(() => {
+    setSuggestions(undefined);
+    setListFailed(false);
+    if (visit === null || attempt) return;
     let current = true;
     client.activeEnrollmentIds().then(
       (ids) => {
-        if (current) setSuggestions(ids);
+        if (current && visit === generation.current) setSuggestions(ids);
       },
       () => {
-        if (current) setListFailed(true);
+        if (current && visit === generation.current) setListFailed(true);
       },
     );
     return () => {
       current = false;
     };
-  }, [client]);
+  }, [client, visit, attempt]);
   useEffect(() => {
-    if (jobId) {
+    if (jobId && visit !== null && active.current && !delivered.current) {
+      delivered.current = true;
       // Retire the key only once a mounted form has rendered the receipt.
       remember(slot, null);
       receipt.current?.focus();
     }
-  }, [jobId, slot]);
+  }, [jobId, slot, visit]);
 
   useEffect(() => {
     if (error && !attempt) remember(slot, null);
   }, [error, attempt, slot]);
 
   async function submit() {
-    if (busy.current || disabled || !target.trim() || jobId) return;
+    if (
+      !active.current ||
+      visit !== generation.current ||
+      busy.current ||
+      disabled ||
+      !target.trim() ||
+      jobId
+    )
+      return;
     busy.current = true;
     setSending(true);
     setError(undefined);
     try {
       const write = attempt ?? { target: target.trim(), key: crypto.randomUUID() };
       setAttempt(write);
-      setTarget(write.target);
       remember(slot, write);
       const job = await client.queueConversion(sourceId, write.target, write.key);
-      setAttempt(null);
       setJobId(job);
     } catch (cause) {
       // The service replays a successful receipt before evaluating a fresh refusal.
@@ -188,9 +221,11 @@ function ConversionForm({
               <input
                 list={id}
                 value={target}
-                onChange={(e) => setTarget(e.target.value)}
+                onChange={(e) => {
+                  if (active.current && visit === generation.current) setChoice(e.target.value);
+                }}
                 aria-describedby={id + '-hint'}
-                disabled={sending || attempt !== null || disabled}
+                disabled={visit === null || sending || attempt !== null || disabled}
                 required
                 autoComplete="off"
               />
@@ -201,10 +236,14 @@ function ConversionForm({
               ))}
             </datalist>
             <p id={id + '-hint'}>{t('sources.targetHint')}</p>
+            {!!visit && !attempt && !choice && <p role="status">{t('sources.targetExpired')}</p>}
             {listFailed && <p role="status">{t('sources.targetUnavailable')}</p>}
             {error && <p role="alert">{errorMessage(error.cause, t)}</p>}
             {attempt && !sending && <p role="status">{t('sources.queueUnknown')}</p>}
-            <button type="submit" disabled={disabled || sending || !target.trim()}>
+            <button
+              type="submit"
+              disabled={visit === null || disabled || sending || !target.trim()}
+            >
               {t(
                 sending ? 'sources.queueSending' : attempt ? 'sources.retryQueue' : 'sources.queue',
               )}

@@ -184,6 +184,8 @@ A registration ID can occur only once as you page through the list. If an older 
 
 Start the loopback review service with `npm run start -w @familiar/review-api` alongside the ingest and web servers. Use `demo-family` and `demo-guardian` to try the seeded active enrollment. In **Lesson sources**, stage a synthetic library reference, choose **Choose parent profile**, then select or enter the target enrollment ID and choose **Queue demo conversion**. For the seeded family, use `demo-enrollment`. Each lesson requires an explicit choice.
 
+Leaving the tab clears an unsent profile choice. When you return, check the updated suggestions and choose a profile again. A submitted request keeps its original target and retry key until the result is known. Returning never sends another request to queue a conversion. A receipt that arrives while the tab is hidden stays recoverable until you see it.
+
 If the response is interrupted, reopen the source in the same tab and choose **Retry the same request**. The receipt identifies the queued job, source job and target enrollment. The review service checks the staged source with ingest and reads the current consent itself. Withdrawal or enrollment revocation cancels unfinished jobs.
 
 ### Prepare a queued lesson for review

@@ -29,6 +29,10 @@ Repo: https://github.com/sunveda/familiar
 - **Auth:** stub tenancy only (`docs/auth-tenancy.md`). Production IdP / OIDC / JWT **blocked**
 - Safety rails required: consent records, enrollment scope, fail-closed family checks — see README + CONTRIBUTING
 
+## Current status (2026-12-28)
+
+- After [#148](https://github.com/sunveda/familiar/pull/148), leaving the local lesson conversion form in another tab clears an unsent parent choice. Returning refreshes suggestions. A submitted request keeps its target and retry key until a visible receipt or a definite refusal. English Chromium and Japanese WebKit checks used synthetic responses at 320 px.
+
 ## Current status (2026-12-27)
 
 - After [#147](https://github.com/sunveda/familiar/pull/147), leaving an individual activation, revocation or deletion prompt in the local demo requires a fresh receipt. An incomplete cleanup stays visible. Returning never resends an action. The English and Japanese demo checks covered Chromium and WebKit at 320 px.
