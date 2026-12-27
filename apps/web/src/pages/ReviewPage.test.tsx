@@ -898,6 +898,54 @@ describe('guardian review', () => {
     },
   );
 
+  it.each(['en', 'ja'] as const)(
+    'confirms the reviewed lesson and restores focus on cancellation in %s',
+    async (locale) => {
+      const ja = locale === 'ja';
+      const selected = {
+        ...job,
+        requestedByGuardianId: 'another-guardian',
+        sourceRef: 'library:lesson-A',
+      };
+      const writes: string[] = [];
+      mount(async (url, init) => {
+        if (init?.method === 'POST') writes.push(url);
+        if (url === pendingPath)
+          return json({ familyId: 'family', jobs: [selected], nextCursor: null });
+        if (url.endsWith('/job%2Fa')) return json(selected);
+        if (url.endsWith('/preview'))
+          return json({ error: 'not_implemented', media: 'not_served', jobId: job.id }, 501);
+        throw Error(url);
+      }, locale);
+      await userEvent.click(await screen.findByRole('button', { name: job.id }));
+      for (const [action, prompt] of [
+        [ja ? 'デモジョブを承認' : 'Approve demo job', ja ? /の承認を記録/ : /Record approval/],
+        [ja ? 'デモジョブを却下' : 'Reject demo job', ja ? /の却下を記録/ : /Record rejection/],
+      ] as const) {
+        await userEvent.click(await screen.findByRole('button', { name: action }));
+        const group = within(screen.getByRole('group', { name: prompt }));
+        const question = group.getByRole('heading', { name: prompt });
+        expect(question).toHaveFocus();
+        expect(question).toHaveAccessibleDescription(
+          /library:lesson-A.*enrollment-1.*another-guardian/,
+        );
+        expect(group.getByText(ja ? '依頼した保護者のID' : 'Requested by')).toBeVisible();
+        for (const value of [
+          selected.sourceRef,
+          selected.targetEnrollmentId,
+          selected.requestedByGuardianId,
+          selected.createdAt,
+          selected.updatedAt,
+        ])
+          expect(group.getByText(value)).toBeVisible();
+        await userEvent.click(group.getByRole('button', { name: ja ? 'キャンセル' : 'Cancel' }));
+        expect(screen.getByRole('button', { name: action })).toHaveFocus();
+        expect(question).not.toBeInTheDocument();
+      }
+      expect(writes).toHaveLength(0);
+    },
+  );
+
   it('opens a pending job, cancels and records only the confirmed choice', async () => {
     const posts: RequestInit[] = [];
     mount(async (url, init) => {
