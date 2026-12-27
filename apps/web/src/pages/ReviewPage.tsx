@@ -1,7 +1,7 @@
 import { reviewSelection } from '../../../../packages/shared/src/review-selection';
 import { observePageVisibility } from './pageVisibility';
 import { DateFields, RecordedTime, utcWindow, type DateRange } from './DateFields';
-import { useContext, useEffect, useRef, useState } from 'react';
+import { useContext, useEffect, useId, useRef, useState } from 'react';
 import {
   compareNewestFirst,
   recordedPosition,
@@ -508,6 +508,19 @@ function JobReview({
   const [error, setError] = useState<{ cause: unknown }>();
   const [refresh, setRefresh] = useState(0);
   const [choice, setChoice] = useState<'approve' | 'reject'>();
+  const confirmationId = useId();
+  const confirmation = useRef<HTMLHeadingElement>(null);
+  const approve = useRef<HTMLButtonElement>(null);
+  const reject = useRef<HTMLButtonElement>(null);
+  const cancelledChoice = useRef<typeof choice>(undefined);
+  useEffect(() => {
+    if (choice) confirmation.current?.focus();
+    else if (cancelledChoice.current) {
+      const action = cancelledChoice.current === 'approve' ? approve : reject;
+      cancelledChoice.current = undefined;
+      action.current?.focus();
+    }
+  }, [choice]);
   const [busy, setBusy] = useState(false);
   const writing = useRef(false);
   const visit = useRef<symbol | null>(null);
@@ -766,27 +779,61 @@ function JobReview({
             {previewState === 'unavailable' && <p role="status">{t('review.noDecision')}</p>}
             {typeof previewState === 'object' &&
               (choice ? (
-                <div>
-                  <p>
+                <div role="group" aria-labelledby={confirmationId} className="review-confirmation">
+                  <h4
+                    id={confirmationId}
+                    ref={confirmation}
+                    tabIndex={-1}
+                    aria-describedby={confirmationId + '-details'}
+                  >
                     {t(choice === 'approve' ? 'review.confirmApprove' : 'review.confirmReject', {
                       id,
                     })}
-                  </p>
+                  </h4>
+                  <dl id={confirmationId + '-details'}>
+                    <dt>{t('review.source')}</dt>
+                    <dd>
+                      <bdi>{job.sourceRef ?? '—'}</bdi>
+                    </dd>
+                    <dt>{t('review.enrollment')}</dt>
+                    <dd>
+                      <bdi>{job.targetEnrollmentId ?? '—'}</bdi>
+                    </dd>
+                    <dt>{t('review.requester')}</dt>
+                    <dd>
+                      <bdi>{job.requestedByGuardianId}</bdi>
+                    </dd>
+                    <dt>{t('review.requestedAt')}</dt>
+                    <dd>
+                      <RecordedTime timestamp={job.createdAt} />
+                    </dd>
+                    <dt>{t('review.updated')}</dt>
+                    <dd>
+                      <RecordedTime timestamp={job.updatedAt} />
+                    </dd>
+                  </dl>
                   <div className="row">
                     <button type="button" disabled={busy} onClick={decide}>
                       {t('review.confirm')}
                     </button>
-                    <button type="button" disabled={busy} onClick={() => setChoice(undefined)}>
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => {
+                        cancelledChoice.current = choice;
+                        setChoice(undefined);
+                      }}
+                    >
                       {t('review.cancel')}
                     </button>
                   </div>
                 </div>
               ) : (
                 <div className="row">
-                  <button type="button" onClick={() => setChoice('approve')}>
+                  <button ref={approve} type="button" onClick={() => setChoice('approve')}>
                     {t('review.approve')}
                   </button>
-                  <button type="button" onClick={() => setChoice('reject')}>
+                  <button ref={reject} type="button" onClick={() => setChoice('reject')}>
                     {t('review.reject')}
                   </button>
                 </div>

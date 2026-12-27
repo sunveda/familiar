@@ -31,6 +31,8 @@ Repo: https://github.com/sunveda/familiar
 
 ## Current status (2026-12-28)
 
+- After [#160](https://github.com/sunveda/familiar/pull/160), the final [guardian check](guardian-flow.md#review-guardian-only) shows the source, enrollment, requester and timestamps for the job the guardian reviewed. Cancelling restores keyboard focus without sending a decision.
+
 - After [#159](https://github.com/sunveda/familiar/pull/159), the demo checks the reviewed job before recording approval or rejection. If the lesson or enrollment changed, return to the queue and review it again. The original receipt remains available on an exact retry.
 
 - After [#158](https://github.com/sunveda/familiar/pull/158), a changed lesson closes its profile form and offers a new source read. A failed read keeps the action blocked. A successful read still requires the guardian to choose again.

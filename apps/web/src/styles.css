@@ -191,6 +191,32 @@ td {
   margin: 0;
 }
 
+.review-confirmation {
+  margin-block: 1rem;
+  padding: 1rem;
+  background: #fff;
+  border-inline-start: 0.25rem solid #975000;
+}
+.review-confirmation h4 {
+  margin: 0;
+  font-size: 1.125rem;
+}
+.review-confirmation dl {
+  padding: 0;
+}
+.review-confirmation time {
+  font-variant-numeric: tabular-nums;
+}
+@media (max-width: 600px) {
+  .review-confirmation dl {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.2rem;
+  }
+  .review-confirmation dd {
+    margin-bottom: 0.5rem;
+  }
+}
+
 .review-detail .withdrawal-impact {
   grid-template-columns: minmax(0, 1fr) fit-content(40%);
   align-items: baseline;
