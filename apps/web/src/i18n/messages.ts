@@ -85,6 +85,8 @@ export const en = {
     'The job cannot perform this action in its current state. Refresh to see its status.',
   'error.ingest_unavailable':
     'The lesson source service is unavailable. Try again when it is running.',
+  'error.conversion_source_changed':
+    'The lesson has changed. Refresh the sources and check the lesson before choosing a parent again.',
   'error.invalid_conversion_receipt': 'The review service returned an unexpected queue receipt.',
   'sources.reference': 'Source reference',
   'sources.unconfirmed': 'Unconfirmed registrations ({count})',
@@ -566,6 +568,8 @@ export const ja: Record<MessageKey, string> = {
   'error.illegal_job_status':
     '現在のジョブの状態ではこの操作はできません。更新して状態を確認してください。',
   'error.ingest_unavailable': '教材サービスを利用できません。起動後にもう一度お試しください。',
+  'error.conversion_source_changed':
+    '教材が変更されました。教材一覧を更新し、内容を確認してから保護者を選び直してください。',
   'error.invalid_conversion_receipt': 'レビューサービスから想定外の受付結果が返されました。',
   'sources.reference': '教材の参照先',
   'sources.unconfirmed': '登録結果が未確認の参照先（{count}件）',

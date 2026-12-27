@@ -171,8 +171,18 @@ export interface ReviewApiClient {
   withdrawReceipt(id: string): Promise<{ consent: ConsentRecordView; changes?: WithdrawalChanges }>;
   listReceiptEnrollments(id: string): Promise<EnrollmentView[]>;
   activeEnrollmentIds(): Promise<string[]>;
-  findConversionReceipt(sourceId: string, targetEnrollmentId: string, key: string): Promise<string>;
-  queueConversion(sourceId: string, targetEnrollmentId: string, key: string): Promise<string>;
+  findConversionReceipt(
+    sourceId: string,
+    targetEnrollmentId: string,
+    key: string,
+    expectedSourceSha256: string,
+  ): Promise<string>;
+  queueConversion(
+    sourceId: string,
+    targetEnrollmentId: string,
+    key: string,
+    expectedSourceSha256: string,
+  ): Promise<string>;
   listApprovedLessons(): Promise<ApprovedLesson[]>;
   listApprovedLessonsPage(cursor?: string, after?: RecordedPosition): Promise<ApprovedLessonPage>;
   listJobs(): Promise<GuardianJobView[]>;
@@ -275,17 +285,19 @@ export function createReviewApiClient(opts: ClientOptions): ReviewApiClient {
     sourceId: string,
     targetEnrollmentId: string,
     key: string,
+    expectedSourceSha256: string,
   ) {
     const { status, body } = await request(
       method,
       '/v1/ingest-jobs/' + enc(sourceId) + '/conversions',
-      { key, ...(method === 'POST' && { payload: { targetEnrollmentId } }) },
+      { key, ...(method === 'POST' && { payload: { targetEnrollmentId, expectedSourceSha256 } }) },
     );
     const receipt = body as Record<string, unknown> | null;
     if (
       status !== (method === 'POST' ? 201 : 200) ||
       !receipt ||
       receipt.ingestJobId !== sourceId ||
+      receipt.sourceSha256 !== expectedSourceSha256 ||
       receipt.targetEnrollmentId !== targetEnrollmentId ||
       receipt.status !== 'queued' ||
       typeof receipt.jobId !== 'string' ||
@@ -739,11 +751,11 @@ export function createReviewApiClient(opts: ClientOptions): ReviewApiClient {
         )
         .map((row) => row.id);
     },
-    queueConversion(sourceId, targetEnrollmentId, key) {
-      return conversionReceipt('POST', sourceId, targetEnrollmentId, key);
+    queueConversion(sourceId, targetEnrollmentId, key, expectedSourceSha256) {
+      return conversionReceipt('POST', sourceId, targetEnrollmentId, key, expectedSourceSha256);
     },
-    findConversionReceipt(sourceId, targetEnrollmentId, key) {
-      return conversionReceipt('GET', sourceId, targetEnrollmentId, key);
+    findConversionReceipt(sourceId, targetEnrollmentId, key, expectedSourceSha256) {
+      return conversionReceipt('GET', sourceId, targetEnrollmentId, key, expectedSourceSha256);
     },
     async listApprovedLessons() {
       return (await readApprovedLessons()).lessons;

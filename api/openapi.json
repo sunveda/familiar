@@ -1375,7 +1375,7 @@
             }
           },
           "409": {
-            "description": "The source is not staged or this key was already used for a different source or enrollment.",
+            "description": "The selected lesson changed, the source is not staged or the retry key is bound to another selection.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1384,7 +1384,11 @@
                   "properties": {
                     "error": {
                       "type": "string",
-                      "enum": ["illegal_job_status", "idempotency_conflict"]
+                      "enum": [
+                        "illegal_job_status",
+                        "idempotency_conflict",
+                        "conversion_source_changed"
+                      ]
                     }
                   },
                   "additionalProperties": false
@@ -2813,6 +2817,11 @@
         "type": "object",
         "required": ["targetEnrollmentId"],
         "properties": {
+          "expectedSourceSha256": {
+            "type": "string",
+            "description": "Optional precondition. SHA-256 of the UTF-8 JSON array [id, sourceRef, requestedByGuardianId] in compact JSON.stringify form.",
+            "pattern": "^[a-f0-9]{64}$"
+          },
           "targetEnrollmentId": {
             "type": "string",
             "minLength": 1,
@@ -2825,6 +2834,11 @@
         "type": "object",
         "required": ["jobId", "ingestJobId", "targetEnrollmentId", "status"],
         "properties": {
+          "sourceSha256": {
+            "type": "string",
+            "description": "Original source precondition, present only for submissions that supplied it.",
+            "pattern": "^[a-f0-9]{64}$"
+          },
           "jobId": {
             "type": "string",
             "minLength": 1,

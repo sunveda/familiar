@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { test, type TestContext } from 'node:test';
@@ -53,7 +54,12 @@ async function setup(t: TestContext, lookup: IngestLookup) {
   const store = createMemoryStore({ enrollments: [enrollment], consents: [consent] });
   const port = await listen(t, createServer(createRouter(store, lookup)));
   const base = 'http://127.0.0.1:' + port;
-  function queue(key: string, id = source.id, targetEnrollmentId = enrollment.id) {
+  function queue(
+    key: string,
+    id = source.id,
+    targetEnrollmentId = enrollment.id,
+    expectedSourceSha256?: string,
+  ) {
     return fetch(base + '/v1/ingest-jobs/' + encodeURIComponent(id) + '/conversions', {
       method: 'POST',
       headers: {
@@ -62,11 +68,50 @@ async function setup(t: TestContext, lookup: IngestLookup) {
         'content-type': 'application/json',
         'idempotency-key': key,
       },
-      body: JSON.stringify({ targetEnrollmentId }),
+      body: JSON.stringify({ targetEnrollmentId, expectedSourceSha256 }),
     });
   }
   return { store, queue, base };
 }
+
+test('the selected lesson must still match the trusted ingest row when first queued', async (t) => {
+  let current = source;
+  let reads = 0;
+  const { store, queue } = await setup(t, async () => {
+    reads++;
+    return current;
+  });
+  const fingerprint = (row: Job) =>
+    createHash('sha256')
+      .update(JSON.stringify([row.id, row.sourceRef, row.requestedByGuardianId]))
+      .digest('hex');
+  const send = (value?: string) => queue('bound', source.id, enrollment.id, value);
+  const original = fingerprint(source);
+  for (const value of ['', 'A'.repeat(64), original + '\n']) {
+    assert.equal((await send(value)).status, 400);
+  }
+  assert.equal(reads, 0);
+  for (const changed of [{ sourceRef: 'library:other' }, { requestedByGuardianId: 'other' }]) {
+    current = { ...source, ...changed };
+    const reply = await send(original);
+    assert.equal(reply.status, 409);
+    assert.deepEqual(await reply.json(), { error: 'conversion_source_changed' });
+    assert.equal(store.conversionReceipts.size, 0);
+    assert.equal(store.listJobs('family').length, 0);
+    assert.equal(store.listAuditsByFamily('family').length, 0);
+  }
+  current = source;
+  const accepted = await send(original);
+  assert.equal(accepted.status, 201);
+  const receipt = await accepted.json();
+  assert.equal(receipt.sourceSha256, original);
+  current = { ...source, sourceRef: 'library:replacement' };
+  assert.deepEqual(await (await send(original)).json(), receipt);
+  assert.equal((await send(fingerprint(current))).status, 409);
+  assert.equal((await send()).status, 409);
+  assert.equal(reads, 3);
+  assert.equal(store.listJobs('family').length, 1);
+});
 
 test('overlapping retries create one cancellable job and replay its queue receipt after withdrawal', async (t) => {
   let lookups = 0;

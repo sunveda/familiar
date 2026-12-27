@@ -170,8 +170,10 @@ test('the published guardian API contract describes the running HTTP service', a
           ...definition.requestBody.content['application/json'].schema,
         });
         assert.ok(validateRequest(input));
+        assert.ok(validateRequest({ ...input, expectedSourceSha256: 'a'.repeat(64) }));
         for (const invalid of [
           {},
+          { ...input, expectedSourceSha256: 'bad' },
           { targetEnrollmentId: ' ' },
           { ...input, sourceRef: 'library:other' },
         ]) {

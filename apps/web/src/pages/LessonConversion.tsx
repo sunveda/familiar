@@ -15,6 +15,11 @@ interface Attempt {
 // A source ID can be reused after an ingest restart. Keep the complete
 // selection in the scope without writing the lesson reference to tab storage.
 const prefix = 'familiar.dev.pendingConversion.';
+async function sourceDigest(source: IngestJob) {
+  const selected = JSON.stringify([source.id, source.sourceRef, source.requestedByGuardianId]);
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(selected));
+  return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('');
+}
 async function conversionSlot(identity: string) {
   const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(identity));
   return prefix + 'v2.' + btoa(String.fromCharCode(...new Uint8Array(digest)));
@@ -62,7 +67,12 @@ export function LessonConversion({
   const opener = useRef<HTMLButtonElement>(null);
   const context = [settings.baseUrl, settings.familyId, settings.guardianId, source.id];
   const identity = JSON.stringify([...context, source.sourceRef, source.requestedByGuardianId]);
-  const [selection, setSelection] = useState<{ identity: string; slot: string; legacy: boolean }>();
+  const [selection, setSelection] = useState<{
+    identity: string;
+    slot: string;
+    legacy: boolean;
+    digest: string;
+  }>();
   const [opening, setOpening] = useState(false);
   const [failed, setFailed] = useState(false);
   const open = selection?.identity === identity;
@@ -70,9 +80,9 @@ export function LessonConversion({
     setOpening(true);
     setFailed(false);
     try {
-      const slot = await conversionSlot(identity);
+      const [slot, digest] = await Promise.all([conversionSlot(identity), sourceDigest(source)]);
       const legacy = !!readAttempt(prefix + JSON.stringify(context));
-      setSelection({ identity, slot, legacy });
+      setSelection({ identity, slot, legacy, digest });
     } catch {
       setFailed(true);
     } finally {
@@ -99,6 +109,7 @@ export function LessonConversion({
           slot={selection.slot}
           openJob={openJob}
           sourceId={source.id}
+          digest={selection.digest}
           disabled={disabled}
           close={() => {
             setSelection(undefined);
@@ -112,12 +123,14 @@ export function LessonConversion({
 
 function ConversionForm({
   slot,
+  digest,
   sourceId,
   disabled,
   close,
   openJob,
 }: {
   slot: string;
+  digest: string;
   sourceId: string;
   disabled: boolean;
   close: () => void;
@@ -205,7 +218,7 @@ function ConversionForm({
     setChecking(true);
     setError(undefined);
     try {
-      setJobId(await client.findConversionReceipt(sourceId, attempt.target, attempt.key));
+      setJobId(await client.findConversionReceipt(sourceId, attempt.target, attempt.key, digest));
     } catch (cause) {
       // A lookup can race the original write. Even a miss must keep its retry key.
       setError({
@@ -237,11 +250,12 @@ function ConversionForm({
       const write = attempt ?? { target: target.trim(), key: crypto.randomUUID() };
       setAttempt(write);
       remember(slot, write);
-      const job = await client.queueConversion(sourceId, write.target, write.key);
+      const job = await client.queueConversion(sourceId, write.target, write.key, digest);
       setJobId(job);
     } catch (cause) {
       // The service replays a successful receipt before evaluating a fresh refusal.
       if (cause instanceof ApiError && [400, 401, 403, 404, 409, 413, 415].includes(cause.status)) {
+        if (cause.code === 'conversion_source_changed') setChoice('');
         setAttempt(null);
       }
       setError({ cause });
