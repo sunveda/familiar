@@ -37,6 +37,8 @@ Canonical transitions live in [`packages/shared/src/enrollment.ts`](../packages/
 
 The loopback demo exercises activation with an empty `POST /v1/enrollments/{id}/activate-sample`. After validating the guardian’s current demo receipt, it puts a fixed three-byte marker in the synthetic artifact store. Deletion erases that marker. Actual capture is a separate integration.
 
+If a guardian leaves the tab before confirming a linked enrollment action, the demo clears that confirmation. Use **Refresh** on the receipt and select the action again if it is still available. A request already sent keeps its result. If cleanup was incomplete, refresh before retrying deletion. Returning to the tab never submits an action.
+
 Delete **nulls** `artifactRef`. This repo never stores sample bytes.
 
 ## Review (guardian only)

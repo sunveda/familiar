@@ -158,6 +158,10 @@ export const en = {
   'consent.enrollmentUnknown':
     'The result is unconfirmed. Retry this request to recover the same enrollment, or refresh the receipt to inspect its linked enrollments.',
   'consent.retryEnrollment': 'Retry the same enrollment',
+  'consent.operationExpired':
+    'You left before confirming. Refresh this receipt before changing enrollment {id}.',
+  'consent.cleanupExpired':
+    'Sample cleanup for {id} is incomplete. Refresh this receipt to check the enrollment before retrying deletion.',
   'consent.activateOne': 'Activate sample enrollment {id}',
   'consent.activateOnePrompt': 'Activate enrollment {id} with a synthetic sample?',
   'consent.activateOneEffect':
@@ -609,6 +613,10 @@ export const ja: Record<MessageKey, string> = {
   'consent.enrollmentUnknown':
     '結果を確認できませんでした。同じリクエストを再試行するか、同意記録を再読み込みして紐づく登録を確認してください。',
   'consent.retryEnrollment': '同じ登録を再試行',
+  'consent.operationExpired':
+    '確認前に画面を離れました。登録 {id} の操作を続けるには「再読み込み」で同意記録を確認してください。',
+  'consent.cleanupExpired':
+    '登録 {id} のサンプルの削除が完了していません。「再読み込み」で同意記録を確認してから削除を再試行してください。',
   'consent.activateOne': '見本で登録 {id} を有効化',
   'consent.activateOnePrompt': '見本を使って登録 {id} を有効にしますか？',
   'consent.activateOneEffect':

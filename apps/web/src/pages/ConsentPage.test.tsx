@@ -1507,6 +1507,106 @@ describe('starting a pending enrollment from its consent receipt', () => {
   });
 });
 
+describe('linked confirmation freshness', () => {
+  const current = { ...receipt, scopes: ['face_enrollment'] };
+  const pending = {
+    id: 'sample',
+    status: 'pending',
+    createdAt: receipt.grantedAt,
+    modality: 'face',
+    revokedAt: null,
+    deletedAt: null,
+  };
+  function setup(locale: 'en' | 'ja' = 'en', post?: () => Promise<Response>) {
+    const calls = { writes: 0, reads: 0 };
+    mount(async (url, init) => {
+      if (init?.method === 'POST') {
+        calls.writes++;
+        if (post) return post();
+        return json({ error: 'unexpected' }, 409);
+      }
+      calls.reads++;
+      if (url.includes('?')) return json({ consents: [current], nextCursor: null });
+      if (url.endsWith('/enrollments')) return json({ enrollments: [pending] });
+      return json({ consent: current });
+    }, locale);
+    return calls;
+  }
+  async function begin(name: string) {
+    await userEvent.click(await screen.findByRole('button', { name: receipt.id }));
+    await userEvent.click(await screen.findByRole('button', { name }));
+  }
+  it.each([
+    ['Activate sample enrollment sample', 'Confirm sample activation'],
+    ['Revoke enrollment sample', 'Confirm enrollment revocation'],
+    ['Delete enrollment sample', 'Confirm enrollment deletion'],
+  ])('requires a fresh receipt for %s after departure', async (name, confirm) => {
+    const calls = setup();
+    await begin(name);
+    const stale = screen.getByRole('button', { name: confirm });
+    const reads = calls.reads;
+    fireEvent(window, new Event('pagehide'));
+    fireEvent.click(stale);
+    fireEvent(window, new Event('pageshow'));
+    expect(calls).toEqual({ reads, writes: 0 });
+    expect(screen.queryByRole('button', { name: confirm })).toBeNull();
+    expect(
+      screen.getByText(/Refresh this receipt before changing enrollment sample/),
+    ).toBeVisible();
+    await userEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+    expect(await screen.findByRole('button', { name })).toBeEnabled();
+    expect(calls.reads).toBeGreaterThan(reads);
+    expect(calls.writes).toBe(0);
+  });
+  it('expires on a Japanese tab switch without a page transition', async () => {
+    const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(false);
+    try {
+      const calls = setup('ja');
+      await begin('見本で登録 sample を有効化');
+      hidden.mockReturnValue(true);
+      fireEvent(document, new Event('visibilitychange'));
+      hidden.mockReturnValue(false);
+      fireEvent(document, new Event('visibilitychange'));
+      expect(screen.getByText(/登録 sample の操作を続けるには/)).toBeVisible();
+      expect(screen.queryByRole('button', { name: '見本での有効化を確定' })).toBeNull();
+      expect(calls.writes).toBe(0);
+    } finally {
+      hidden.mockRestore();
+    }
+  });
+  it('preserves the uncertain outcome of a request sent before leaving', async () => {
+    let finish!: (value: Response) => void;
+    const deferred = new Promise<Response>((resolve) => {
+      finish = resolve;
+    });
+    const calls = setup('en', () => deferred);
+    await begin('Activate sample enrollment sample');
+    await userEvent.click(screen.getByRole('button', { name: 'Confirm sample activation' }));
+    fireEvent(window, new Event('pagehide'));
+    await act(async () => finish(json({ error: 'offline' }, 502)));
+    fireEvent(window, new Event('pageshow'));
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Sample activation for sample could not be confirmed',
+    );
+    expect(screen.queryByText(/You left before confirming/)).toBeNull();
+    expect(calls.writes).toBe(1);
+  });
+  it('keeps a cleanup warning but retires the old retry after leaving', async () => {
+    const calls = setup('en', async () => json({ error: 'artifact_cleanup_failed' }, 503));
+    await begin('Delete enrollment sample');
+    await userEvent.click(screen.getByRole('button', { name: 'Confirm enrollment deletion' }));
+    const retry = await screen.findByRole('button', { name: 'Retry cleanup for sample' });
+    fireEvent(window, new Event('pagehide'));
+    fireEvent(window, new Event('pageshow'));
+    fireEvent.click(retry);
+    expect(calls.writes).toBe(1);
+    expect(screen.queryByRole('button', { name: 'Retry cleanup for sample' })).toBeNull();
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      /cleanup for sample is incomplete.*Refresh/i,
+    );
+  });
+});
+
 describe('revoke one linked enrollment', () => {
   const target = 'enrollment/選択+%';
   const revokedAt = '2026-11-29T12:10:00Z';

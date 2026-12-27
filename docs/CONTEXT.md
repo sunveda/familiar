@@ -29,7 +29,9 @@ Repo: https://github.com/sunveda/familiar
 - **Auth:** stub tenancy only (`docs/auth-tenancy.md`). Production IdP / OIDC / JWT **blocked**
 - Safety rails required: consent records, enrollment scope, fail-closed family checks — see README + CONTRIBUTING
 
-## Current status (2026-12-26)
+## Current status (2026-12-27)
+
+- After [#147](https://github.com/sunveda/familiar/pull/147), leaving an individual activation, revocation or deletion prompt in the local demo requires a fresh receipt. An incomplete cleanup stays visible. Returning never resends an action. The English and Japanese demo checks covered Chromium and WebKit at 320 px.
 
 - After [#146](https://github.com/sunveda/familiar/pull/146), leaving the pending enrollment prompt clears an unsent confirmation. Refresh the receipt before starting again. A recorded creation must agree with the linked enrollment’s type, timestamps and lifecycle. Recovery after a validated response only rereads the receipt and list.
 
