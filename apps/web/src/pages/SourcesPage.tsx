@@ -10,6 +10,7 @@ import {
   type SourceRegistrant,
   type SourceSearch,
 } from '../review-navigation';
+import { observePageVisibility } from './pageVisibility';
 import { PendingRegistrations } from './PendingRegistrations';
 import {
   countRegistrations,
@@ -88,9 +89,20 @@ function Sources() {
   const results = useRef<HTMLUListElement>(null);
   const searchRefresh = useRef<{ item: HTMLLIElement | null } | null>(null);
   const mounted = useRef(false);
+  const visible = useRef(false);
+  const deliverOnReturn = useRef<(() => void) | undefined>(undefined);
   useLayoutEffect(() => {
     mounted.current = true;
+    const stop = observePageVisibility((active) => {
+      visible.current = active;
+      if (!active) return;
+      const deliver = deliverOnReturn.current;
+      deliverOnReturn.current = undefined;
+      deliver?.();
+    });
     return () => {
+      stop();
+      deliverOnReturn.current = undefined;
       mounted.current = false;
     };
   }, []);
@@ -217,9 +229,18 @@ function Sources() {
     readPage(status ? [] : [...anchors]);
   }
 
-  function confirmRegistration(ref: string, job: IngestJob) {
+  function confirmRegistration(ref: string, key: string, job: IngestJob) {
     // A response to an abandoned form cannot confirm a receipt to the guardian.
     if (!mounted.current) return;
+    if (!visible.current) {
+      // Keep the form busy and the retry key available if the guardian navigates away.
+      deliverOnReturn.current = () => confirmRegistration(ref, key, job);
+      return;
+    }
+    if (pendingRegistrations.get(ref) !== key) {
+      setBusy(false);
+      return;
+    }
     pendingRegistrations.delete(ref);
     setSource('');
     setQuery(undefined);
@@ -234,7 +255,7 @@ function Sources() {
   async function findReceipt() {
     const ref = source.trim();
     const key = pendingRegistrations.get(ref);
-    if (busy || writing.current || !key) return;
+    if (!visible.current || busy || writing.current || !key) return;
     writing.current = true;
     setBusy(true);
     setShowPending(false);
@@ -242,11 +263,7 @@ function Sources() {
     setNotice(undefined);
     try {
       const job = await ingest.findRegistration(ref, key);
-      if (pendingRegistrations.get(ref) !== key) {
-        if (mounted.current) setBusy(false);
-        return;
-      }
-      confirmRegistration(ref, job);
+      confirmRegistration(ref, key, job);
     } catch (cause) {
       if (!mounted.current) return;
       setError({ cause });
@@ -257,7 +274,15 @@ function Sources() {
   }
 
   async function save(target?: IngestJob) {
-    if (busy || writing.current || needsRead || !currentPage || (!target && !validSource)) return;
+    if (
+      !visible.current ||
+      busy ||
+      writing.current ||
+      needsRead ||
+      !currentPage ||
+      (!target && !validSource)
+    )
+      return;
     writing.current = true;
     setBusy(true);
     setError(undefined);
@@ -284,7 +309,7 @@ function Sources() {
         const key = pendingRegistrations.get(ref) ?? crypto.randomUUID();
         pendingRegistrations.set(ref, key);
         const job = await ingest.register(ref, key);
-        confirmRegistration(ref, job);
+        confirmRegistration(ref, key, job);
         return;
       }
     } catch (cause) {
