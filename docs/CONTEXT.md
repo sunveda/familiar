@@ -31,6 +31,8 @@ Repo: https://github.com/sunveda/familiar
 
 ## Current status (2026-12-28)
 
+- After [#158](https://github.com/sunveda/familiar/pull/158), a changed lesson closes its profile form and offers a new source read. A failed read keeps the action blocked. A successful read still requires the guardian to choose again.
+
 - After [#157](https://github.com/sunveda/familiar/pull/157), the demo checks the selected lesson reference and registrant against the current ingest row before queueing. A changed lesson requires a fresh selection. The web client checks the original selection on receipt lookup too.
 - After [#156](https://github.com/sunveda/familiar/pull/156), interrupted conversions reopen only for the original lesson reference and registrant within the same guardian context. Older attempts without that information prompt a review queue check.
 - After [#155](https://github.com/sunveda/familiar/pull/155), a conversion receipt received while its source row is filtered out or refreshing stays recoverable. Showing the row again preserves focus in the active filter.

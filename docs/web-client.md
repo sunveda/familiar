@@ -194,6 +194,8 @@ Leaving the tab clears an unsent profile choice. When you return, check the upda
 
 The form sends a fingerprint of the lesson ID, reference and registering guardian with the selected enrollment. The service checks the current ingest record before queueing. If the lesson changed, refresh the list and check the lesson before choosing a parent again. The client also checks the fingerprint on both new and recovered receipts. A receipt from an older server without that information cannot confirm this selection. Check the queue before starting another submission.
 
+If the service reports a changed lesson, the profile form closes. Choose **Refresh lesson sources** to reload the current list. Check the new reference and registrant before choosing a parent again. If that read fails, the list stays hidden. Use **Refresh** above the list to try again. Refreshing does not submit a conversion.
+
 Pending conversion attempts belong to the current review service, family, guardian, source ID, exact lesson reference and registering guardian. If a different lesson reuses an ID, choose a profile afresh. Returning to the original row can still recover its receipt. The tab uses a SHA-256 digest of those fields for matching so the storage key does not contain the lesson URL. This does not prove the source is authentic. The retry key and selected enrollment ID remain in tab storage until resolved.
 
 If an older attempt lacks the lesson details, check the review queue before submitting again. The form will not reuse that attempt. Open the demo on localhost or HTTPS for browser support.

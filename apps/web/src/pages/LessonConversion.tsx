@@ -55,10 +55,12 @@ function focusOnOpen(node: HTMLFieldSetElement | null) {
 
 export function LessonConversion({
   source,
+  refresh,
   disabled,
   openJob,
 }: {
   source: IngestJob;
+  refresh?: () => void;
   disabled: boolean;
   openJob?: (id: string, targetEnrollmentId: string) => void;
 }) {
@@ -75,6 +77,9 @@ export function LessonConversion({
   }>();
   const [opening, setOpening] = useState(false);
   const [failed, setFailed] = useState(false);
+  const [changed, setChanged] = useState(false);
+  // Each successful list read supplies fresh rows. Filters keep the same objects.
+  useLayoutEffect(() => setChanged(false), [source]);
   const open = selection?.identity === identity;
   async function choose() {
     setOpening(true);
@@ -89,6 +94,15 @@ export function LessonConversion({
       setOpening(false);
     }
   }
+  if (changed)
+    return (
+      <>
+        <p role="alert">{t('error.conversion_source_changed')}</p>
+        <button type="button" disabled={!refresh} onClick={refresh}>
+          {t('sources.refreshLesson')}
+        </button>
+      </>
+    );
   return (
     <>
       <button
@@ -110,6 +124,10 @@ export function LessonConversion({
           openJob={openJob}
           sourceId={source.id}
           digest={selection.digest}
+          rejectSource={() => {
+            setSelection(undefined);
+            setChanged(true);
+          }}
           disabled={disabled}
           close={() => {
             setSelection(undefined);
@@ -127,6 +145,7 @@ function ConversionForm({
   sourceId,
   disabled,
   close,
+  rejectSource,
   openJob,
 }: {
   slot: string;
@@ -134,6 +153,7 @@ function ConversionForm({
   sourceId: string;
   disabled: boolean;
   close: () => void;
+  rejectSource: () => void;
   openJob?: (id: string, targetEnrollmentId: string) => void;
 }) {
   const { t } = useI18n();
@@ -246,8 +266,9 @@ function ConversionForm({
     busy.current = true;
     setSending(true);
     setError(undefined);
+    let write: Attempt | undefined;
     try {
-      const write = attempt ?? { target: target.trim(), key: crypto.randomUUID() };
+      write = attempt ?? { target: target.trim(), key: crypto.randomUUID() };
       setAttempt(write);
       remember(slot, write);
       const job = await client.queueConversion(sourceId, write.target, write.key, digest);
@@ -255,7 +276,12 @@ function ConversionForm({
     } catch (cause) {
       // The service replays a successful receipt before evaluating a fresh refusal.
       if (cause instanceof ApiError && [400, 401, 403, 404, 409, 413, 415].includes(cause.status)) {
-        if (cause.code === 'conversion_source_changed') setChoice('');
+        if (cause.status === 409 && cause.code === 'conversion_source_changed') {
+          // The form will unmount. Retire only the rejected write, never a later one.
+          if (write && readAttempt(slot)?.key === write.key) remember(slot, null);
+          rejectSource();
+          return;
+        }
         setAttempt(null);
       }
       setError({ cause });
