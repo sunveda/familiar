@@ -247,7 +247,16 @@ test('the published guardian API contract describes the running HTTP service', a
         }));
         await check(path, url, 500, headers, 'post', body);
         unavailableAudit.mock.restore();
+        await check(path, url, 401, {});
+        await check(path, url, 400, owner);
+        await check(path, url + '?key=demo', 400, headers);
+        await check(path, url, 404, headers);
         const receipt = await check(path, url, 201, headers, 'post', body);
+        assert.deepEqual(await check(path, url, 200, headers), receipt);
+        await check(path, action('other'), 404, headers);
+        await check(path, url, 404, { ...headers, 'x-guardian-id': 'different' });
+        await check(path, url, 404, { ...headers, 'x-family-id': 'different' });
+        await check(path, url, 404, { ...headers, 'idempotency-key': 'different' });
         assert.equal(receipt.ingestJobId, source.id);
         assert.equal(receipt.targetEnrollmentId, selected);
         await check(
@@ -259,6 +268,8 @@ test('the published guardian API contract describes the running HTTP service', a
         );
         assert.equal(store.getJob(receipt.jobId)?.status, 'cancelled');
         ingestSources.delete(source.id);
+        assert.deepEqual(await check(path, url, 200, headers), receipt);
+        assert.equal(store.getJob(receipt.jobId)?.status, 'cancelled');
         assert.deepEqual(await check(path, url, 201, headers, 'post', body), receipt);
         await check(
           path,

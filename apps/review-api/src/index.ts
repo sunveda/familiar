@@ -30,6 +30,7 @@ import {
   revokeConsentInStore,
   revokeEnrollmentInStore,
 } from './flow';
+import { requestResourceId } from './request-id';
 import { queueStagedSource, type IngestLookup } from './queue-staged-source';
 import { prepareDemoReview } from './prepare-demo-review';
 import { jobActivity } from './job-activity';
@@ -341,6 +342,21 @@ export function createRouter(
       id = decodeURIComponent(encodedId!);
     } catch {
       json(res, 400, { error: 'invalid_resource_id' });
+      return;
+    }
+
+    if (method === 'GET' && collection === 'ingest-jobs' && action === 'conversions') {
+      res.setHeader('Cache-Control', 'private, no-store');
+      const key = requestResourceId('convert', req, ctx, true);
+      if (new URLSearchParams(req.url?.slice(url.length)).size) {
+        json(res, 400, { error: 'invalid_receipt_query' });
+      } else if (!key) {
+        json(res, 400, { error: 'invalid_idempotency_key' });
+      } else {
+        const receipt = store.conversionReceipts.get(key);
+        if (receipt && receipt.ingestJobId === id) json(res, 200, receipt);
+        else json(res, 404, { error: 'not_found' });
+      }
       return;
     }
 

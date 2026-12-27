@@ -64,7 +64,11 @@ export const en = {
   'sources.queueSending': 'Queuing…',
   'sources.retryQueue': 'Retry the same request',
   'sources.queueUnknown':
-    'The queue receipt is unconfirmed. Retry to recover the original receipt for this selection.',
+    'The queue receipt is unconfirmed. Check for the original receipt without submitting another request to queue a job.',
+  'sources.findQueue': 'Find conversion receipt',
+  'sources.checkQueue': 'Checking for the original receipt…',
+  'error.conversion_receipt_missing':
+    'No matching receipt was found. The original request may still be processing. Check again or retry the same request.',
   'sources.queueReceipt': 'Demo job {job} was queued for source {source} with enrollment {target}.',
   'sources.close': 'Close',
   'error.convert_refused':
@@ -538,7 +542,11 @@ export const ja: Record<MessageKey, string> = {
   'sources.queueSending': '予約中…',
   'sources.retryQueue': '同じリクエストを再送する',
   'sources.queueUnknown':
-    '変換の受付を確認できませんでした。同じリクエストを再送して受付結果を確認してください。',
+    '変換の受付を確認できませんでした。再送せずに元の受付結果を確認できます。',
+  'sources.findQueue': '変換の受付結果を確認',
+  'sources.checkQueue': '元の受付結果を確認中…',
+  'error.conversion_receipt_missing':
+    '一致する受付結果が見つかりませんでした。処理中の可能性があります。もう一度確認するか、同じリクエストを再送してください。',
   'sources.queueReceipt':
     '教材 {source} を登録 {target} で変換するデモジョブ {job} を受け付けました。',
   'sources.close': '閉じる',

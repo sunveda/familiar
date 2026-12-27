@@ -28,6 +28,8 @@ Send `POST /v1/ingest-jobs/{id}/conversions` to the local review service with th
 
 A successful submission returns HTTP 201 with `jobId`, `ingestJobId`, `targetEnrollmentId` and the original `queued` status. Retry an interrupted submission with the same key, source and target to recover its receipt. Read `GET /v1/families/{familyId}/jobs/{jobId}` for the current state, including cancellation after withdrawal.
 
+For read-only recovery, send `GET /v1/ingest-jobs/{id}/conversions` with the original `Idempotency-Key`, family and guardian headers. Send no query parameters or body. HTTP 200 returns the original private, uncached receipt. Check the source and target against the interrupted request. A different guardian, family, source or key gets the same 404 as a missing record. The in-memory receipt can disappear on restart, and an in-flight write might not have recorded it yet. This lookup creates no job, calls no ingest service and does not establish current eligibility.
+
 ### Prepare a queued lesson for guardian review
 
 Use the conversion `jobId` returned by the queue call. The family list and job detail include `canPrepareDemoReview: true` on queued lessons eligible for preparation. Send an empty `POST /families/{familyId}/jobs/{jobId}/prepare-demo-review` with the same family and guardian headers. This route is relative to the review service root. The job's existing queue receipt ties it to the staged source.

@@ -1483,6 +1483,96 @@
             }
           }
         }
+      },
+      "get": {
+        "operationId": "findConversionReceipt",
+        "summary": "Read the original conversion receipt without queuing a job.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Opaque ingest job identifier encoded as a single path segment.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "description": "One key per affirmative action, scoped to the claimed guardian and family. Reuse it for a retry during this demo process.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Historical queue receipt. Read job details separately to check current status.",
+            "headers": {
+              "Cache-Control": {
+                "description": "Queue receipts are private.",
+                "schema": {
+                  "type": "string",
+                  "enum": ["private, no-store"]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConversionQueueReceipt"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid source ID or retry key, or unexpected query parameters.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["error"],
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "enum": [
+                        "invalid_resource_id",
+                        "invalid_idempotency_key",
+                        "invalid_receipt_query"
+                      ]
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/IdentityRequired"
+          },
+          "404": {
+            "description": "No matching receipt for this guardian, family, source and key in this demo process.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["error"],
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "enum": ["not_found"]
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/families/{familyId}/jobs/{jobId}/prepare-demo-review": {

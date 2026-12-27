@@ -1193,6 +1193,82 @@ const openConversion = async () => {
 
 describe('staged lesson conversion', () => {
   beforeEach(() => sessionStorage.clear());
+  it('recovers a lost conversion receipt without queueing again, keeping the key across misses and mismatches', async () => {
+    const keys: string[] = [];
+    const writes: string[] = [];
+    const base = queueServer(async (target, key) => {
+      writes.push(target);
+      keys.push(key);
+      throw Error('lost response');
+    });
+    const original = {
+      jobId: 'found-job',
+      ingestJobId: staged.id,
+      targetEnrollmentId: 'my-profile',
+      status: 'queued',
+    };
+    const replies = [
+      Response.json({ error: 'not_found' }, { status: 404 }),
+      Response.json({ ...original, ingestJobId: 'different' }),
+      Response.json({ ...original, targetEnrollmentId: 'other' }),
+      Response.json({ ...original, status: 'approved' }),
+      Response.json(original, { status: 201 }),
+      Response.json(original),
+    ];
+    const reads: unknown[] = [];
+    mount(async (url, init) => {
+      if (url !== queuePath || init?.method !== 'GET') return base(url, init);
+      keys.push(new Headers(init.headers).get('Idempotency-Key') ?? '');
+      reads.push([init.body, init.cache]);
+      return replies.shift()!;
+    });
+    await userEvent.type(await openConversion(), 'my-profile');
+    await userEvent.click(screen.getByRole('button', { name: 'Queue demo conversion' }));
+    const find = () => screen.findByRole('button', { name: 'Find conversion receipt' });
+    await userEvent.click(await find());
+    expect(await screen.findByRole('alert')).toHaveTextContent('No matching receipt');
+    for (let i = 0; i < 4; i++) {
+      await userEvent.click(await find());
+      expect(await screen.findByRole('alert')).toHaveTextContent('unexpected queue receipt');
+      expect(screen.queryByText(/found-job/)).toBeNull();
+    }
+    await userEvent.click(await find());
+    expect(await screen.findByText(/Demo job found-job was queued/)).toHaveFocus();
+    expect(writes).toEqual(['my-profile']);
+    expect(keys[0]).toBeTruthy();
+    expect(new Set(keys).size).toBe(1);
+    expect(reads).toEqual(Array(6).fill([undefined, 'no-store']));
+  });
+
+  it('blocks concurrent writes during receipt lookup and reuses the key after a miss', async () => {
+    const keys: string[] = [];
+    let finish!: (reply: Response) => void;
+    const base = queueServer(async (target, key) => {
+      keys.push(key);
+      if (keys.length === 1) throw Error('lost');
+      return queued(target);
+    });
+    mount(async (url, init) => {
+      if (url === queuePath && init?.method === 'GET')
+        return new Promise<Response>((resolve) => {
+          finish = resolve;
+        });
+      return base(url, init);
+    });
+    const field = await openConversion();
+    await userEvent.type(field, 'my-profile');
+    await userEvent.click(screen.getByRole('button', { name: 'Queue demo conversion' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Find conversion receipt' }));
+    const retry = screen.getByRole('button', { name: 'Retry the same request' });
+    expect(retry).toBeDisabled();
+    fireEvent.submit(field.closest('form')!);
+    expect(keys).toHaveLength(1);
+    await act(async () => finish(Response.json({ error: 'not_found' }, { status: 404 })));
+    await userEvent.click(retry);
+    await screen.findByText(/Demo job job-7 was queued/);
+    expect(keys).toEqual([keys[0], keys[0]]);
+  });
+
   it('expires unsent choices and ignores a previous visit’s late suggestions', async () => {
     let finish!: (response: Response) => void;
     let reads = 0;

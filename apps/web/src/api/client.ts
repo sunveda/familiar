@@ -171,6 +171,7 @@ export interface ReviewApiClient {
   withdrawReceipt(id: string): Promise<{ consent: ConsentRecordView; changes?: WithdrawalChanges }>;
   listReceiptEnrollments(id: string): Promise<EnrollmentView[]>;
   activeEnrollmentIds(): Promise<string[]>;
+  findConversionReceipt(sourceId: string, targetEnrollmentId: string, key: string): Promise<string>;
   queueConversion(sourceId: string, targetEnrollmentId: string, key: string): Promise<string>;
   listApprovedLessons(): Promise<ApprovedLesson[]>;
   listApprovedLessonsPage(cursor?: string, after?: RecordedPosition): Promise<ApprovedLessonPage>;
@@ -269,6 +270,30 @@ export function createReviewApiClient(opts: ClientOptions): ReviewApiClient {
   }
 
   const enc = encodeURIComponent;
+  async function conversionReceipt(
+    method: 'GET' | 'POST',
+    sourceId: string,
+    targetEnrollmentId: string,
+    key: string,
+  ) {
+    const { status, body } = await request(
+      method,
+      '/v1/ingest-jobs/' + enc(sourceId) + '/conversions',
+      { key, ...(method === 'POST' && { payload: { targetEnrollmentId } }) },
+    );
+    const receipt = body as Record<string, unknown> | null;
+    if (
+      status !== (method === 'POST' ? 201 : 200) ||
+      !receipt ||
+      receipt.ingestJobId !== sourceId ||
+      receipt.targetEnrollmentId !== targetEnrollmentId ||
+      receipt.status !== 'queued' ||
+      typeof receipt.jobId !== 'string' ||
+      !receipt.jobId.trim()
+    )
+      throw new ApiError(502, 'invalid_conversion_receipt', null);
+    return receipt.jobId;
+  }
   const scopedFamilyId = familyId.trim();
   const jobsPath = () => '/v1/families/' + enc(scopedFamilyId) + '/jobs';
 
@@ -714,27 +739,11 @@ export function createReviewApiClient(opts: ClientOptions): ReviewApiClient {
         )
         .map((row) => row.id);
     },
-    async queueConversion(sourceId, targetEnrollmentId, key) {
-      const { status, body } = await request(
-        'POST',
-        '/v1/ingest-jobs/' + enc(sourceId) + '/conversions',
-        {
-          key,
-          payload: { targetEnrollmentId },
-        },
-      );
-      const receipt = body as Record<string, unknown> | null;
-      if (
-        status !== 201 ||
-        !receipt ||
-        receipt.ingestJobId !== sourceId ||
-        receipt.targetEnrollmentId !== targetEnrollmentId ||
-        receipt.status !== 'queued' ||
-        typeof receipt.jobId !== 'string' ||
-        !receipt.jobId.trim()
-      )
-        throw new ApiError(502, 'invalid_conversion_receipt', null);
-      return receipt.jobId;
+    queueConversion(sourceId, targetEnrollmentId, key) {
+      return conversionReceipt('POST', sourceId, targetEnrollmentId, key);
+    },
+    findConversionReceipt(sourceId, targetEnrollmentId, key) {
+      return conversionReceipt('GET', sourceId, targetEnrollmentId, key);
     },
     async listApprovedLessons() {
       return (await readApprovedLessons()).lessons;

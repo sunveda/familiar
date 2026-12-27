@@ -31,6 +31,8 @@ Repo: https://github.com/sunveda/familiar
 
 ## Current status (2026-12-28)
 
+- After [#154](https://github.com/sunveda/familiar/pull/154), **Find conversion receipt** reads the original queue receipt with the same family, guardian, source and retry key. A missing or mismatched result preserves the pending request. The receipt records the original submission only.
+
 - After [#153](https://github.com/sunveda/familiar/pull/153), the review queue can match an exact source reference together with an enrollment. Refresh preserves a missing reference and shows no matches. Opening a job still checks the current source before preview.
 
 - After [#152](https://github.com/sunveda/familiar/pull/152), **Compare** opens all currently eligible approvals with the same reference. Returning restores the prior search. A fresh read removes ineligible rows and can leave the comparison empty.
