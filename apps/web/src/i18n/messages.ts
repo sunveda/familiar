@@ -21,6 +21,12 @@ export const en = {
   'approved.countHint':
     'Counts include all currently listed approvals with the same source reference, even outside the search dates.',
   'approved.count': '{total} approvals for this source',
+  'approved.compare': 'Compare',
+  'approved.compareJob': 'Compare approvals for the source of {id}',
+  'approved.compareHint':
+    'Showing every currently listed approval for this exact reference, including dates outside your filters.',
+  'approved.backToFilters': 'Back to my filters',
+  'approved.compareEmpty': 'No approvals for this reference are currently listed.',
   'approved.noMatch': 'No approved lessons match your search.',
   'approved.description': 'This catalog shows lesson details only. Playback is unavailable.',
   'approved.loading': 'Loading approved lessons…',
@@ -489,6 +495,12 @@ export const ja: Record<MessageKey, string> = {
   'approved.countHint':
     '同じ参照先で現在掲載されている承認済み教材を、検索期間外も含めて数えます。',
   'approved.count': '同じ参照先の承認数 {total}件',
+  'approved.compare': '比較',
+  'approved.compareJob': '比較対象はジョブ {id} と同じ参照先の承認',
+  'approved.compareHint':
+    'この参照先と完全に一致する掲載中の承認済み教材を、検索期間外も含めてすべて表示しています。',
+  'approved.backToFilters': '元の絞り込みに戻る',
+  'approved.compareEmpty': 'この参照先で現在掲載されている承認済み教材はありません。',
   'approved.noMatch': '検索条件に一致する承認済みの教材はありません。',
   'approved.description': 'この一覧には教材の情報のみ表示されます。動画や音声は再生できません。',
   'approved.loading': '承認済みの教材を読み込んでいます…',

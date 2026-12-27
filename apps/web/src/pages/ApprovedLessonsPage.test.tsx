@@ -951,3 +951,70 @@ it('recomputes repeated approvals on decision return and drops the filter on sea
   expect(screen.getByRole('checkbox')).not.toBeChecked();
   expect(screen.queryByText('2 approvals for this source')).toBeNull();
 });
+
+it('compares an exact source outside search dates and restores the local filters', async () => {
+  const same = { ...earlier, sourceRef: newest.sourceRef };
+  const near = {
+    jobId: 'library:math',
+    sourceRef: 'library:maths',
+    approvedAt: '2026-11-28T08:00:00Z',
+  };
+  const calls: string[] = [];
+  mount(async (url) => {
+    calls.push(url);
+    if (url === endpoint(familyId)) return response(familyId, [newest]);
+    if (url === allLessons) return catalog([newest, same, near]);
+    throw Error('Unexpected request');
+  });
+  await clickButton('Approved lessons');
+  await clickButton('Search all approved lessons');
+  await userEvent.type(screen.getByRole('searchbox'), 'recent');
+  fireEvent.change(screen.getByLabelText('Approved from (UTC)'), {
+    target: { value: '2026-11-30' },
+  });
+  await userEvent.click(screen.getByRole('checkbox'));
+  await clickButton('Compare approvals for the source of recent');
+  expect(screen.getByRole('button', { name: 'Back to my filters' })).toHaveFocus();
+  expect(screen.getByText('Matching lessons: 2 of 3')).toBeVisible();
+  expect(screen.getByText('older')).toBeVisible();
+  expect(screen.queryByText(near.sourceRef)).toBeNull();
+  await userEvent.selectOptions(screen.getByLabelText('Language'), 'ja');
+  await clickButton('元の絞り込みに戻る');
+  expect(screen.getByRole('searchbox')).toHaveFocus();
+  expect(screen.getByRole('searchbox')).toHaveValue('recent');
+  expect(screen.getByRole('checkbox')).toBeChecked();
+  expect(screen.getByLabelText('承認日（開始・UTC）')).toHaveValue('2026-11-30');
+  expect(screen.queryByText('older')).toBeNull();
+  expect(calls).toEqual([endpoint(familyId), allLessons]);
+  expect(JSON.stringify(localStorage)).not.toContain(newest.sourceRef);
+});
+
+it('refreshes comparison on decision return and removes the reference when no longer eligible', async () => {
+  const hide = visibility();
+  let reads = 0;
+  mount(async (url) => {
+    if (url === endpoint(familyId)) return response(familyId, [newest]);
+    if (url === allLessons)
+      return catalog(
+        [[newest, { ...earlier, sourceRef: newest.sourceRef }], [newest], [earlier]][reads++]!,
+      );
+    return Response.json({ error: 'job_not_found' }, { status: 404 });
+  });
+  await clickButton('Approved lessons');
+  await clickButton('Search all approved lessons');
+  await clickButton('Compare approvals for the source of recent');
+  await clickButton('View review decision for older');
+  await clickButton('Back to approved lessons');
+  await screen.findByText('recent');
+  expect(screen.getByRole('button', { name: 'Back to my filters' })).toHaveFocus();
+  expect(screen.queryByText('older')).toBeNull();
+  hide(true);
+  expect(screen.queryByText(newest.sourceRef)).toBeNull();
+  hide(false);
+  await screen.findByText('No approvals for this reference are currently listed.');
+  expect(screen.queryByRole('table')).toBeNull();
+  expect(document.body.textContent).not.toContain(newest.sourceRef);
+  await clickButton('Back to my filters');
+  expect(screen.getByText(earlier.sourceRef)).toBeVisible();
+  expect(reads).toBe(3);
+});
