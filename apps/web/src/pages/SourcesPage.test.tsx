@@ -170,6 +170,46 @@ describe('lesson sources', () => {
     },
   );
 
+  it.each(['registration', 'lookup'])(
+    'holds a hidden %s until the source form returns',
+    async (action) => {
+      const keys: string[] = [];
+      let reads = 0;
+      let finish!: (r: Response) => void;
+      mount(async (url, init) => {
+        if (url === firstPagePath) {
+          reads++;
+          return json({ familyId: family, jobs: [], nextCursor: null });
+        }
+        keys.push(new Headers(init?.headers).get('Idempotency-Key') ?? '');
+        if (action === 'lookup' && init?.method === 'POST') throw Error('interrupted');
+        return new Promise<Response>((resolve) => {
+          finish = resolve;
+        });
+      });
+      await screen.findByText('No lesson sources registered.');
+      const field = screen.getByLabelText('Source reference');
+      await userEvent.type(field, row.sourceRef);
+      await userEvent.click(screen.getByRole('button', { name: 'Register source' }));
+      if (action === 'lookup')
+        await userEvent.click(await screen.findByRole('button', { name: 'Find original receipt' }));
+      fireEvent(window, new Event('pagehide'));
+      await act(async () => finish(json({ job: row }, action === 'lookup' ? 200 : 201)));
+      expect(screen.queryByText(/Registration confirmed/)).toBeNull();
+      expect(field).toHaveValue(row.sourceRef);
+      expect(reads).toBe(1);
+      fireEvent(window, new Event('pageshow'));
+      fireEvent(document, new Event('visibilitychange'));
+      await waitFor(() =>
+        expect(screen.getByText('Registration confirmed for ingest_1.')).toHaveFocus(),
+      );
+      expect(field).toHaveValue('');
+      expect(reads).toBe(2);
+      expect(keys[0]).toBeTruthy();
+      expect(keys).toEqual(action === 'lookup' ? [keys[0], keys[0]] : [keys[0]]);
+    },
+  );
+
   it('keeps the original key when leaving a receipt lookup before its reply', async () => {
     const keys: string[] = [];
     let finish!: (r: Response) => void;
