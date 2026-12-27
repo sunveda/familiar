@@ -6,6 +6,8 @@
  * blocked — not an IdP/OIDC/JWT verifier. Family isolation: assertSameFamily.
  */
 
+import { createHash } from 'node:crypto';
+import { reviewSelection } from '../../../packages/shared/src/review-selection';
 import { isPastDecision, isStoppedConversion } from '../../../packages/shared/src/review-history';
 import guardianContract from '../../../api/openapi.json';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
@@ -125,7 +127,10 @@ function sendDecision(
   const fail = (status: number, error: string) =>
     json(res, status, versioned ? { error } : { error, jobId });
   let receiptKey: string | undefined;
-  if (versioned || keys !== undefined) {
+  const selections = req.headersDistinct['x-reviewed-job-sha256'];
+  const expected = selections?.[0];
+  let reviewedSha256: string | undefined;
+  if (versioned || keys !== undefined || selections !== undefined) {
     // Verify access to the requested job even when returning an earlier decision.
     const current = store.getJob(jobId);
     if (!current) return fail(404, 'not_found');
@@ -133,23 +138,32 @@ function sendDecision(
       return versioned ? fail(404, 'not_found') : fail(403, 'wrong_family');
     const key = keys?.[0];
     if (keys?.length !== 1 || !key || key.length > 128) return fail(400, 'invalid_idempotency_key');
+    if (selections && (selections.length !== 1 || !expected || !/^[a-f0-9]{64}$/.test(expected)))
+      return fail(400, 'invalid_review_selection');
+    reviewedSha256 = createHash('sha256').update(reviewSelection(current)).digest('hex');
     receiptKey = JSON.stringify([ctx.familyId, ctx.guardianId, key]);
   }
   const prior = receiptKey ? store.reviewReceipts.get(receiptKey) : undefined;
-  if (prior && (prior.job.id !== jobId || prior.decision !== decision)) {
+  if (
+    prior &&
+    (prior.job.id !== jobId ||
+      prior.decision !== decision ||
+      (expected && prior.reviewedSha256 !== expected))
+  ) {
     fail(409, 'idempotency_conflict');
     return;
   }
 
   let receipt = prior;
   if (!receipt) {
+    if (expected && reviewedSha256 !== expected) return fail(409, 'review_selection_changed');
     const decide = decision === 'approve' ? approveJob : rejectJob;
     const result = decide(store, jobId, nowIso(), ctx.guardianId, ctx.familyId);
     if (!result.ok) {
       fail(statusForFlowError(result.errorCode), result.errorCode);
       return;
     }
-    receipt = { decision, ...result.value };
+    receipt = { decision, reviewedSha256, ...result.value };
     if (receiptKey) store.reviewReceipts.set(receiptKey, receipt);
   }
   json(res, 200, {

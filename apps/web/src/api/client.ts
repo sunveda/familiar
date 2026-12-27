@@ -192,8 +192,8 @@ export interface ReviewApiClient {
   getJob(id: string): Promise<GuardianJobView>;
   getJobActivity(id: string): Promise<JobActivityEvent[]>;
   prepareDemoReview(job: GuardianJobView): Promise<void>;
-  approveJob(id: string, key: string): Promise<TransitionResult>;
-  rejectJob(id: string, key: string): Promise<TransitionResult>;
+  approveJob(id: string, key: string, reviewedSha256?: string): Promise<TransitionResult>;
+  rejectJob(id: string, key: string, reviewedSha256?: string): Promise<TransitionResult>;
   /** Media routes return 501 today; we never fabricate media. */
   getPreview(id: string): Promise<PreviewResult>;
   revokeEnrollment(id: string): Promise<Record<string, unknown>>;
@@ -217,7 +217,12 @@ export function createStubRequest(opts: ClientOptions) {
   return async function request(
     method: 'GET' | 'POST',
     path: string,
-    { key, preview = false, payload }: { key?: string; preview?: boolean; payload?: object } = {},
+    {
+      key,
+      preview = false,
+      payload,
+      reviewedSha256,
+    }: { key?: string; preview?: boolean; payload?: object; reviewedSha256?: string } = {},
   ) {
     if (!familyId.trim() || !guardianId.trim()) {
       // Fail closed on the client too; the server would answer 401 anyway.
@@ -231,6 +236,7 @@ export function createStubRequest(opts: ClientOptions) {
           'x-family-id': familyId,
           'x-guardian-id': guardianId,
           ...(key && { 'Idempotency-Key': key }),
+          ...(reviewedSha256 !== undefined && { 'X-Reviewed-Job-SHA256': reviewedSha256 }),
           ...(payload && { 'Content-Type': 'application/json' }),
         },
         ...(payload && { body: JSON.stringify(payload) }),
@@ -360,9 +366,11 @@ export function createReviewApiClient(opts: ClientOptions): ReviewApiClient {
     id: string,
     decision: 'approve' | 'reject',
     key: string,
+    reviewedSha256?: string,
   ): Promise<TransitionResult> {
     const { status, body } = await request('POST', jobsPath() + '/' + enc(id) + '/' + decision, {
       key,
+      reviewedSha256,
     });
     const receipt = body as Partial<TransitionResult> | null;
     const code = 'invalid_decision_receipt';
@@ -824,11 +832,11 @@ export function createReviewApiClient(opts: ClientOptions): ReviewApiClient {
       )
         throw new ApiError(502, 'invalid_preparation_receipt', null);
     },
-    approveJob(id, key) {
-      return decideJob(id, 'approve', key);
+    approveJob(id, key, reviewedSha256) {
+      return decideJob(id, 'approve', key, reviewedSha256);
     },
-    rejectJob(id, key) {
-      return decideJob(id, 'reject', key);
+    rejectJob(id, key, reviewedSha256) {
+      return decideJob(id, 'reject', key, reviewedSha256);
     },
     async getPreview(id) {
       const r = await request('GET', jobsPath() + '/' + enc(id) + '/preview', { preview: true });

@@ -31,6 +31,8 @@ Repo: https://github.com/sunveda/familiar
 
 ## Current status (2026-12-28)
 
+- After [#159](https://github.com/sunveda/familiar/pull/159), the demo checks the reviewed job before recording approval or rejection. If the lesson or enrollment changed, return to the queue and review it again. The original receipt remains available on an exact retry.
+
 - After [#158](https://github.com/sunveda/familiar/pull/158), a changed lesson closes its profile form and offers a new source read. A failed read keeps the action blocked. A successful read still requires the guardian to choose again.
 
 - After [#157](https://github.com/sunveda/familiar/pull/157), the demo checks the selected lesson reference and registrant against the current ingest row before queueing. A changed lesson requires a fresh selection. The web client checks the original selection on receipt lookup too.

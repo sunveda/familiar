@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -925,8 +926,51 @@ describe('guardian review', () => {
     expect(screen.getByText('Rejected')).toBeInTheDocument();
     expect(posts).toHaveLength(1);
     expect(new Headers(posts[0]?.headers).get('Idempotency-Key')).toBeTruthy();
+    expect(new Headers(posts[0]?.headers).get('X-Reviewed-Job-SHA256')).toBe(
+      createHash('sha256')
+        .update(
+          JSON.stringify([
+            job.id,
+            job.familyId,
+            job.kind,
+            job.requestedByGuardianId,
+            job.sourceRef,
+            job.targetEnrollmentId,
+            job.createdAt,
+            job.updatedAt,
+            job.status,
+            job.errorCode,
+          ]),
+        )
+        .digest('hex'),
+    );
+    expect(posts[0]?.body).toBeUndefined();
     await userEvent.click(screen.getByRole('button', { name: 'Back to queue' }));
     expect(await screen.findByText('No jobs are waiting for review.')).toBeInTheDocument();
+  });
+
+  it('requires another read after a changed approval and never sends the raw source', async () => {
+    let writes = 0;
+    mount(async (url, init) => {
+      if (url === pendingPath) return json({ familyId: 'family', jobs: [job], nextCursor: null });
+      if (url.endsWith('/job%2Fa')) return json(job);
+      if (url.endsWith('/preview'))
+        return json({ error: 'not_implemented', media: 'not_served', jobId: job.id }, 501);
+      if (url.endsWith('/approve') && init?.method === 'POST') {
+        writes++;
+        expect(new Headers(init.headers).get('X-Reviewed-Job-SHA256')).toMatch(/^[a-f0-9]{64}$/);
+        expect(JSON.stringify(init)).not.toContain(job.sourceRef);
+        return json({ error: 'review_selection_changed' }, 409);
+      }
+      throw Error(url);
+    });
+    await userEvent.click(await screen.findByRole('button', { name: job.id }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Approve demo job' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Confirm decision' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('different job');
+    expect(screen.queryByRole('button', { name: 'Approve demo job' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Reject demo job' })).toBeNull();
+    expect(writes).toBe(1);
   });
 
   it('withholds an unverified decision receipt and recovers by reading the current job', async () => {
