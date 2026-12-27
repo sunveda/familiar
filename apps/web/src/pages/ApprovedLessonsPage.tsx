@@ -129,8 +129,16 @@ function Catalog({
   const query = search?.query.trim();
   const range = utcWindow(search);
   const invalidRange = range.invalid;
+  // Count across all eligible jobs before applying the text and UTC filters.
+  const approvals = new Map<string, number>();
+  if (searching && page) {
+    for (const { sourceRef } of page.lessons) {
+      approvals.set(sourceRef, (approvals.get(sourceRef) ?? 0) + 1);
+    }
+  }
   const visible = searching
     ? page?.lessons.filter(({ jobId, sourceRef, approvedAt }) => {
+        if (search.repeatedOnly && (approvals.get(sourceRef) ?? 0) < 2) return false;
         if (query && !jobId.includes(query) && !sourceRef.includes(query)) return false;
         return range.includes(jobId, approvedAt);
       })
@@ -161,7 +169,7 @@ function Catalog({
           onClick={() => {
             returnToLesson.current = undefined;
             setResult(undefined);
-            setSearch(searching ? null : { query: '', from: '', through: '' });
+            setSearch(searching ? null : { query: '', from: '', through: '', repeatedOnly: false });
             if (searching) heading.current?.focus();
           }}
         >
@@ -195,6 +203,16 @@ function Catalog({
               onChange={(event) => updateSearch({ query: event.target.value })}
             />
           </label>
+          <label className="approval-filter">
+            <input
+              type="checkbox"
+              checked={search.repeatedOnly}
+              onChange={(event) => updateSearch({ repeatedOnly: event.target.checked })}
+              aria-describedby="approval-count-help"
+            />
+            {t('approved.repeatedOnly')}
+          </label>
+          <p id="approval-count-help">{t('approved.countHint')}</p>
           <DateFields
             kind="approved"
             dates={search}
@@ -232,7 +250,12 @@ function Catalog({
           <tbody>
             {visible.map((lesson) => (
               <tr key={lesson.jobId}>
-                <td>{lesson.sourceRef}</td>
+                <td>
+                  <span>{lesson.sourceRef}</span>
+                  {searching && (approvals.get(lesson.sourceRef) ?? 0) > 1 && (
+                    <div>{t('approved.count', { total: approvals.get(lesson.sourceRef)! })}</div>
+                  )}
+                </td>
                 <td>
                   {navigation ? (
                     <button
