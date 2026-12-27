@@ -348,12 +348,12 @@ function Sources() {
       ? item.sourceRef === term
       : !term || item.id.includes(term) || item.sourceRef.includes(term));
   const receiptOutsideList = notice && page && !page.jobs.some((row) => row.id === notice.job.id);
-  function sourceAction(item: IngestJob) {
+  function sourceAction(item: IngestJob, shown = true) {
     if (item.status === 'staged')
       return (
         <LessonConversion
           source={item}
-          disabled={disabled}
+          disabled={disabled || !shown}
           openJob={
             navigation
               ? (id, targetEnrollmentId) =>
@@ -711,7 +711,7 @@ function Sources() {
             <span>
               {item.id} · {t(`status.${item.status}`)}
             </span>
-            {sourceAction(item)}
+            {sourceAction(item, matches(item))}
           </li>
         ))}
       </ul>

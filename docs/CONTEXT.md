@@ -31,6 +31,7 @@ Repo: https://github.com/sunveda/familiar
 
 ## Current status (2026-12-28)
 
+- After [#155](https://github.com/sunveda/familiar/pull/155), a conversion receipt received while its source row is filtered out or refreshing stays recoverable. Showing the row again preserves focus in the active filter.
 - After [#154](https://github.com/sunveda/familiar/pull/154), **Find conversion receipt** reads the original queue receipt with the same family, guardian, source and retry key. A missing or mismatched result preserves the pending request. The receipt records the original submission only.
 
 - After [#153](https://github.com/sunveda/familiar/pull/153), the review queue can match an exact source reference together with an enrollment. Refresh preserves a missing reference and shows no matches. Opening a job still checks the current source before preview.

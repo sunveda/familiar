@@ -1357,6 +1357,53 @@ describe('staged lesson conversion', () => {
     expect(screen.getByRole('button', { name: 'Queue demo conversion' })).toBeDisabled();
   });
 
+  it.each(['submission', 'lookup'])(
+    'keeps a %s receipt recoverable while search hides its source',
+    async (action) => {
+      let finish!: (value: Response) => void;
+      const pending = new Promise<Response>((resolve) => {
+        finish = resolve;
+      });
+      const writes: string[] = [];
+      const api = queueServer(async (target, key) => {
+        writes.push(key);
+        if (action === 'lookup') throw Error('lost');
+        return pending;
+      });
+      mount(async (url, init) => {
+        if (url === listPath) return json({ familyId: family, jobs: [staged] });
+        if (url === queuePath && init?.method === 'GET') return pending;
+        return api(url, init);
+      });
+      await screen.findByText('staged/a · Staged');
+      await userEvent.click(screen.getByRole('button', { name: 'Search all sources' }));
+      await userEvent.type(await openConversion(), 'my-profile');
+      await userEvent.click(screen.getByRole('button', { name: 'Queue demo conversion' }));
+      if (action === 'lookup')
+        await userEvent.click(
+          await screen.findByRole('button', { name: 'Find conversion receipt' }),
+        );
+      const search = screen.getByRole('searchbox');
+      await userEvent.type(search, 'unrelated');
+      expect(screen.queryByRole('combobox', { name: 'Parent enrollment ID' })).toBeNull();
+      const reply = queued('my-profile');
+      await act(async () =>
+        finish(action === 'lookup' ? Response.json(await reply.json()) : reply),
+      );
+      const stored = () =>
+        Object.keys(sessionStorage).some((key) =>
+          key.startsWith('familiar.dev.pendingConversion.'),
+        );
+      expect(stored()).toBe(true);
+      expect(search).toHaveFocus();
+      await userEvent.clear(search);
+      expect(await screen.findByText(/Demo job job-7 was queued/)).toBeVisible();
+      expect(stored()).toBe(false);
+      expect(search).toHaveFocus();
+      expect(writes).toHaveLength(1);
+    },
+  );
+
   it('keeps a hidden receipt recoverable until the guardian returns', async () => {
     let finish!: (response: Response) => void;
     mount(

@@ -151,13 +151,16 @@ function ConversionForm({
     };
   }, [client, visit, attempt]);
   useEffect(() => {
-    if (jobId && visit !== null && active.current && !delivered.current) {
+    if (jobId && !disabled && visit !== null && active.current && !delivered.current) {
       delivered.current = true;
-      // Retire the key only once a mounted form has rendered the receipt.
+      // Search and refresh keep hidden rows mounted. Only retire a visible receipt.
       remember(slot, null);
-      receipt.current?.focus();
+      const focused = document.activeElement;
+      if (focused === document.body || receipt.current?.closest('form')?.contains(focused)) {
+        receipt.current?.focus();
+      }
     }
-  }, [jobId, slot, visit]);
+  }, [jobId, slot, visit, disabled]);
 
   useEffect(() => {
     if (error && !attempt) remember(slot, null);
