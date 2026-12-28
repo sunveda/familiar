@@ -1629,6 +1629,123 @@
         }
       }
     },
+    "/families/{familyId}/jobs/{jobId}/cancel": {
+      "post": {
+        "servers": [{ "url": "/", "description": "Local review service root" }],
+        "operationId": "cancelQueuedLesson",
+        "summary": "Cancel your queued synthetic lesson.",
+        "description": "Send an empty POST without query parameters. Only the requesting guardian can stop this queued conversion. Repeating the same cancellation returns the existing result. Other lessons, consent and enrollment stay unchanged.",
+        "parameters": [
+          {
+            "name": "familyId",
+            "in": "path",
+            "required": true,
+            "description": "Family ID encoded as a single path segment.",
+            "schema": { "type": "string", "minLength": 1 }
+          },
+          {
+            "name": "jobId",
+            "in": "path",
+            "required": true,
+            "description": "Conversion job ID from the queue receipt, encoded as a single path segment.",
+            "schema": { "type": "string", "minLength": 1 }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The requester cancelled this lesson.",
+            "headers": {
+              "Cache-Control": {
+                "description": "Guardian job metadata is private.",
+                "schema": { "const": "private, no-store" }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "job": {
+                      "allOf": [
+                        { "$ref": "#/components/schemas/GuardianJobDetail" },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "kind": { "const": "convert" },
+                            "status": { "const": "cancelled" },
+                            "errorCode": { "const": "requester_cancelled" }
+                          }
+                        }
+                      ]
+                    }
+                  },
+                  "required": ["job"],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid resource ID, query or request body.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "enum": ["invalid_resource_id", "invalid_cancel_query", "unexpected_body"]
+                    }
+                  },
+                  "required": ["error"],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": { "$ref": "#/components/responses/IdentityRequired" },
+          "403": {
+            "description": "The family does not match the caller.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": { "error": { "type": "string", "enum": ["wrong_family"] } },
+                  "required": ["error"],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No original queued lesson for this requester.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": { "error": { "type": "string", "enum": ["not_found"] } },
+                  "required": ["error"],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "This job has advanced or stopped for another reason.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": { "error": { "type": "string", "enum": ["illegal_job_status"] } },
+                  "required": ["error"],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/families/{familyId}/jobs/{jobId}/prepare-demo-review": {
       "post": {
         "servers": [
@@ -3109,6 +3226,7 @@
                   "enum": [
                     "convert_queued",
                     "convert_refused",
+                    "convert_cancelled",
                     "review_approved",
                     "review_rejected"
                   ]

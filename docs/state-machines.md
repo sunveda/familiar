@@ -74,6 +74,7 @@ stateDiagram-v2
 | `queued → running` | convert `/run` | kind convert, same family, status `queued` | `not_found`, `wrong_family`, `illegal_job_status` |
 | `running → needs_review` | convert `/complete` | status `running` | same |
 | `running → failed` | convert `/fail` | status `running`; default errorCode `convert_failed` | same |
+| `queued → cancelled` | review-api requester cancellation | same family and original requester of an unchanged staged conversion | A retry preserves the timestamp and single audit event. |
 | `queued\|running → cancelled` | convert `/cancel` | status `queued` or `running` | same |
 | `queued\|running\|needs_review → cancelled` | review-api consent withdrawal | same-family convert job targets an enrollment bound to the withdrawn consent | Other jobs keep their existing status |
 | `needs_review → approved \| rejected` | review-api `/approve`, `/reject` | job exists, same family, status `needs_review` | `not_found`, `wrong_family`, `illegal_job_status` |

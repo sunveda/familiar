@@ -584,6 +584,9 @@ function JobReview({
   backToSources?: () => void;
 }) {
   const { t } = useI18n();
+  const { settings } = useSettings();
+  const [confirmStop, setConfirmStop] = useState(false);
+  const cancellation = useRef<GuardianJobView | undefined>(undefined);
   const [job, setJob] = useState<GuardianJobView>();
   // A direct link supplies partial identity. Keep the full validated read for refreshes.
   const selection = useRef(listed);
@@ -630,6 +633,11 @@ function JobReview({
       if (origin) checkOrigin(origin, updated);
       if (selection.current) checkSelection(selection.current, updated);
       else selection.current = updated;
+      if (
+        cancellation.current &&
+        reviewSelection(cancellation.current) !== reviewSelection(updated)
+      )
+        throw new ApiError(502, 'invalid_cancellation_receipt', null);
       const known = decision.current;
       if (
         known &&
@@ -677,6 +685,7 @@ function JobReview({
       visit.current = request;
       setJob(undefined);
       setError(undefined);
+      setConfirmStop(false);
       setPreviewState('checking');
       setChoice(undefined);
       setAudit(undefined);
@@ -699,13 +708,16 @@ function JobReview({
     if (visit.current && visit.current !== start) setRefresh((n) => n + 1);
   }
 
-  async function prepare() {
+  const isRequester = job?.requestedByGuardianId === settings.guardianId.trim();
+  async function updateQueuedLesson(cancel: boolean) {
+    if (cancel !== confirmStop || (cancel && !isRequester)) return;
     const start = visit.current;
     if (!start || writing.current || readOnly || !job || !canPrepare(job)) return;
     writing.current = true;
     setBusy(true);
     try {
-      await client.prepareDemoReview(job);
+      if (cancel) cancellation.current = await client.cancelQueuedLesson(job);
+      else await client.prepareDemoReview(job);
       if (visit.current !== start) return;
       // Read again before showing any decision: consent could have changed in the meantime.
       setJob(undefined);
@@ -804,10 +816,29 @@ function JobReview({
             )}
           {!readOnly && !error && canPrepare(job) && (
             <>
-              <p>{t('review.prepareNote')}</p>
-              <button type="button" disabled={busy} onClick={prepare}>
-                {t('review.prepare')}
-              </button>
+              {confirmStop && isRequester ? (
+                <div role="group" aria-label={t('review.stopLesson')}>
+                  <p role="status">{t('review.stopNote')}</p>
+                  <button type="button" disabled={busy} onClick={() => setConfirmStop(false)}>
+                    {t('review.keepLesson')}
+                  </button>
+                  <button type="button" disabled={busy} onClick={() => updateQueuedLesson(true)}>
+                    {t('review.confirmStop')}
+                  </button>
+                </div>
+              ) : (
+                <>
+                  <p>{t('review.prepareNote')}</p>
+                  <button type="button" disabled={busy} onClick={() => updateQueuedLesson(false)}>
+                    {t('review.prepare')}
+                  </button>
+                  {isRequester && (
+                    <button type="button" disabled={busy} onClick={() => setConfirmStop(true)}>
+                      {t('review.stopLesson')}
+                    </button>
+                  )}
+                </>
+              )}
             </>
           )}
           {missingReceipt && !busy && !error && (
@@ -948,7 +979,8 @@ function cancellationReasonKey(job: GuardianJobView) {
   const hasReason =
     job.kind === 'convert' &&
     job.status === 'cancelled' &&
-    (code === 'consent_revoked' ||
+    (code === 'requester_cancelled' ||
+      code === 'consent_revoked' ||
       code === 'enrollment_revoked' ||
       code === 'enrollment_deletion_requested');
   return hasReason ? (`review.${code}` as const) : null;

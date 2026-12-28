@@ -35,7 +35,11 @@ import {
 } from './flow';
 import { requestResourceId } from './request-id';
 import { queueStagedSource, type IngestLookup } from './queue-staged-source';
-import { conversionProfile, createReviewPreparation } from './prepare-demo-review';
+import {
+  cancelQueuedLesson,
+  conversionProfile,
+  createReviewPreparation,
+} from './prepare-demo-review';
 import { jobActivity } from './job-activity';
 import { eligibleLessons, readApprovedLessons } from './approved-lessons';
 import { consentHistory } from './consent-history';
@@ -340,7 +344,9 @@ export function createRouter(
       return;
     }
 
-    const prepare = /^\/families\/([^/]+)\/jobs\/([^/]+)\/prepare-demo-review\/?$/.exec(url);
+    const prepare = /^\/families\/([^/]+)\/jobs\/([^/]+)\/(prepare-demo-review|cancel)\/?$/.exec(
+      url,
+    );
     if (method === 'POST' && prepare) {
       res.setHeader('Cache-Control', 'private, no-store');
       let familyId: string;
@@ -359,6 +365,16 @@ export function createRouter(
       req.once('data', () => json(res, 400, { error: 'unexpected_body' }));
       req.once('end', () => {
         if (res.writableEnded) return;
+        if (prepare[3] === 'cancel') {
+          if (new URLSearchParams(req.url?.slice(url.length)).size) {
+            json(res, 400, { error: 'invalid_cancel_query' });
+            return;
+          }
+          const result = cancelQueuedLesson(store, jobId, ctx);
+          if (result.ok) json(res, 200, { job: toJobView(result.job) });
+          else json(res, result.status, { error: result.error });
+          return;
+        }
         void prepareDemoReview(jobId, ctx).then(
           (result) => {
             if (result.ok) json(res, 200, { job: toJobView(result.job) });

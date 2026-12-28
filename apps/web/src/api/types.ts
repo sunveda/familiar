@@ -49,6 +49,7 @@ export interface ApprovedLessonPage {
 export const jobActivityKinds = [
   'convert_queued',
   'convert_refused',
+  'convert_cancelled',
   'review_approved',
   'review_rejected',
 ] as const;

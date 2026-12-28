@@ -2411,3 +2411,56 @@ describe('rechecking review lists on return', () => {
     },
   );
 });
+
+describe('cancel a queued lesson', () => {
+  it.each(['success', 'other guardian', 'wrong receipt', 'stale read'] as const)(
+    'checks the requester, confirmation and terminal receipt (%s)',
+    async (mode) => {
+      const selected =
+        mode === 'other guardian' ? { ...queued, requestedByGuardianId: 'other' } : queued;
+      const cancelled = {
+        ...queued,
+        status: 'cancelled',
+        errorCode: 'requester_cancelled',
+        canPrepareDemoReview: undefined,
+      };
+      const posts: string[] = [];
+      mount(async (url, init) => {
+        if (url === pendingPath) return json({ familyId: 'family', jobs: [], nextCursor: null });
+        if (url === queuePath) return json({ familyId: 'family', jobs: [selected] });
+        if (init?.method === 'POST') {
+          posts.push(url);
+          expect(init.body).toBeUndefined();
+          return json({
+            job:
+              mode === 'wrong receipt' ? { ...cancelled, sourceRef: 'library:other' } : cancelled,
+          });
+        }
+        return json(posts.length && mode !== 'stale read' ? cancelled : selected);
+      });
+      await openQueued();
+      await screen.findByRole('button', { name: 'Prepare demo for review' });
+      const action = () => screen.queryByRole('button', { name: 'Cancel queued lesson' });
+      if (mode === 'other guardian') {
+        expect(action()).not.toBeInTheDocument();
+        return;
+      }
+      await userEvent.click(action()!);
+      await userEvent.click(screen.getByRole('button', { name: 'Keep in queue' }));
+      expect(posts).toEqual([]);
+      await userEvent.click(action()!);
+      await userEvent.click(screen.getByRole('button', { name: 'Yes, cancel this lesson' }));
+      if (mode === 'success') await screen.findByText('The requester cancelled this lesson.');
+      else
+        expect(await screen.findByRole('alert')).toHaveTextContent(
+          'Could not verify the cancellation',
+        );
+      expect(posts).toEqual(['/api/families/family/jobs/job%2Fa/cancel']);
+      expect(action()).not.toBeInTheDocument();
+      expect(
+        screen.queryByRole('button', { name: 'Prepare demo for review' }),
+      ).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Approve demo job' })).not.toBeInTheDocument();
+    },
+  );
+});

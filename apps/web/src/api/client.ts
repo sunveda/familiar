@@ -195,6 +195,7 @@ export interface ReviewApiClient {
   ): Promise<{ jobs: GuardianJobView[]; nextCursor: string | null }>;
   getJob(id: string): Promise<GuardianJobView>;
   getJobActivity(id: string): Promise<JobActivityEvent[]>;
+  cancelQueuedLesson(job: GuardianJobView): Promise<GuardianJobView>;
   prepareDemoReview(job: GuardianJobView): Promise<void>;
   approveJob(id: string, key: string, reviewedSha256?: string): Promise<TransitionResult>;
   rejectJob(id: string, key: string, reviewedSha256?: string): Promise<TransitionResult>;
@@ -841,6 +842,30 @@ export function createReviewApiClient(opts: ClientOptions): ReviewApiClient {
           throw new ApiError(502, 'invalid_job_activity', null);
         return { id: event.id, kind: event.kind, at: event.at };
       });
+    },
+    async cancelQueuedLesson(selected) {
+      const code = 'invalid_cancellation_receipt';
+      if (
+        selected.requestedByGuardianId !== guardianId.trim() ||
+        selected.status !== 'queued' ||
+        !selected.canPrepareDemoReview
+      )
+        throw new ApiError(409, 'illegal_job_status', null);
+      const { status, body } = await request(
+        'POST',
+        '/families/' + enc(familyId.trim()) + '/jobs/' + enc(selected.id) + '/cancel',
+      );
+      const job = readJob((body as { job?: unknown } | null)?.job, selected.id, code);
+      if (
+        status !== 200 ||
+        Object.keys(body as object).length !== 1 ||
+        job.kind !== 'convert' ||
+        job.status !== 'cancelled' ||
+        job.errorCode !== 'requester_cancelled' ||
+        !sameJobIdentity(selected, job)
+      )
+        throw new ApiError(502, code, null);
+      return job;
     },
     async prepareDemoReview(selected) {
       const { status, body } = await request(
