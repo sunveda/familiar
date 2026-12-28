@@ -410,6 +410,9 @@ export const en = {
     'Reference client for the Familiar review API. Only guardians with explicit consent can have a parent voice and face applied to family content. The server enforces every consent rule; this app only shows what the server allows.',
   'home.progress': 'Family lesson progress',
   'home.check': 'Check family progress',
+  'home.changedLists': 'Show only lists with changed counts ({count})',
+  'home.changedListsHint':
+    'These totals changed between checks. A list can have different lessons even when its total stays the same. Open a list to check it now.',
   'home.clear': 'Hide summary',
   'home.suspended':
     'Family activity is suspended. Preparation and approval are paused. Approved lessons are hidden. You can still reject a review, cancel queued work, withdraw consent or remove an enrollment.',
@@ -1043,6 +1046,9 @@ export const ja: Record<MessageKey, string> = {
     'Familiar レビューAPIのリファレンスクライアントです。明示的な同意を得た保護者のみ、家族のコンテンツに親の声と顔を適用できます。同意ルールはすべてサーバーが強制し、このアプリはサーバーが許可した内容を表示するだけです。',
   'home.progress': '家族の教材の進捗',
   'home.check': '家族の進捗を確認',
+  'home.changedLists': '件数が変わった一覧のみ表示（{count}件）',
+  'home.changedListsHint':
+    '前回と件数が異なる一覧です。同じ件数でも教材が入れ替わることがあります。一覧を開いて現在の内容をご確認ください。',
   'home.clear': '進捗表示を閉じる',
   'home.suspended':
     '家族の利用は一時停止中です。教材の準備と承認はできません。承認済み教材は非表示です。レビューの却下、待機中の処理のキャンセル、同意の撤回、登録の削除は引き続き可能です。',
