@@ -543,6 +543,29 @@ test('summary covers all pages, ignores other families and excludes unverified a
   });
 });
 
+test('progress counts each repeated eligible reference once without disclosing references', async (t) => {
+  const store = fixture();
+  const sources = ['A', 'A', 'A', 'a', 'B', 'B', 'BB'];
+  for (const [i, source] of sources.entries()) {
+    const id = 'sample-' + i;
+    store.putJob(review(id, { sourceRef: 'library:' + source }));
+    approveJob(store, id, latest, owner, family);
+  }
+  const base = await serve(t, store);
+  const read = async () =>
+    (
+      await fetch(base + '/v1/families/' + encodeURIComponent(family) + '/review-summary', {
+        headers: { 'x-family-id': family, 'x-guardian-id': owner },
+      })
+    ).json();
+  const summary = await read();
+  assert.equal(summary.approved, 7);
+  assert.equal(summary.repeatedApprovalSources, 2);
+  assert.ok(!JSON.stringify(summary).includes('library:'));
+  store.suspendFamily(family);
+  assert.equal('repeatedApprovalSources' in (await read()), false);
+});
+
 test('a family guardian can hide one exact approval without changing consent, decision or another listing', async (t) => {
   const store = fixture();
   for (const id of ['one', 'two']) {
@@ -595,7 +618,9 @@ test('a family guardian can hide one exact approval without changing consent, de
     ['two'],
   );
   const read = async (path: string) => (await fetch(root + path, { headers })).json();
-  assert.equal((await read('/review-summary')).approved, 1);
+  const summary = await read('/review-summary');
+  assert.equal(summary.approved, 1);
+  assert.equal('repeatedApprovalSources' in summary, false);
   const detail = await read('/jobs/one');
   assert.equal(detail.catalogStatus, 'not_listed');
   assert.equal(detail.decisionAuditId, store.listAuditsByJob('one')[0]?.id);

@@ -29,6 +29,7 @@ const progressLists = [
   ['myCancellationOnly', 'home.cancelOnly', 'cancelOnly'],
   ['needsReview', 'home.pending', 'pending'],
   ['approved', 'home.approved', 'approved'],
+  ['repeatedApprovalSources', 'home.repeated', 'repeated'],
   ['pastDecisions', 'home.decided', 'decided'],
   ['stoppedConversions', 'home.stopped', 'stopped'],
 ] as const;
@@ -151,7 +152,9 @@ function FamilyProgress() {
           <div className="row" aria-live={changes ? 'off' : 'polite'}>
             {progressLists
               .filter(
-                ([key]) => key !== 'myCancellationOnly' || state.current.myCancellationOnly > 0,
+                ([key]) =>
+                  (key !== 'myCancellationOnly' && key !== 'repeatedApprovalSources') ||
+                  state.current[key] > 0,
               )
               .map(([key, label, list]) => (
                 <button key={key} type="button" onClick={() => navigation.openList(list)}>

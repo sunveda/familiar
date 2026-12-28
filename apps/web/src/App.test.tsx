@@ -141,6 +141,45 @@ describe('family progress', () => {
     expect(screen.queryByRole('button', { name: label })).toBeNull();
     expect(screen.getByRole('button', { name: 'Check family progress' })).toBeInTheDocument();
   });
+  it('opens one match per repeated reference based on fresh eligibility, with local comparison', async () => {
+    start();
+    const calls: string[] = [];
+    let reads = 0;
+    setup(async (url) => {
+      calls.push(url);
+      if (url === path + '/review-summary')
+        return Response.json({
+          ...summary,
+          ...(++reads === 2 ? {} : { repeatedApprovalSources: 2 }),
+        });
+      if (url !== path + '/approved-lessons') throw Error(url);
+      return Response.json({
+        familyId: summary.familyId,
+        media: 'not_served',
+        lessons: [
+          { jobId: 'recent', sourceRef: 'library:a', approvedAt: '2026-12-04T00:00:00Z' },
+          { jobId: 'solo', sourceRef: 'library:A', approvedAt: '2026-12-03T00:00:00Z' },
+          { jobId: 'older', sourceRef: 'library:a', approvedAt: '2026-12-02T00:00:00Z' },
+        ],
+      });
+    });
+    await choose('Check family progress');
+    const label = 'Sources approved more than once (2)';
+    await screen.findByRole('button', { name: label });
+    await choose('Refresh');
+    await screen.findByText(/Sources approved more than once .*decreased by 2/);
+    expect(screen.queryByRole('button', { name: label })).toBeNull();
+    await choose('Refresh');
+    await choose(label);
+    await screen.findByText('Matching lessons: 1 of 3');
+    expect(screen.getByRole('checkbox')).toBeChecked();
+    expect(screen.getByLabelText('Newest match per source')).toBeChecked();
+    expect(screen.queryByText('older')).toBeNull();
+    await choose('Compare approvals for the source of recent');
+    expect(screen.getByText('older')).toBeVisible();
+    expect(screen.queryByText('solo')).toBeNull();
+    expect(calls).toEqual([...Array(3).fill(path + '/review-summary'), path + '/approved-lessons']);
+  });
   it('opens only my cancellation-only lessons and removes the shortcut after a zero refresh', async () => {
     start();
     let reads = 0;
