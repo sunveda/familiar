@@ -1522,3 +1522,92 @@ it('allows cancellation but blocks hide during a read and discards a late respon
   expect(screen.queryByText('Another guardian requested this lesson.')).toBeNull();
   expect(screen.getByText('Did I request this lesson?')).toBeEnabled();
 });
+
+async function uncertainHide(
+  detail: () => Promise<Response>,
+  reload: 'failed' | 'stale' | 'absent' = 'absent',
+) {
+  const calls: string[] = [];
+  mount(async (url, init) => {
+    calls.push((init?.method ?? 'GET') + ' ' + url);
+    if (init?.method === 'POST') throw new Error('lost response');
+    if (url === endpoint(familyId)) {
+      if (calls.length === 1 || reload === 'stale') return response(familyId, [newest]);
+      if (reload === 'failed' && calls.length === 3) throw new Error('reload failed');
+      return response(familyId, [earlier]);
+    }
+    if (url.endsWith('/jobs/recent')) return detail();
+    throw Error(url);
+  });
+  await clickButton('Approved lessons');
+  await clickButton('Hide lesson recent');
+  await clickButton('Yes, hide this lesson');
+  await screen.findByText('Check listing for recent');
+  expect(calls).toHaveLength(3);
+  return calls;
+}
+
+it('checks the original listing after a lost hide response and failed page read without resubmitting', async () => {
+  const hide = visibility();
+  let changes: Record<string, unknown> = { catalogStatus: 'not_listed' };
+  const calls = await uncertainHide(async () => comparisonDecision(newest, changes), 'failed');
+  await clickButton('Check listing for recent');
+  await screen.findByText(/absent from the approved catalog/);
+  expect(screen.queryByText(/Lesson recent is hidden/)).toBeNull();
+  expect(document.body.textContent).not.toContain('private-');
+  changes = {};
+  await clickButton('Check listing for recent');
+  await screen.findByText(/was in the approved catalog/);
+  expect(calls.filter((c) => c.startsWith('POST'))).toHaveLength(1);
+  expect(calls.slice(3)).toHaveLength(2);
+  hide(true);
+  expect(screen.queryByText(/approved catalog at the last check/)).toBeNull();
+  hide(false);
+  await screen.findByText(earlier.sourceRef);
+  expect(screen.queryByText('Check listing for recent')).toBeNull();
+});
+
+it.each([
+  { sourceRef: 'library:other' },
+  { updatedAt: earlier.approvedAt },
+  { decisionAuditId: undefined, catalogStatus: 'not_listed' },
+  { familyId: 'other' },
+])('refuses a mismatched decision after an uncertain hide %o', async (changes) => {
+  const calls = await uncertainHide(async () => comparisonDecision(newest, changes));
+  await clickButton('Check listing for recent');
+  await screen.findByText(/Could not verify this approval/);
+  expect(screen.queryByText(/approved catalog at the last check/)).toBeNull();
+  expect(calls.filter((c) => c.startsWith('POST'))).toHaveLength(1);
+});
+
+it('withholds a refreshed row contradicted by the exact listing check', async () => {
+  const calls = await uncertainHide(
+    async () => comparisonDecision(newest, { catalogStatus: 'not_listed' }),
+    'stale',
+  );
+  await clickButton('Check listing for recent');
+  await screen.findByText(/absent from the approved catalog/);
+  expect(screen.queryByText('Hide lesson recent')).toBeNull();
+  expect(calls.filter((c) => c.startsWith('POST'))).toHaveLength(1);
+});
+
+it('ignores a late listing response after leaving the tab', async () => {
+  const hide = visibility();
+  let finish!: () => void;
+  const wait = new Promise<void>((resolve) => {
+    finish = resolve;
+  });
+  const calls = await uncertainHide(async () => {
+    await wait;
+    return comparisonDecision(newest, { catalogStatus: 'not_listed' });
+  }, 'stale');
+  await clickButton('Check listing for recent');
+  await clickButton('Check listing for recent');
+  expect(calls).toHaveLength(4);
+  hide(true);
+  hide(false);
+  await screen.findByText('Hide lesson recent');
+  await act(async () => finish());
+  expect(screen.queryByText(/approved catalog at the last check/)).toBeNull();
+  expect(screen.getByText('Hide lesson recent')).toBeVisible();
+});

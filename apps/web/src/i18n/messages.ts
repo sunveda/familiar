@@ -39,7 +39,9 @@ export const en = {
   'approved.confirmHide': 'Yes, hide this lesson',
   'approved.hidden': 'Lesson {id} is hidden from the family catalog.',
   'approved.unconfirmed':
-    'Could not confirm the change. Check the refreshed list before trying again.',
+    'Could not confirm the change. Checking the listing will not send another request to hide the lesson.',
+  'approved.checkListing': 'Check listing for {id}',
+  'approved.listingFailed': 'Could not verify this approval. Check the listing again.',
   'activity.lesson_hidden': 'Lesson hidden from catalog',
   'approved.count': '{total} approvals for this source',
   'approved.compare': 'Compare',
@@ -631,7 +633,10 @@ export const ja: Record<MessageKey, string> = {
   'approved.otherRequest': '別の保護者が依頼した教材です。',
   'approved.confirmHide': 'はい、この教材を非表示にします',
   'approved.hidden': '教材 {id} を家族の一覧から非表示にしました。',
-  'approved.unconfirmed': '変更を確認できませんでした。再度試す前に更新後の一覧をご確認ください。',
+  'approved.unconfirmed':
+    '変更を確認できませんでした。掲載状況を確認しても非表示の依頼は再送されません。',
+  'approved.checkListing': '{id} の掲載状況を確認',
+  'approved.listingFailed': 'この承認を確認できませんでした。掲載状況を再度確認してください。',
   'activity.lesson_hidden': '教材を一覧から非表示にしました',
   'approved.count': '同じ参照先の承認数 {total}件',
   'approved.compare': '比較',

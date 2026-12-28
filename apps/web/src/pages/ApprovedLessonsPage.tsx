@@ -30,19 +30,72 @@ export function ApprovedLessonsPage() {
   );
 }
 
-async function currentApproval(client: ReviewApiClient, lesson: ApprovedLesson) {
+async function approvalDetails(client: ReviewApiClient, lesson: ApprovedLesson) {
   // getJob verifies family, job ID and the metadata-only response shape.
   const job = await client.getJob(lesson.jobId);
   if (
     job.kind !== 'convert' ||
     job.status !== 'approved' ||
-    job.catalogStatus !== 'listed' ||
+    !job.catalogStatus ||
+    !job.decisionAuditId ||
     job.sourceRef !== lesson.sourceRef ||
     job.updatedAt !== lesson.approvedAt ||
     !job.targetEnrollmentId?.trim()
   )
     throw new Error('Unverified approval');
   return job;
+}
+
+async function currentApproval(client: ReviewApiClient, lesson: ApprovedLesson) {
+  const job = await approvalDetails(client, lesson);
+  if (job.catalogStatus !== 'listed') throw new Error('Unlisted approval');
+  return job;
+}
+
+function CheckListing({
+  client,
+  lesson,
+  onChecked,
+}: {
+  client: ReviewApiClient;
+  lesson: ApprovedLesson;
+  onChecked: (listed: boolean) => void;
+}) {
+  const { t } = useI18n();
+  const [state, setState] = useState<'reading' | 'failed' | 'listed' | 'not_listed'>();
+  const active = useRef(false);
+  useEffect(() => {
+    active.current = true;
+    return () => {
+      active.current = false;
+    };
+  }, []);
+  async function check() {
+    if (document.hidden || state === 'reading') return;
+    setState('reading');
+    try {
+      const job = await approvalDetails(client, lesson);
+      if (!active.current || document.hidden) return;
+      setState(job.catalogStatus);
+      onChecked(job.catalogStatus === 'listed');
+    } catch {
+      if (active.current && !document.hidden) setState('failed');
+    }
+  }
+  return (
+    <div className="approval-check">
+      <p role="alert">{t('approved.unconfirmed')}</p>
+      <button type="button" aria-disabled={state === 'reading'} onClick={check}>
+        {t('approved.checkListing', { id: lesson.jobId })}
+      </button>
+      <div role="status">
+        {state === 'reading' && t('approved.readingRequester')}
+        {state === 'failed' && t('approved.listingFailed')}
+        {state === 'listed' && t('review.listed')}
+        {state === 'not_listed' && t('review.notListed')}
+      </div>
+    </div>
+  );
 }
 
 function HideActions({
@@ -185,7 +238,7 @@ function Catalog({
   const [selectedLesson, setSelectedLesson] = useState<ApprovedLesson>();
   const [busy, setBusy] = useState(false);
   const writing = useRef(false);
-  const [outcome, setOutcome] = useState<{ hidden?: string }>();
+  const [outcome, setOutcome] = useState<{ hidden: string } | { uncertain: ApprovedLesson }>();
   const reload = useRef<(() => void) | undefined>(undefined);
   const hiddenIds = useRef(new Set<string>());
   const question = useRef<HTMLHeadingElement>(null);
@@ -208,7 +261,7 @@ function Catalog({
       hiddenIds.current.add(selectedLesson.jobId);
       if (reload.current) setOutcome({ hidden: selectedLesson.jobId });
     } catch {
-      if (reload.current) setOutcome({});
+      if (reload.current) setOutcome({ uncertain: selectedLesson });
     } finally {
       writing.current = false;
       setBusy(false);
@@ -412,13 +465,34 @@ function Catalog({
   return (
     <>
       <p>{t('approved.description')}</p>
-      {outcome &&
-        page &&
-        (outcome.hidden ? (
-          <p role="status">{t('approved.hidden', { id: outcome.hidden })}</p>
-        ) : (
-          <p role="alert">{t('approved.unconfirmed')}</p>
-        ))}
+      {outcome && 'hidden' in outcome && page && (
+        <p role="status">{t('approved.hidden', { id: outcome.hidden })}</p>
+      )}
+      {outcome && 'uncertain' in outcome && result && (
+        <CheckListing
+          client={client}
+          lesson={outcome.uncertain}
+          onChecked={(listed) => {
+            if (!page) return;
+            // Absence on a single page says nothing about the remaining pages.
+            const selected = outcome.uncertain;
+            const row = page.lessons.find((item) => item.jobId === selected.jobId);
+            if (
+              row
+                ? !listed ||
+                  row.approvedAt !== selected.approvedAt ||
+                  row.sourceRef !== selected.sourceRef
+                : searching && listed
+            ) {
+              setResult((previous) =>
+                previous === page
+                  ? { error: new ApiError(502, 'invalid_approved_lessons', null) }
+                  : previous,
+              );
+            }
+          }}
+        />
+      )}
       <div className="row">
         <button
           type="button"
