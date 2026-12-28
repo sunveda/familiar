@@ -1616,6 +1616,43 @@ describe('starting a pending enrollment from its consent receipt', () => {
     expect(screen.queryByRole('button', { name: 'Start demo enrollment' })).toBeNull();
   });
 
+  it.each([
+    { policyVersion: 'revised' },
+    { grantedAt: '2026-01-01T00:00:00.000001Z' },
+    { scopes: [...eligible.scopes, 'guardian_preview'] },
+    { scopes: ['voice_enrollment'] },
+  ])('shows the new grant without confirming the original enrollment for %j', async (change) => {
+    let writes = 0;
+    mount(async (url, init) => {
+      if (url.includes('?')) return json({ consents: [eligible], nextCursor: null });
+      if (init?.method === 'POST') {
+        writes++;
+        return json({ enrollment: item }, 201);
+      }
+      if (url.endsWith(target))
+        return json({ consent: writes ? { ...eligible, ...change } : eligible });
+      return json({ enrollments: writes ? [item] : [] });
+    });
+    await selectReceipt();
+    await userEvent.click(screen.getByRole('button', { name: 'Start demo enrollment' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Create pending enrollment' }));
+    expect(await screen.findByText(/The consent details changed after/)).toHaveFocus();
+    expect(screen.queryByText(/Enrollment linked/)).toBeNull();
+    expect(
+      screen.queryByRole('button', {
+        name: /Start demo enrollment|Activate sample enrollment|Retry the same/,
+      }),
+    ).toBeNull();
+    expect(screen.getByRole('button', { name: 'Revoke enrollment enrollment-1' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Delete enrollment enrollment-1' })).toBeEnabled();
+    await userEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+    expect(await screen.findByText('enrollment-1')).toBeVisible();
+    expect(screen.queryByText(/The consent details changed after/)).toBeNull();
+    if ('policyVersion' in change)
+      expect(screen.getByRole('button', { name: 'Start demo enrollment' })).toBeEnabled();
+    expect(writes).toBe(1);
+  });
+
   it('retires an unsent confirmation on departure and checks the receipt before another start', async () => {
     let departed = false,
       posts = 0,
@@ -1655,7 +1692,16 @@ describe('starting a pending enrollment from its consent receipt', () => {
       reads = 0;
     mount(async (url, init) => {
       if (url.includes('?')) return json({ consents: [eligible], nextCursor: null });
-      if (url.endsWith(target)) return json({ consent: eligible });
+      if (url.endsWith(target))
+        return json({
+          consent: writes
+            ? {
+                ...eligible,
+                scopes: [...eligible.scopes].reverse(),
+                grantedAt: '2026-01-01T09:00:00+09:00',
+              }
+            : eligible,
+        });
       if (init?.method === 'POST') {
         writes++;
         return json({ enrollment: item }, 201);

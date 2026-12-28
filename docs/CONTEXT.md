@@ -31,6 +31,8 @@ Repo: https://github.com/sunveda/familiar
 
 ## Current status (2026-12-28)
 
+- After [#214](https://github.com/sunveda/familiar/pull/214), [demo enrollment](web-client.md#start-a-pending-demo-enrollment) rechecks the selected grant before confirming the link. A change keeps removal available and pauses new starts and sample activation until refresh.
+
 - After [#213](https://github.com/sunveda/familiar/pull/213), [sample activation](web-client.md#activate-a-synthetic-sample) checks that the latest receipt still matches the selected grant before showing success. A changed grant prompts review without another write.
 - After [#212](https://github.com/sunveda/familiar/pull/212), [linked enrollment warnings](web-client.md#review-linked-enrollment-warnings) flag active or pending records that conflict with a withdrawal or lack required scopes. Cleanup stays available.
 - After [#211](https://github.com/sunveda/familiar/pull/211), [past decisions](web-client.md#inspect-a-decision) can isolate repeated approvals for a single unlisted source within the active filters. This uses the existing checked snapshot.
