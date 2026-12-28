@@ -122,6 +122,9 @@ function FamilyProgress() {
       </div>
       <div role="status">
         {state === 'loading' && <p>{t('home.checking')}</p>}
+        {typeof state === 'object' && state.current.suspended && (
+          <p className="warn">{t('home.suspended')}</p>
+        )}
         {changes && (
           <p>
             {changes.length

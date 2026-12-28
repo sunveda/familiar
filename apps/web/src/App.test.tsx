@@ -174,6 +174,32 @@ describe('family progress', () => {
     expect(status).not.toHaveTextContent('decreased');
     expect(reads).toBe(3);
   });
+  it('explains suspension even when the counts stay unchanged and clears it with the summary', async () => {
+    start();
+    let reads = 0;
+    setup(async () =>
+      Response.json({
+        ...summary,
+        approved: 0,
+        readyToPrepare: 0,
+        ...(++reads === 2 && { suspended: true }),
+      }),
+    );
+    await choose('Check family progress');
+    await screen.findByText('Eligible approved lessons (0)');
+    expect(screen.queryByText(/Family activity is suspended/)).toBeNull();
+    await choose('Refresh');
+    await screen.findByText(/Family activity is suspended/);
+    const status = screen.getByRole('status');
+    expect(status).toHaveTextContent('withdraw consent');
+    expect(status).toHaveTextContent('All five counts are unchanged');
+    expect(screen.getByRole('button', { name: 'Awaiting review (31)' })).toBeEnabled();
+    await userEvent.selectOptions(screen.getByLabelText('Language'), 'ja');
+    expect(status).toHaveTextContent('家族の利用は一時停止中です');
+    await choose('進捗表示を閉じる');
+    expect(status).toBeEmptyDOMElement();
+    expect(reads).toBe(2);
+  });
   it('shows local receipt time, clears the comparison and restores keyboard focus without a read', async () => {
     start();
     let reads = 0;

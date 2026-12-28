@@ -363,6 +363,8 @@ export const en = {
   'home.progress': 'Family lesson progress',
   'home.check': 'Check family progress',
   'home.clear': 'Hide summary',
+  'home.suspended':
+    'Family activity is suspended. Preparation and approval are paused. Approved lessons are hidden. You can still reject a review, cancel queued work, withdraw consent or remove an enrollment.',
   'home.received': 'Received on this device',
   'home.checking': 'Checking family progress…',
   'home.changed': 'Since the last check, {changes}',
@@ -901,6 +903,8 @@ export const ja: Record<MessageKey, string> = {
   'home.progress': '家族の教材の進捗',
   'home.check': '家族の進捗を確認',
   'home.clear': '進捗表示を閉じる',
+  'home.suspended':
+    '家族の利用は一時停止中です。教材の準備と承認はできません。承認済み教材は非表示です。レビューの却下、待機中の処理のキャンセル、同意の撤回、登録の削除は引き続き可能です。',
   'home.received': 'この端末での受信日時',
   'home.checking': '家族の進捗を確認中…',
   'home.changed': '前回の確認からの変化　{changes}',

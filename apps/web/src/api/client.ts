@@ -136,6 +136,7 @@ export interface TransitionResult {
 export type ReceiptAnchor = { id: string; grantedAt: string; ids: readonly string[] };
 
 export interface ReviewSummary {
+  suspended?: true;
   readyToPrepare: number;
   needsReview: number;
   stoppedConversions: number;
@@ -549,7 +550,9 @@ export function createReviewApiClient(opts: ClientOptions): ReviewApiClient {
         status !== 200 ||
         summary?.familyId !== scopedFamilyId ||
         summary.media !== 'not_served' ||
-        Object.keys(summary).length !== 7 ||
+        Object.keys(summary).length !== (summary.suspended === true ? 8 : 7) ||
+        ('suspended' in summary &&
+          (summary.suspended !== true || summary.approved !== 0 || summary.readyToPrepare !== 0)) ||
         ![
           summary.readyToPrepare,
           summary.needsReview,
@@ -561,7 +564,14 @@ export function createReviewApiClient(opts: ClientOptions): ReviewApiClient {
       )
         throw new ApiError(502, 'invalid_review_summary', null);
       const { readyToPrepare, needsReview, stoppedConversions, pastDecisions, approved } = summary;
-      return { readyToPrepare, needsReview, stoppedConversions, pastDecisions, approved };
+      return {
+        readyToPrepare,
+        needsReview,
+        stoppedConversions,
+        pastDecisions,
+        approved,
+        ...(summary.suspended && { suspended: true as const }),
+      };
     },
     async health() {
       const r = await request('GET', '/health');
