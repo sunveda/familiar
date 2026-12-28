@@ -291,6 +291,7 @@ type Result =
       consent: ConsentRecordView;
       enrollments?: EnrollmentView[] | null;
       activationGrantChanged?: boolean;
+      startGrantChanged?: boolean;
       changes?: WithdrawalChanges;
       estimate?: Pick<WithdrawalPreview, 'enrollments' | 'conversions'>;
     }
@@ -556,10 +557,11 @@ function ReceiptResults({
         setSubmitting={setSubmitting}
         cancel={() => setStarting(false)}
         complete={(details, enrollmentId) => {
-          setResult(details);
+          const startGrantChanged = !sameConsentGrant(details.consent, consent);
+          setResult({ ...details, startGrantChanged });
           setTypeFilter('all');
           setWarningsOnly(false);
-          setStartedId(enrollmentId);
+          setStartedId(startGrantChanged ? null : enrollmentId);
           setStarting(false);
         }}
       />
@@ -576,9 +578,13 @@ function ReceiptResults({
         <dt>{t('consent.scopes')}</dt>
         <dd>{consent.scopes.map((scope) => t(`consent.${scope}`)).join(' · ')}</dd>
       </dl>
-      {result.activationGrantChanged && (
+      {(result.startGrantChanged || result.activationGrantChanged) && (
         <p role="alert" tabIndex={-1} ref={focusControl}>
-          {t('consent.activationGrantChanged')}
+          {t(
+            result.startGrantChanged
+              ? 'consent.startGrantChanged'
+              : 'consent.activationGrantChanged',
+          )}
         </p>
       )}
       {result.changes && (
@@ -734,27 +740,29 @@ function ReceiptResults({
                 <strong>{t('consent.enrollmentDateConflict')}</strong>
               )}
               {withdrawal === 'idle' &&
-                enrollmentOperations(item, consent).map((choice) => (
-                  <button
-                    key={choice.action}
-                    type="button"
-                    ref={(button) => {
-                      if (
-                        button &&
-                        restoreEnrollmentFocus.current?.id === item.id &&
-                        restoreEnrollmentFocus.current.action === choice.action
-                      ) {
-                        button.focus();
-                        restoreEnrollmentFocus.current = null;
-                      }
-                    }}
-                    onClick={() => setOperation(choice)}
-                  >
-                    {t(operationCopy[choice.action].label, {
-                      id: item.id,
-                    })}
-                  </button>
-                ))}
+                enrollmentOperations(item, consent)
+                  .filter((choice) => !result.startGrantChanged || choice.action !== 'activate')
+                  .map((choice) => (
+                    <button
+                      key={choice.action}
+                      type="button"
+                      ref={(button) => {
+                        if (
+                          button &&
+                          restoreEnrollmentFocus.current?.id === item.id &&
+                          restoreEnrollmentFocus.current.action === choice.action
+                        ) {
+                          button.focus();
+                          restoreEnrollmentFocus.current = null;
+                        }
+                      }}
+                      onClick={() => setOperation(choice)}
+                    >
+                      {t(operationCopy[choice.action].label, {
+                        id: item.id,
+                      })}
+                    </button>
+                  ))}
             </li>
           ))}
         </ul>
@@ -773,6 +781,7 @@ function ReceiptResults({
       )}
       {withdrawal === 'idle' &&
         enrollments != null &&
+        !result.startGrantChanged &&
         consent.revokedAt === null &&
         consent.scopes.includes('voice_enrollment') &&
         consent.scopes.includes('face_enrollment') && (

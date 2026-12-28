@@ -275,6 +275,8 @@ export const en = {
   'consent.revokeOneUnknown':
     'Revocation of {id} could not be confirmed. Use Refresh to check its current status.',
   'consent.revokedOne': 'Enrollment {id} was revoked at',
+  'consent.startGrantChanged':
+    'The consent details changed after the demo enrollment request. Check the linked records and refresh before starting or activating an enrollment.',
   'consent.enrollmentReturned': 'Enrollment linked to this receipt: {id}',
   'consent.newGrant': 'New demo consent',
   'consent.demoPolicy': 'Synthetic consent policy',
@@ -900,6 +902,8 @@ export const ja: Record<MessageKey, string> = {
   'consent.revokeOneUnknown':
     '登録 {id} の取り消しを確認できませんでした。「再読み込み」で現在の状態を確認してください。',
   'consent.revokedOne': '登録 {id} の取り消し日時',
+  'consent.startGrantChanged':
+    'デモ登録の申請後に同意内容が変わりました。紐づく登録を確認し、登録の開始や有効化の前に更新してください。',
   'consent.enrollmentReturned': 'この同意記録に紐づく登録：{id}',
   'consent.newGrant': 'デモ用の同意を新規作成',
   'consent.demoPolicy': 'デモ用の同意ポリシー',
