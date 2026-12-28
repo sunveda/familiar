@@ -18,6 +18,8 @@ export function activateSyntheticEnrollment(
     enrollment.familyId !== ctx.familyId
   )
     return { status: 404, body: { error: 'not_found' } };
+  if (store.isFamilySuspended(ctx.familyId))
+    return { status: 403, body: { error: 'family_suspended' } };
   if (enrollment.status !== 'pending' && enrollment.status !== 'active')
     return { status: 409, body: { error: 'illegal_transition' } };
   const consent = store.getConsent(enrollment.consentRecordId);

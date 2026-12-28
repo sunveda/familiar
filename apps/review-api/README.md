@@ -43,6 +43,14 @@ In-memory store only. `AuditEvent`s append to the shared in-memory `AuditLog` (p
 
 Set `FAMILIAR_DEMO_HISTORY=1` for [local demo history](../../docs/audit.md#local-demo-history) on a private development machine. The optional file records event kinds and local timing only.
 
+### Suspend the demo family
+
+Start the review service from the repository root with `npm run start -w @familiar/review-api -- --operator`. In its terminal, type `suspend demo-family` and press Return. Only the seeded family can be suspended from this terminal. The command is optional, has no HTTP equivalent and cannot resume a suspended family. Restarting the demo clears all in-memory data and reseeds the examples.
+
+Try approving a lesson before suspension. Refresh the catalog afterward. The approval remains in decision history but leaves the catalog. Try preparing a queued job or approving another one. The review service refuses both. Guardians can still cancel a queued job, reject a pending review, withdraw consent, revoke an enrollment or delete its sample. These actions are separate from suspension.
+
+The local control interrupts active child workers and guards new writes, including writes delayed by a source lookup. It leaves audit history intact. It cannot clear a screen already open on another device, control the standalone Python services or enforce a persistent production suspension.
+
 ### Local preparation worker
 
 Preparing a staged lesson requires Python 3.11+ as `python3` on PATH. Start the service as usual. It launches one isolated Python process for the job, using the existing convert runner and mock backend. Only identifiers, eligibility fields and scope names cross the pipe. Lesson references, sample handles and stage results stay out of it. There is no separate worker server to start.

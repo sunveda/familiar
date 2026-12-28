@@ -26,6 +26,12 @@ To delete an enrollment, its owner sends an empty `POST /v1/enrollments/{id}/del
 
 Pass the returned `nextCursor` to the next consent list request with URL query encoding. Encode a receipt ID as one path segment for a detail request. A missing or foreign receipt returns 404. A withdrawn receipt retains its original grant details and reports its withdrawal timestamp.
 
+### Suspended family in the local review service
+
+[Local operator suspension](../apps/review-api/README.md#suspend-the-demo-family) blocks consent grants, enrollment creation and activation, conversion queue requests, preparation and approval, including approval retries. An otherwise valid request returns HTTP 403 with `family_suspended`. Conversion targets and the approved catalog return no eligible items. Queued jobs retain their status without preparation eligibility. A source lookup or worker response that arrives after suspension cannot publish new work.
+
+Signed-in demo guardians can still check history, reject a job, cancel their queue entries, withdraw consent, revoke or delete enrollments. Stub identity headers cannot start or clear a suspension. Suspension is independent of these actions and lasts until process exit.
+
 ### Queue a conversion from a staged source
 
 The local review process admits up to ten new lessons for a family in any 60 seconds. This demo setting applies across guardians and targets. It counts successful queue writes even if a lesson is later cancelled. Replaying an existing receipt, reading it, or failing a consent or source check uses no slot.

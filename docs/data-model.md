@@ -36,7 +36,7 @@ erDiagram
 All timestamps are ISO-8601 strings (`IsoTimestamp`). All ids are opaque strings.
 
 ### Family
-`id`, `createdAt`, `updatedAt`, `status: 'active' | 'suspended' | 'deleted'`. Tenancy unit. Invariant: every other record carries its `familyId`; no cross-family reads. (No code currently enforces `suspended`/`deleted` family behavior: planned.)
+`id`, `createdAt`, `updatedAt`, `status: 'active' | 'suspended' | 'deleted'`. Tenancy unit. Invariant: every other record carries its `familyId`; no cross-family reads. The [local review service](api-contracts.md#suspended-family-in-the-local-review-service) can suspend demo activity in memory. Persistent family lifecycle and deletion are planned.
 
 ### Guardian
 `id`, `familyId`, `displayName`, `role: 'primary' | 'caregiver'`, `createdAt`, `enrollmentStatus: 'none' | 'pending_consent' | 'enrolled' | 'revoked'`. Only guardians act on a family. `enrollmentStatus` is a type only; nothing updates it yet.

@@ -37,6 +37,8 @@ export function startEnrollment(
   }
   const id = requestResourceId('enrollment', req, ctx, requireKey);
   if (!id) return { status: 400, body: { error: 'invalid_idempotency_key' } };
+  if (store.isFamilySuspended(ctx.familyId))
+    return { status: 403, body: { error: 'family_suspended' } };
   const existing = store.getEnrollment(id);
   if (existing) {
     if (

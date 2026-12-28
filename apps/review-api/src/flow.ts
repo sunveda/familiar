@@ -39,6 +39,7 @@ export type FlowErrorCode =
   | 'already_deleted'
   | 'wrong_family'
   | 'consent_revoked'
+  | 'family_suspended'
   | 'convert_refused'
   | 'consent_not_bound'
   | 'missing_enrollment_scopes'
@@ -123,6 +124,8 @@ export function approveJob(
   if (job.status !== 'needs_review') {
     return fail('illegal_job_status');
   }
+
+  if (store.isFamilySuspended(job.familyId)) return fail('family_suspended');
 
   // The local queue records its original selection. A review may stay open
   // while the active profile or consent is replaced.
