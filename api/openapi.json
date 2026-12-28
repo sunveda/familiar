@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Familiar local guardian API",
-    "version": "1.21.0",
+    "version": "1.22.0",
     "description": "Synthetic local review service. The two demo headers are claimed identifiers. Production guardian authentication is pending."
   },
   "servers": [
@@ -3542,6 +3542,10 @@
             "const": true,
             "description": "Family suspension prevents approval at this read. The guardian can still reject the pending job."
           },
+          "requesterCancelOnly": {
+            "const": true,
+            "description": "Preparation is unavailable. Only the requesting guardian may cancel the queued lesson."
+          },
           "canPrepareDemoReview": {
             "const": true,
             "description": "Present on a queued source-backed conversion eligible for synthetic preparation under current consent."
@@ -3596,6 +3600,15 @@
         "dependentSchemas": {
           "approvalSuspended": {
             "properties": { "status": { "const": "needs_review" } }
+          },
+          "requesterCancelOnly": {
+            "not": { "required": ["canPrepareDemoReview"] },
+            "properties": {
+              "status": { "const": "queued" },
+              "kind": { "const": "convert" },
+              "sourceRef": { "type": "string", "pattern": "\\S" },
+              "targetEnrollmentId": { "type": "string", "pattern": "\\S" }
+            }
           },
           "canPrepareDemoReview": {
             "properties": {

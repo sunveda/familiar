@@ -33,6 +33,7 @@ export interface GuardianJobView {
   decisionAuditId?: string;
   catalogStatus?: 'listed' | 'not_listed';
   canPrepareDemoReview?: true;
+  requesterCancelOnly?: true;
   approvalSuspended?: true;
 }
 

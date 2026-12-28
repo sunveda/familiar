@@ -906,6 +906,24 @@ test('a local suspension interrupts only the affected family and still allows ca
   assert.equal(summary.readyToPrepare, 0);
   assert.equal(summary.approved, 0);
   assert.equal(summary.suspended, true);
+  const path = base + '/v1/families/family/jobs';
+  const detail = await (await fetch(path + '/' + jobId, { headers })).json();
+  assert.equal(detail.requesterCancelOnly, true);
+  assert.equal(detail.canPrepareDemoReview, undefined);
+  const list = await (await fetch(path, { headers })).json();
+  assert.equal(
+    list.jobs.find((entry: { id: string }) => entry.id === jobId)?.requesterCancelOnly,
+    true,
+  );
+  assert.equal(
+    (
+      await fetch(base + '/families/family/jobs/' + jobId + '/cancel', {
+        method: 'POST',
+        headers: { ...headers, 'x-guardian-id': 'other' },
+      })
+    ).status,
+    404,
+  );
   assert.equal(store.getJob(jobId)?.status, 'queued');
   assert.equal(
     (await fetch(base + '/families/family/jobs/' + jobId + '/cancel', { method: 'POST', headers }))

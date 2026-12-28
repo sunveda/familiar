@@ -31,6 +31,8 @@ Repo: https://github.com/sunveda/familiar
 
 ## Current status (2026-12-28)
 
+- After [#186](https://github.com/sunveda/familiar/pull/186), [queued lessons](web-client.md#prepare-a-queued-lesson-for-review) keep requester cancellation available when preparation is blocked. OpenAPI 1.22 separates that state from readiness.
+
 - After [#185](https://github.com/sunveda/familiar/pull/185), pending reviews expose `approvalSuspended` under OpenAPI 1.21. A fresh detail read hides approval while preserving confirmed rejection and server-side checks.
 
 - After [#184](https://github.com/sunveda/familiar/pull/184), the [Home progress check](web-client.md#check-family-review-progress) explains a family suspension and lists actions still available. OpenAPI 1.20 adds the optional suspension flag.

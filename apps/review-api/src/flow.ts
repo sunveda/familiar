@@ -30,6 +30,7 @@ export type GuardianJobView = Job & {
   decisionAuditId?: string;
   catalogStatus?: 'listed' | 'not_listed';
   canPrepareDemoReview?: true;
+  requesterCancelOnly?: true;
   approvalSuspended?: true;
 };
 
@@ -56,8 +57,10 @@ export function toJobView(job: Job, store?: ReviewStore): GuardianJobView {
     ...(job.status === 'needs_review' && store?.isFamilySuspended(job.familyId)
       ? { approvalSuspended: true as const }
       : {}),
-    ...(job.status === 'queued' && store?.isQueuedLesson(job) && currentLessonConsent(store, job)
-      ? { canPrepareDemoReview: true as const }
+    ...(job.status === 'queued' && store?.isQueuedLesson(job)
+      ? currentLessonConsent(store, job)
+        ? { canPrepareDemoReview: true as const }
+        : { requesterCancelOnly: true as const }
       : {}),
     media: 'not_served',
   };

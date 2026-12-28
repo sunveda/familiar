@@ -2440,6 +2440,42 @@ describe('rechecking review lists on return', () => {
 });
 
 describe('cancel a queued lesson', () => {
+  it('keeps only the requester’s blocked lesson cancellable without offering preparation', async () => {
+    const blocked = { ...queued, canPrepareDemoReview: undefined, requesterCancelOnly: true };
+    const cancelled = {
+      ...queued,
+      canPrepareDemoReview: undefined,
+      status: 'cancelled',
+      errorCode: 'requester_cancelled',
+    };
+    const posts: string[] = [];
+    mount(async (url, init) => {
+      if (url === pendingPath) return json({ familyId: 'family', jobs: [], nextCursor: null });
+      if (url === queuePath)
+        return json({
+          familyId: 'family',
+          jobs: [blocked, { ...blocked, id: 'another-job', requestedByGuardianId: 'other' }],
+        });
+      if (init?.method === 'POST') {
+        posts.push(url);
+        return json({ job: cancelled });
+      }
+      return json(posts.length ? cancelled : blocked);
+    });
+    await userEvent.selectOptions(screen.getByLabelText('Show jobs'), 'queued');
+    const selected = await screen.findByRole('button', { name: queued.id });
+    expect(screen.queryByRole('button', { name: 'another-job' })).toBeNull();
+    await userEvent.click(selected);
+    await screen.findByText(/Preparation is unavailable/);
+    expect(screen.queryByRole('button', { name: 'Prepare demo for review' })).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Cancel queued lesson' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Keep in queue' }));
+    expect(posts).toEqual([]);
+    await userEvent.click(screen.getByRole('button', { name: 'Cancel queued lesson' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Yes, cancel this lesson' }));
+    await screen.findByText('The requester cancelled this lesson.');
+    expect(posts).toEqual(['/api/families/family/jobs/job%2Fa/cancel']);
+  });
   it.each(['success', 'other guardian', 'wrong receipt', 'stale read'] as const)(
     'checks the requester, confirmation and terminal receipt (%s)',
     async (mode) => {
