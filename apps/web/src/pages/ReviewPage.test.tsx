@@ -190,6 +190,7 @@ describe('guardian review', () => {
       expect(screen.queryByText('other')).toBeNull();
       await userEvent.type(screen.getByRole('searchbox'), 'off');
       change('Updated from (UTC)', '2026-11-30');
+      expect(screen.queryByRole('button', { name: /Jump to results/ })).toBeNull();
       expect(screen.getByRole('alert')).toHaveTextContent('Start date');
       expect(screen.queryByText('offset')).toBeNull();
       change('Updated from (UTC)', '2026-11-29');
@@ -231,7 +232,9 @@ describe('guardian review', () => {
       }
       throw Error(url);
     });
-    await userEvent.click(await screen.findByRole('button', { name: 'Next reviews' }));
+    const nextPage = await screen.findByRole('button', { name: 'Next reviews' });
+    expect(screen.queryByRole('button', { name: /Jump to results/ })).toBeNull();
+    await userEvent.click(nextPage);
     await userEvent.click(await screen.findByRole('button', { name: job.id }));
     await screen.findByText('Approved');
     await userEvent.click(screen.getByRole('button', { name: 'Back to queue' }));
@@ -2260,7 +2263,22 @@ it.each(['pending', 'queued', 'decided', 'stopped'] as const)(
     expect(list()).toEqual(['leap', 'a', 'z', 'last']);
     await userEvent.type(screen.getByRole('searchbox'), 'last');
     expect(list()).toEqual(['last']);
+    await userEvent.click(screen.getByRole('button', { name: 'Jump to results (1 of 4)' }));
+    const results = screen.getByRole('heading', { name: 'Showing 1 of 4 jobs' });
+    expect(results).toHaveFocus();
+    await userEvent.tab();
+    expect(screen.getByRole('button', { name: 'last' })).toHaveFocus();
+    await userEvent.click(screen.getByRole('button', { name: 'Jump to results (1 of 4)' }));
+    await userEvent.tab({ shift: true });
+    expect(screen.getByRole('button', { name: 'Back to filters' })).toHaveFocus();
+    await userEvent.keyboard('{Enter}');
+    expect(screen.getByLabelText('Show jobs')).toHaveFocus();
+    expect(screen.getByRole('searchbox')).toHaveValue('last');
+    await userEvent.type(screen.getByRole('searchbox'), 'missing');
+    expect(screen.queryByRole('button', { name: /Jump to results/ })).toBeNull();
+    expect(results).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Clear all filters' }));
+    expect(screen.getByRole('button', { name: 'Jump to results (4 of 4)' })).toBeVisible();
     expect(order).toHaveValue('oldest');
     expect(list()).toEqual(['leap', 'a', 'z', 'last']);
     await userEvent.selectOptions(order, 'newest');

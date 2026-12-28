@@ -149,6 +149,17 @@ td {
   }
 }
 
+.review-results {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem 1rem;
+  align-items: center;
+  margin-top: 1rem;
+}
+.review-results h3 {
+  margin: 0;
+  scroll-margin-block: 5rem;
+}
 .review-list {
   list-style: none;
   padding: 0;
