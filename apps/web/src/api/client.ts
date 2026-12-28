@@ -139,6 +139,7 @@ export interface ReviewSummary {
   suspended?: true;
   readyToPrepare: number;
   myCancellationOnly: number;
+  repeatedApprovalSources: number;
   needsReview: number;
   stoppedConversions: number;
   pastDecisions: number;
@@ -566,7 +567,13 @@ export function createReviewApiClient(opts: ClientOptions): ReviewApiClient {
         summary?.familyId !== scopedFamilyId ||
         summary.media !== 'not_served' ||
         Object.keys(summary).length !==
-          (summary.suspended === true ? 8 : 7) + Number('myCancellationOnly' in summary) ||
+          (summary.suspended === true ? 8 : 7) +
+            Number('myCancellationOnly' in summary) +
+            Number('repeatedApprovalSources' in summary) ||
+        ('repeatedApprovalSources' in summary &&
+          (!Number.isSafeInteger(summary.repeatedApprovalSources) ||
+            summary.repeatedApprovalSources < 1 ||
+            summary.repeatedApprovalSources > Math.floor(summary.approved / 2))) ||
         ('myCancellationOnly' in summary &&
           (!Number.isSafeInteger(summary.myCancellationOnly) || summary.myCancellationOnly < 1)) ||
         ('suspended' in summary &&
@@ -585,6 +592,7 @@ export function createReviewApiClient(opts: ClientOptions): ReviewApiClient {
       return {
         readyToPrepare,
         myCancellationOnly: summary.myCancellationOnly ?? 0,
+        repeatedApprovalSources: summary.repeatedApprovalSources ?? 0,
         needsReview,
         stoppedConversions,
         pastDecisions,

@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Familiar local guardian API",
-    "version": "1.23.0",
+    "version": "1.24.0",
     "description": "Synthetic local review service. The two demo headers are claimed identifiers. Production guardian authentication is pending."
   },
   "servers": [
@@ -3715,6 +3715,11 @@
           "suspended": {
             "const": true,
             "description": "Present only during family suspension. Preparation and eligible approvals both count zero."
+          },
+          "repeatedApprovalSources": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Distinct case-sensitive source references with at least two eligible approvals. At most half the approved count. Omitted when zero."
           },
           "myCancellationOnly": {
             "type": "integer",

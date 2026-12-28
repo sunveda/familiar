@@ -69,7 +69,8 @@ export const ReviewNavigation = createContext<{
   initialQueue: ReviewQueue;
   showPendingSources: boolean;
   openPendingSources: () => void;
-  openList: (list: ReviewQueue | 'approved') => void;
+  repeatedApprovals?: boolean;
+  openList: (list: ReviewQueue | 'approved' | 'repeated') => void;
   openJob: (selection: ReviewSelection) => void;
   backToApproved: () => void;
   backToSources: () => void;

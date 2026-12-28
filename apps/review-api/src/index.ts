@@ -319,6 +319,14 @@ export function createRouter(
               myCancellationOnly++;
           }
         }
+        const eligible = eligibleLessons(store, ctx.familyId);
+        const bySource = new Map<string, number>();
+        let repeatedApprovalSources = 0;
+        for (const { sourceRef } of eligible.values()) {
+          const count = (bySource.get(sourceRef) ?? 0) + 1;
+          bySource.set(sourceRef, count);
+          if (count === 2) repeatedApprovalSources++;
+        }
         json(res, 200, {
           familyId: ctx.familyId,
           ...(store.isFamilySuspended(ctx.familyId) && { suspended: true }),
@@ -327,7 +335,8 @@ export function createRouter(
           needsReview,
           stoppedConversions,
           pastDecisions,
-          approved: eligibleLessons(store, ctx.familyId).size,
+          approved: eligible.size,
+          ...(repeatedApprovalSources > 0 && { repeatedApprovalSources }),
           media: 'not_served',
         });
         return;

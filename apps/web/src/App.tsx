@@ -9,10 +9,11 @@ import { useSettings } from './settings-context';
 export function App() {
   const { t, locale, setLocale } = useI18n();
   const { settings } = useSettings();
-  const [{ pageId, job, queue, pendingFor }, navigate] = useState<{
+  const [{ pageId, job, queue, pendingFor, repeatedFor }, navigate] = useState<{
     pageId: string;
     queue?: ReviewQueue;
     pendingFor?: ClientSettings;
+    repeatedFor?: ClientSettings;
     job?: ReviewSelection & { settings: ClientSettings };
   }>({ pageId: pages[0]?.id ?? 'home' });
   const page = pages.find((p) => p.id === pageId) ?? pages[0];
@@ -66,9 +67,14 @@ export function App() {
             initialQueue: queue ?? 'pending',
             showPendingSources: pendingFor === settings,
             openPendingSources: () => navigate({ pageId: 'sources', pendingFor: settings }),
+            repeatedApprovals: repeatedFor === settings,
             openList: (list) =>
               navigate(
-                list === 'approved' ? { pageId: 'approved' } : { pageId: 'review', queue: list },
+                list === 'repeated'
+                  ? { pageId: 'approved', repeatedFor: settings }
+                  : list === 'approved'
+                    ? { pageId: 'approved' }
+                    : { pageId: 'review', queue: list },
               ),
             openJob: (selection) => navigate({ pageId: 'review', job: { ...selection, settings } }),
             backToSources: () => navigate({ pageId: 'sources', job }),

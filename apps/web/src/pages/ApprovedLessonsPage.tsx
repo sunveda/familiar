@@ -44,7 +44,11 @@ function Catalog({
     origin?.from === 'approved' ? origin.catalogAnchors : [],
   );
   const [search, setSearch] = useState<CatalogSearch | null>(
-    origin?.from === 'approved' ? (origin.catalogSearch ?? null) : null,
+    origin?.from === 'approved'
+      ? (origin.catalogSearch ?? null)
+      : navigation?.repeatedApprovals
+        ? { query: '', from: '', through: '', repeatedOnly: true, latestOnly: true }
+        : null,
   );
   const searching = search !== null;
   const searchInput = useRef<HTMLInputElement>(null);
