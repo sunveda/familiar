@@ -108,7 +108,9 @@ function Queue({
   const [anchors, setAnchors] = useState<QueueAnchor[]>([]);
   const [page, setPage] = useState<{ jobs: GuardianJobView[]; nextCursor: string | null }>();
   const [selected, setSelected] = useState(initialJob?.id ?? null);
-  const [bothOnly, setBothOnly] = useState(false);
+  const [sourceGroup, setSourceGroup] = useState<'all' | 'both' | 'unlisted'>('all');
+  const bothOnly = sourceGroup === 'both';
+  const unlistedOnly = sourceGroup === 'unlisted';
   const compareCatalog = view === 'decided' && (outcome === 'listed' || outcome === 'absent');
   const [catalog, setCatalog] = useState<{ jobs: GuardianJobView[]; ids: Set<string> | null }>();
   const checked = compareCatalog && page && catalog?.jobs === page.jobs ? catalog.ids : undefined;
@@ -258,19 +260,28 @@ function Queue({
               (reason && t(reason).toLowerCase().includes(reasonQuery)))
           );
         });
+  // A filtered-out listing still establishes that this exact source is in the catalog.
+  const catalogRefs = new Set<string>();
+  if (checked && page) {
+    for (const job of page.jobs) {
+      if (job.sourceRef && checked.has(job.id)) catalogRefs.add(job.sourceRef);
+    }
+  }
   // Determine shared references after applying the requester to both groups.
   // The "mine" shortcut projects the result of choosing this guardian instead.
   function groupFor(owner: string) {
     const rows = owner ? scoped?.filter((job) => job.requestedByGuardianId === owner) : scoped;
-    if (!checked || !rows) return { visible: rows, otherCount: 0, bothCount: 0 };
+    if (!checked || !rows) return { visible: rows, otherCount: 0, bothCount: 0, unlistedCount: 0 };
     const listed = new Set<string>();
     const absent = new Set<string>();
     for (const job of rows) {
       if (job.sourceRef) (checked.has(job.id) ? listed : absent).add(job.sourceRef);
     }
     const shared = new Set([...listed].filter((ref) => absent.has(ref)));
-    const matches = bothOnly
-      ? rows.filter((job) => job.sourceRef && shared.has(job.sourceRef))
+    const unlisted = new Set([...absent].filter((ref) => !catalogRefs.has(ref)));
+    const references = bothOnly ? shared : unlistedOnly ? unlisted : null;
+    const matches = references
+      ? rows.filter((job) => job.sourceRef && references.has(job.sourceRef))
       : rows;
     const otherBySource = new Map<string, number>();
     const visible = matches.filter((job) => {
@@ -283,11 +294,12 @@ function Queue({
       visible,
       otherCount: matches.length - visible.length,
       bothCount: shared.size,
+      unlistedCount: unlisted.size,
       otherBySource,
     };
   }
   const guardian = settings.guardianId.trim();
-  const { visible, otherCount, bothCount, otherBySource } = groupFor(requester);
+  const { visible, otherCount, bothCount, unlistedCount, otherBySource } = groupFor(requester);
   function switchGroup(reference: string) {
     returningJob.current = null;
     setSource(reference);
@@ -386,7 +398,7 @@ function Queue({
     returningJob.current = null;
     setJobSearch('');
     setOutcome('all');
-    setBothOnly(false);
+    setSourceGroup('all');
     setCatalog(undefined);
     setQueueAction('all');
     setEnrollment('');
@@ -436,6 +448,7 @@ function Queue({
       if (queueAction === 'ready') return 'review.noReady' as const;
       if (queueAction === 'cancelOnly') return 'review.noCancelOnly' as const;
     }
+    if (unlistedOnly) return 'review.noUnlistedSources' as const;
     if (readOnly && filtered) return 'review.noSearchResults' as const;
     if (readOnly && outcome !== 'all') return emptyOutcome[outcome];
     return queueLabels[view].empty;
@@ -493,7 +506,9 @@ function Queue({
               returningJob.current = null;
               if (!compareCatalog || !['listed', 'absent'].includes(event.target.value)) {
                 setCatalog(undefined);
-                setBothOnly(false);
+                setSourceGroup('all');
+              } else if (unlistedOnly && event.target.value !== 'absent') {
+                setSourceGroup('all');
               }
               setOutcome(event.target.value as typeof outcome);
             }}
@@ -517,19 +532,38 @@ function Queue({
         </label>
       )}
       {compareCatalog && <p className="muted">{t('review.listingFilterHint')}</p>}
-      {checked && !range.invalid && (bothOnly || bothCount > 0) && (
+      {checked && !range.invalid && !unlistedOnly && (bothOnly || bothCount > 0) && (
         <label className="approval-filter">
           <input
             type="checkbox"
             checked={bothOnly}
             onChange={(event) => {
               returningJob.current = null;
-              setBothOnly(event.target.checked);
+              if (!event.target.checked && !bothCount) search.current?.focus();
+              setSourceGroup(event.target.checked ? 'both' : 'all');
             }}
           />
           {t('review.bothGroups', { count: bothCount })}
         </label>
       )}
+      {checked &&
+        !range.invalid &&
+        outcome === 'absent' &&
+        !bothOnly &&
+        (unlistedOnly || unlistedCount > 0) && (
+          <label className="approval-filter">
+            <input
+              type="checkbox"
+              checked={unlistedOnly}
+              onChange={(event) => {
+                returningJob.current = null;
+                if (!event.target.checked && !unlistedCount) search.current?.focus();
+                setSourceGroup(event.target.checked ? 'unlisted' : 'all');
+              }}
+            />
+            {t('review.unlistedOnly', { count: unlistedCount })}
+          </label>
+        )}
       {view === 'pending' && (
         <button
           type="button"
@@ -659,7 +693,13 @@ function Queue({
           <h3 ref={results} tabIndex={-1} aria-live="polite" aria-atomic="true">
             {checked && (
               <>
-                {t(outcome === 'listed' ? 'review.approvedListed' : 'review.approvedAbsent')}
+                {t(
+                  unlistedOnly
+                    ? 'review.unlistedGroup'
+                    : outcome === 'listed'
+                      ? 'review.approvedListed'
+                      : 'review.approvedAbsent',
+                )}
                 {source && (
                   <>
                     {' '}
