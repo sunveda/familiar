@@ -14,6 +14,7 @@ import { useI18n } from '../i18n';
 export type EnrollmentOperation = EnrollmentSelection & {
   action: 'activate' | 'revoke' | 'delete';
   unverified: boolean;
+  receiptWarning: 'consent.withdrawnLink' | 'consent.missingScope' | null;
 };
 
 export function EnrollmentTime({ at, event }: { at: unknown; event: 'created' | 'revoked' }) {
@@ -158,6 +159,7 @@ export function EnrollmentAction({
     <p className="enrollment-history" id={descriptionId}>
       <span>{t(enrollmentTypeKey(operation.modality))}</span>{' '}
       {operation.unverified && <strong>{t('consent.unverifiedStatus')}</strong>}{' '}
+      {operation.receiptWarning && <strong>{t(operation.receiptWarning)}</strong>}{' '}
       <EnrollmentTime event="created" at={operation.createdAt} />{' '}
       {!operation.unverified && <EnrollmentTime event="revoked" at={operation.revokedAt} />}{' '}
       {enrollmentDatesConflict(operation) && <strong>{t('consent.enrollmentDateConflict')}</strong>}

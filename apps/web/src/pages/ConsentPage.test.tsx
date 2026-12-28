@@ -2583,7 +2583,12 @@ describe('linked enrollment types', () => {
       expect(prompt).toHaveAccessibleDescription(
         label +
           ' ' +
-          (locale === 'ja' ? '登録状態を確認できません' : 'Enrollment status unverified'),
+          (locale === 'ja' ? '登録状態を確認できません' : 'Enrollment status unverified') +
+          (!modality || modality === 'other-private-value'
+            ? ''
+            : locale === 'ja'
+              ? ' 登録の種類が同意の対象に含まれていません。再読み込みして確認してください。'
+              : ' This receipt does not cover the enrollment type. Refresh to check it.'),
       );
       expect(methods.every((method) => method === 'GET')).toBe(true);
     },
@@ -2798,7 +2803,8 @@ it('shows the selected creation timestamp on the Japanese receipt and prompt, ne
   expect(screen.queryByText(/private-bad/)).toBeNull();
   await userEvent.click(action);
   expect(screen.getByRole('group')).toHaveAccessibleDescription(
-    '登録の種類 · 顔 登録状態を確認できません 登録日時 ' + time,
+    '登録の種類 · 顔 登録状態を確認できません 登録の種類が同意の対象に含まれていません。再読み込みして確認してください。 登録日時 ' +
+      time,
   );
 });
 
@@ -2977,7 +2983,7 @@ describe('receipt-wide enrollment warnings', () => {
     createdAt: '2026-03-04T00:00:00Z',
   };
   const rows = [
-    complete,
+    { ...complete, status: 'revoked', revokedAt: '2026-04-02T00:00:00Z' },
     { id: 'two-warnings', status: 'pending' },
     { ...complete, id: 'legacy-type', modality: undefined },
     { id: 'missing-status-fields', modality: 'face', status: 'active' },
@@ -3050,6 +3056,55 @@ describe('receipt-wide enrollment warnings', () => {
       for (const { id } of rows) expect(screen.getByText(id)).toBeVisible();
       expect(reads).toEqual(before);
       expect(reads.every((r) => r === 'GET')).toBe(true);
+    },
+  );
+  it.each([false, true])(
+    'flags incompatible pending and active rows through cleanup, withdrawn %s',
+    async (withdrawn) => {
+      const consent = {
+        ...receipt,
+        scopes: ['voice_enrollment'],
+        revokedAt: withdrawn ? '2026-04-02T00:00:00Z' : null,
+      };
+      const methods: string[] = [];
+      mount(async (url, init) => {
+        methods.push(init?.method ?? 'GET');
+        if (url.includes('/consents?')) return json({ consents: [consent], nextCursor: null });
+        if (url.endsWith('/enrollments'))
+          return json({
+            enrollments: [
+              complete,
+              { ...complete, id: 'mixed', status: 'pending', modality: 'voice_and_face' },
+              { ...complete, id: 'face-only', modality: 'face' },
+              {
+                ...complete,
+                id: 'closed',
+                modality: 'face',
+                status: 'revoked',
+                revokedAt: '2026-04-02T00:00:00Z',
+              },
+            ],
+          });
+        return json({ consent });
+      });
+      await userEvent.click(await screen.findByRole('button', { name: receipt.id }));
+      const count = withdrawn ? 3 : 2;
+      const warning = withdrawn
+        ? /Consent was withdrawn, but/
+        : /does not cover the enrollment type/;
+      await userEvent.click(
+        await screen.findByRole('checkbox', {
+          name: 'Show all enrollments with warnings (' + count + ')',
+        }),
+      );
+      expect(screen.getAllByText(warning)).toHaveLength(count);
+      expect(screen.queryByText('closed')).toBeNull();
+      expect(screen.queryByRole('button', { name: /Activate sample enrollment/ })).toBeNull();
+      expect(screen.getByRole('button', { name: 'Revoke enrollment face-only' })).toBeVisible();
+      await userEvent.click(screen.getByRole('button', { name: 'Delete enrollment mixed' }));
+      expect(screen.getByText(warning)).toBeVisible();
+      expect(screen.getByRole('button', { name: 'Confirm enrollment deletion' })).toBeVisible();
+      expect(methods.every((m) => m === 'GET')).toBe(true);
     },
   );
   it('leaves withdrawal receipt-wide and reveals all rows after confirmation', async () => {
