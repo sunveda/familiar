@@ -3003,3 +3003,102 @@ describe('receipt-wide enrollment warnings', () => {
     expect(withdrawn).toBe(true);
   });
 });
+
+describe('returning to a receipt detail', () => {
+  const sample = {
+    id: 'old-enrollment',
+    status: 'active',
+    revokedAt: null,
+    deletedAt: null,
+    modality: 'voice',
+  };
+  const open = async () => userEvent.click(await screen.findByRole('button', { name: receipt.id }));
+  const hide = () => fireEvent(window, new Event('pagehide'));
+  const show = () => fireEvent(window, new Event('pageshow'));
+  it('clears private rows and reads the same receipt once with the previous type filter', async () => {
+    const calls: string[] = [];
+    let returned = false;
+    mount(async (url, init) => {
+      calls.push((init?.method ?? 'GET') + ' ' + url);
+      if (url.includes('/consents?')) return json({ consents: [receipt], nextCursor: null });
+      if (url.endsWith('/enrollments'))
+        return json({
+          enrollments: [
+            { ...sample, id: returned ? 'fresh-row' : sample.id },
+            { ...sample, id: 'other-row', modality: 'face' },
+          ],
+        });
+      return json({
+        consent: returned ? { ...receipt, revokedAt: '2026-03-01T00:00:00Z' } : receipt,
+      });
+    });
+    await open();
+    const filter = () => screen.findByRole('combobox', { name: 'Filter by enrollment type' });
+    await userEvent.selectOptions(await filter(), 'voice');
+    expect(screen.getByText(sample.id)).toBeVisible();
+    hide();
+    expect(screen.queryByText(receipt.id)).toBeNull();
+    expect(screen.queryByText(sample.id)).toBeNull();
+    expect(screen.queryByText(receipt.grantedAt)).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Withdraw consent' })).toBeNull();
+    returned = true;
+    show();
+    show();
+    expect(await screen.findByText('fresh-row')).toBeVisible();
+    expect(await filter()).toHaveValue('voice');
+    expect(screen.queryByText('other-row')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Withdraw consent' })).toBeNull();
+    expect(screen.getByText('Withdrawn')).toBeVisible();
+    expect(calls).toHaveLength(5);
+    expect(calls.slice(3)).toEqual(calls.slice(1, 3));
+    expect(calls.every((call) => call.startsWith('GET '))).toBe(true);
+  });
+  it.each([200, 403])(
+    'ignores an earlier receipt response (%s) after a new ownership check fails',
+    async (status) => {
+      let finish!: (response: Response) => void;
+      let reads = 0;
+      const pending = new Promise<Response>((resolve) => {
+        finish = resolve;
+      });
+      mount(async (url) => {
+        if (url.includes('/consents?')) return json({ consents: [receipt], nextCursor: null });
+        if (url.endsWith('/enrollments')) return json({ enrollments: [sample] });
+        return ++reads === 1
+          ? pending
+          : json({ consent: { ...receipt, guardianId: 'someone-else' } });
+      }, 'ja');
+      await open();
+      hide();
+      show();
+      await screen.findByRole('alert');
+      await act(async () => {
+        finish(json({ consent: receipt }, status));
+        await pending;
+      });
+      expect(screen.queryByText(receipt.id)).toBeNull();
+      expect(screen.queryByText(sample.id)).toBeNull();
+      expect(screen.getByRole('alert')).toBeVisible();
+      expect(reads).toBe(2);
+    },
+  );
+  it('withholds an unavailable linked list while keeping a verified receipt readable', async () => {
+    let links = 0;
+    mount(async (url) => {
+      if (url.includes('/consents?')) return json({ consents: [receipt], nextCursor: null });
+      if (url.endsWith('/enrollments'))
+        return ++links === 2 ? json({}, 503) : json({ enrollments: [sample] });
+      return json({ consent: receipt });
+    });
+    await open();
+    await screen.findByText(sample.id);
+    hide();
+    show();
+    await screen.findByRole('alert');
+    expect(screen.getByText(receipt.id)).toBeVisible();
+    expect(screen.queryByText(sample.id)).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+    expect(await screen.findByText(sample.id)).toBeVisible();
+    expect(links).toBe(3);
+  });
+});

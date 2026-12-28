@@ -86,6 +86,8 @@ History requires HTTP 200. A withdrawal before the grant invalidates the entire 
 
 When the receipt list is open, hiding the tab or suspending the page clears the displayed receipts and dates. Returning checks the same page with the same status filter. If the read fails, the list stays empty. Choose **Refresh** to retry or use the page controls to return to newer receipts. This check does not open a receipt, request linked enrollments or change consent.
 
+When reading a single receipt, hiding the page also clears the displayed receipt, linked enrollments and action buttons. Returning checks the same receipt ID and its linked list once. Outdated responses cannot restore the previous details. If ownership cannot be verified, the receipt stays closed. A failed linked-list read clears its rows. Use **Refresh** to try again. The view keeps its local filter choices. Confirmation prompts, pending changes and their outcome screens retain their separate recovery steps. Returning to the page never submits a request to change consent.
+
 #### Review linked enrollment warnings
 
 Choose **Show all enrollments with warnings** to inspect unknown types, unverified statuses and conflicting dates in one list. The count covers the entire receipt and counts each enrollment once. The type and deletion filters pause until you clear the checkbox. If a refreshed list resolves the last warning, clear the checkbox to return to the filtered list. The control never changes permissions or sends a request. Withdrawing consent still affects the entire receipt.

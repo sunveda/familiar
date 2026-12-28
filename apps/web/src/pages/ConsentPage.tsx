@@ -1,6 +1,6 @@
 import { observePageVisibility } from './pageVisibility';
 import { WithdrawalImpact } from './WithdrawalImpact';
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
 import {
   ApiError,
   enrollmentDatesConflict,
@@ -345,14 +345,32 @@ function ReceiptResults({
   const [deletionFilter, setDeletionFilter] = useState('all');
   const restoreWithdrawFocus = useRef(false);
   const [withdrawal, setWithdrawal] = useState<'idle' | 'confirm' | 'sending'>('idle');
+  // An action owns its prompt, pending write and outcome. Never replace
+  // those with a background read or resubmit them when the tab returns.
+  const actionOwnsView = useEffectEvent(() =>
+    Boolean(
+      operation ||
+      starting ||
+      withdrawal !== 'idle' ||
+      completed ||
+      startedId ||
+      (result && ('withdrawalUnknown' in result || 'estimate' in result)),
+    ),
+  );
   useEffect(() => {
     let visit = 0;
+    let needsRead = true;
     function read(visible: boolean) {
-      const current = ++visit;
       if (!visible) {
+        if (actionOwnsView()) return;
+        visit++;
+        needsRead = true;
         setResult(undefined);
         return;
       }
+      if (!needsRead) return;
+      needsRead = false;
+      const current = ++visit;
       const request =
         id === null
           ? client.listReceipts(anchors, status).then((page) => ({ page }))
@@ -366,12 +384,10 @@ function ReceiptResults({
         },
       );
     }
-    // Only refresh the list. Detail controls own their confirmation and write lifecycles.
-    const stop = id === null ? observePageVisibility(read) : undefined;
-    if (id !== null) read(true);
+    const stop = observePageVisibility(read);
     return () => {
       visit++;
-      stop?.();
+      stop();
     };
   }, [client, anchors, id, status]);
 

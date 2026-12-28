@@ -31,6 +31,8 @@ Repo: https://github.com/sunveda/familiar
 
 ## Current status (2026-12-28)
 
+- After [#173](https://github.com/sunveda/familiar/pull/173), an [open receipt](web-client.md#inspect-consent-and-linked-enrollments) clears on departure and rechecks ownership and linked enrollments on return. Confirmation prompts, pending writes and their outcomes retain their own recovery behavior.
+
 - After [#172](https://github.com/sunveda/familiar/pull/172), guardians can [review linked enrollment warnings](web-client.md#review-linked-enrollment-warnings) across an entire receipt and then resume their previous filters. The view uses existing metadata only.
 
 - After [#171](https://github.com/sunveda/familiar/pull/171), [consent history](web-client.md#inspect-consent-and-linked-enrollments) opens an owned receipt by exact ID from any page. Returning restores the filter, cursor and keyboard focus. Hiding the list clears an unsubmitted ID.
