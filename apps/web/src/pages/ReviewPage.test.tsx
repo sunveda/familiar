@@ -2878,6 +2878,63 @@ describe('past approvals against the full catalog', () => {
     },
   );
 
+  it.each(['listed', 'absent'])(
+    'moves only among the last %s matches and rechecks each decision',
+    async (mode) => {
+      const calls: string[] = [];
+      const excluded = { ...approved, id: 'approved-aa' };
+      const second = { ...omitted, id: 'approved-b' };
+      const rows = [approved, excluded, second];
+      let changed = false;
+      mount(async (url, init) => {
+        calls.push((init?.method ?? 'GET') + ' ' + url);
+        if (url === pendingPath) return json({ familyId: 'family', jobs: [], nextCursor: null });
+        if (url === queuePath) return json({ familyId: 'family', jobs: [...rows, rejected] });
+        if (url.endsWith('/approved-lessons'))
+          return catalog(
+            (mode === 'listed' ? [approved, second] : [excluded]).map((row) => ({
+              ...lesson,
+              jobId: row.id,
+              sourceRef: row.sourceRef,
+            })),
+          );
+        const selected = rows.find((row) => url === queuePath + '/' + row.id);
+        if (!selected) throw Error(url);
+        return json({
+          ...selected,
+          decisionAuditId: 'receipt-' + selected.id,
+          ...(changed && selected === second ? { sourceRef: 'library:changed' } : {}),
+          catalogStatus: mode === 'listed' ? 'not_listed' : 'listed',
+        });
+      });
+      await userEvent.selectOptions(screen.getByLabelText('Show jobs'), 'decided');
+      await button(rejected.id);
+      await select(mode);
+      await screen.findByText(/Showing 2 of/);
+      await userEvent.click(await button(approved.id));
+      await screen.findByText('Approval 1 of 2 in the last catalog check');
+      expect(screen.queryByText('Previous approval')).toBeNull();
+      await userEvent.click(await button('Next approval'));
+      await screen.findByText('Approval 2 of 2 in the last catalog check');
+      expect(screen.getByRole('heading', { name: second.id })).toHaveFocus();
+      expect(screen.queryByText('Next approval')).toBeNull();
+      expect(screen.getByText(/listing has changed since/)).toBeVisible();
+      await userEvent.click(await button('Previous approval'));
+      await screen.findByText('Approval 1 of 2 in the last catalog check');
+      changed = true;
+      await userEvent.click(await button('Next approval'));
+      expect(await screen.findByRole('alert')).toHaveTextContent('different job');
+      expect(screen.queryByText(/Previous approval|Next approval|library:changed/)).toBeNull();
+      expect(calls.slice(3)).toEqual(
+        [approved, second, approved, second].map((row) => 'GET ' + queuePath + '/' + row.id),
+      );
+      await userEvent.click(await button('Back to past decisions'));
+      expect(await button(second.id)).toHaveFocus();
+      expect(calls.filter((call) => call.endsWith('/approved-lessons'))).toHaveLength(2);
+      expect(calls.every((call) => call.startsWith('GET '))).toBe(true);
+    },
+  );
+
   it('rechecks the listing on return from a decision and restores keyboard focus', async () => {
     const calls = await history(async () => catalog([lesson]));
     await select('absent');

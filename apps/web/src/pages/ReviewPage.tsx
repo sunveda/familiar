@@ -270,10 +270,8 @@ function Queue({
       : matching?.filter((job) => job.requestedByGuardianId === requester);
   if (selected !== null) {
     // Keep follow-up navigation inside the visible page or filtered queue.
-    const index =
-      view === 'pending' || view === 'queued'
-        ? (visible?.findIndex((job) => job.id === selected) ?? -1)
-        : -1;
+    const index = visible?.findIndex((job) => job.id === selected) ?? -1;
+    const previous = index > 0 ? visible?.[index - 1] : undefined;
     const next = index >= 0 ? visible?.[index + 1] : undefined;
     const backToCatalog = initialJob?.from === 'approved' ? navigation?.backToApproved : undefined;
     return (
@@ -286,8 +284,18 @@ function Queue({
         origin={!page && initialJob?.id === selected ? initialJob : undefined}
         enrollment={enrollment}
         readOnly={readOnly}
+        approvalResults={
+          checked && visible && visible.length > 1 && index >= 0
+            ? {
+                position: index + 1,
+                total: visible.length,
+                previous: previous && (() => setSelected(previous.id)),
+                next: next && (() => setSelected(next.id)),
+              }
+            : undefined
+        }
         nextReview={
-          next
+          !readOnly && next
             ? {
                 after: view === 'queued' ? 'cancellation' : 'decision',
                 label: t(
@@ -705,6 +713,7 @@ function JobReview({
   origin,
   enrollment,
   readOnly,
+  approvalResults,
   nextReview,
   backLabel,
   backToSources,
@@ -717,6 +726,14 @@ function JobReview({
   origin: ReviewSelection | undefined;
   enrollment: string;
   readOnly: boolean;
+  approvalResults:
+    | {
+        position: number;
+        total: number;
+        previous: (() => void) | undefined;
+        next: (() => void) | undefined;
+      }
+    | undefined;
   nextReview: { after: 'decision' | 'cancellation'; label: string; open: () => void } | undefined;
   backLabel: 'approved.back' | (typeof queueLabels)[keyof typeof queueLabels]['back'];
   back: () => void;
@@ -962,6 +979,28 @@ function JobReview({
                   <button type="button" onClick={() => setRefresh((n) => n + 1)}>
                     {t(job.catalogStatus ? 'review.refreshCatalog' : 'review.checkCatalog')}
                   </button>
+                )}
+                {readOnly && approvalResults && (
+                  <div>
+                    <p role="status">
+                      {t('review.approvalPosition', {
+                        position: approvalResults.position,
+                        total: approvalResults.total,
+                      })}
+                    </p>
+                    <div className="row">
+                      {approvalResults.previous && (
+                        <button type="button" onClick={approvalResults.previous}>
+                          {t('review.previousApproval')}
+                        </button>
+                      )}
+                      {approvalResults.next && (
+                        <button type="button" onClick={approvalResults.next}>
+                          {t('review.nextApproval')}
+                        </button>
+                      )}
+                    </div>
+                  </div>
                 )}
               </div>
             )}
