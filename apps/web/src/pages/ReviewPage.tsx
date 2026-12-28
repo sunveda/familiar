@@ -111,15 +111,13 @@ function Queue({
   }, [page]);
   useEffect(() => {
     if (selected !== null) return;
-    let current = true;
-    setError(undefined);
-    setPage(undefined);
-    async function read() {
+    let generation = 0;
+    async function read(request: number) {
       try {
         const result = paged
           ? await client.listPendingJobsPage(anchors.at(-1)?.cursor)
           : { jobs: await client.listJobs(), nextCursor: null };
-        if (!current) return;
+        if (request !== generation) return;
         if (paged && result.jobs.some((job) => anchors.some((anchor) => anchor.jobIds.has(job.id))))
           throw new ApiError(502, 'invalid_job_list', null);
         if (searchPending) {
@@ -135,12 +133,20 @@ function Queue({
             : result,
         );
       } catch (cause) {
-        if (current) setError({ cause });
+        if (request === generation) setError({ cause });
       }
     }
-    void read();
+    // A guardian can prepare, decide or cancel a job in another tab. Discard
+    // both rows and pending replies while preserving this view's local filters.
+    const stop = observePageVisibility((visible) => {
+      generation++;
+      setError(undefined);
+      setPage(undefined);
+      if (visible) void read(generation);
+    });
     return () => {
-      current = false;
+      generation++;
+      stop();
     };
   }, [client, selected, view, anchors, paged, searchPending]);
 
