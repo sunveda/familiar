@@ -264,6 +264,14 @@ Choose **Only sources approved more than once** in the full search to compare de
 
 Choose **Compare** under a repeated reference to see all its currently listed approvals regardless of the active job text or dates. Related job IDs and similar reference prefixes do not qualify. Opening a decision and returning keeps the comparison and rechecks eligibility. Use **Back to my filters** to restore the original search on that refreshed list. Comparing uses the loaded metadata and never opens media.
 
+### Hide one lesson
+
+In **Approved lessons**, choose **Hide lesson** for the job you want to remove. Check the source reference, job ID and approval time. **Keep listed** cancels without sending anything. Leaving the tab clears an unsubmitted choice.
+
+**Yes, hide this lesson** removes this approval from the family list for the rest of the demo session. Any same-family guardian in this synthetic demo can do this. The catalog refreshes after the request. Check the refreshed list if the service could not confirm the change. Other approvals for the same source remain eligible. You can still find the original decision and removal event under **Past decisions**. This action leaves enrollment and consent unchanged. There is no undo in the demo.
+
+### Inspect a decision
+
 Select the **Job ID** in an approved lesson’s row to open its decision in **Review**. Review reads the current record for that ID and family, showing the job’s status, target enrollment, source reference and decision audit ID when available. This detail is read-only, including when the job’s status has changed since the catalog loaded. If the read fails, choose **Refresh status** to retry.
 
 An approved conversion shows whether the lesson was listed at the last check. **Check catalog status again** reloads the decision and checks membership without playing media or changing the decision. An absent lesson can still have a recorded approval. Older services that omit this status make no membership claim.

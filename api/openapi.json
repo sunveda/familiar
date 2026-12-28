@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Familiar local guardian API",
-    "version": "1.16.0",
+    "version": "1.17.0",
     "description": "Synthetic local review service. The two demo headers are claimed identifiers. Production guardian authentication is pending."
   },
   "servers": [
@@ -1916,6 +1916,106 @@
         }
       }
     },
+    "/families/{familyId}/approved-lessons/hide": {
+      "post": {
+        "operationId": "hideApprovedLesson",
+        "summary": "Hide one approved lesson from the family catalog.",
+        "description": "Any guardian in this synthetic family can hide the exact listed approval. Retrying an already hidden row returns the same result. No query parameters. The decision remains in history.",
+        "parameters": [{ "$ref": "#/components/parameters/FamilyIdPath" }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": { "schema": { "$ref": "#/components/schemas/ApprovedLesson" } }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The selected approval is hidden.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "familyId": { "type": "string" },
+                    "jobId": { "type": "string" },
+                    "approvedAt": { "type": "string", "format": "date-time" },
+                    "catalogStatus": { "const": "not_listed" }
+                  },
+                  "required": ["familyId", "jobId", "approvedAt", "catalogStatus"],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": { "$ref": "#/components/responses/IdentityRequired" },
+          "400": {
+            "description": "Invalid lesson selection.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": { "error": { "const": "invalid_lesson_selection" } },
+                  "required": ["error"],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Wrong family.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": { "error": { "const": "wrong_family" } },
+                  "required": ["error"],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": { "error": { "const": "not_found" } },
+                  "required": ["error"],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Lesson selection changed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": { "error": { "const": "lesson_selection_changed" } },
+                  "required": ["error"],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Catalog unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": { "error": { "const": "catalog_unavailable" } },
+                  "required": ["error"],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/families/{familyId}/approved-lessons": {
       "get": {
         "operationId": "listApprovedLessons",
@@ -3250,7 +3350,8 @@
                     "convert_refused",
                     "convert_cancelled",
                     "review_approved",
-                    "review_rejected"
+                    "review_rejected",
+                    "lesson_hidden"
                   ]
                 },
                 "at": {

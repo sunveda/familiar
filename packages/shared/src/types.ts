@@ -175,7 +175,8 @@ export type AuditEventKind =
   | 'convert_cancelled'
   | 'convert_queued'
   | 'review_approved'
-  | 'review_rejected';
+  | 'review_rejected'
+  | 'lesson_hidden';
 
 export interface AuditEvent {
   id: AuditEventId;

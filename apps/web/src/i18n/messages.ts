@@ -20,6 +20,16 @@ export const en = {
   'approved.repeatedOnly': 'Only sources approved more than once',
   'approved.countHint':
     'Counts include all currently listed approvals with the same source reference, even outside the search dates.',
+  'approved.hide': 'Hide lesson {id}',
+  'approved.question': 'Hide this lesson from the family catalog?',
+  'approved.note':
+    'This removes only this approval from the list. The decision stays in history. Consent and other lessons stay unchanged. You cannot undo this in the demo.',
+  'approved.keep': 'Keep listed',
+  'approved.confirmHide': 'Yes, hide this lesson',
+  'approved.hidden': 'Lesson {id} is hidden from the family catalog.',
+  'approved.unconfirmed':
+    'Could not confirm the change. Check the refreshed list before trying again.',
+  'activity.lesson_hidden': 'Lesson hidden from catalog',
   'approved.count': '{total} approvals for this source',
   'approved.compare': 'Compare',
   'approved.compareJob': 'Compare approvals for the source of {id}',
@@ -547,6 +557,15 @@ export const ja: Record<MessageKey, string> = {
   'approved.repeatedOnly': '複数回承認された参照先のみ',
   'approved.countHint':
     '同じ参照先で現在掲載されている承認済み教材を、検索期間外も含めて数えます。',
+  'approved.hide': '教材 {id} を非表示にする',
+  'approved.question': 'この教材を家族の一覧から非表示にしますか？',
+  'approved.note':
+    'この承認分だけが一覧から消え、判断の履歴は残ります。同意や他の教材には影響しません。デモでは元に戻せません。',
+  'approved.keep': '一覧に残す',
+  'approved.confirmHide': 'はい、この教材を非表示にします',
+  'approved.hidden': '教材 {id} を家族の一覧から非表示にしました。',
+  'approved.unconfirmed': '変更を確認できませんでした。再度試す前に更新後の一覧をご確認ください。',
+  'activity.lesson_hidden': '教材を一覧から非表示にしました',
   'approved.count': '同じ参照先の承認数 {total}件',
   'approved.compare': '比較',
   'approved.compareJob': '比較対象はジョブ {id} と同じ参照先の承認',

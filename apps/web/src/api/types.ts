@@ -52,6 +52,7 @@ export const jobActivityKinds = [
   'convert_cancelled',
   'review_approved',
   'review_rejected',
+  'lesson_hidden',
 ] as const;
 
 export interface JobActivityEvent {

@@ -187,6 +187,7 @@ export interface ReviewApiClient {
     key: string,
     expectedSourceSha256: string,
   ): Promise<string>;
+  hideApprovedLesson(lesson: ApprovedLesson): Promise<void>;
   listApprovedLessons(): Promise<ApprovedLesson[]>;
   listApprovedLessonsPage(cursor?: string, after?: RecordedPosition): Promise<ApprovedLessonPage>;
   listJobs(): Promise<GuardianJobView[]>;
@@ -795,6 +796,28 @@ export function createReviewApiClient(opts: ClientOptions): ReviewApiClient {
     },
     findConversionReceipt(sourceId, targetEnrollmentId, key, expectedSourceSha256) {
       return conversionReceipt('GET', sourceId, targetEnrollmentId, key, expectedSourceSha256);
+    },
+    async hideApprovedLesson({ jobId, sourceRef, approvedAt }) {
+      const { status, body } = await request(
+        'POST',
+        '/v1/families/' + enc(familyId.trim()) + '/approved-lessons/hide',
+        { payload: { jobId, sourceRef, approvedAt } },
+      );
+      const receipt = body as {
+        familyId?: unknown;
+        jobId?: unknown;
+        approvedAt?: unknown;
+        catalogStatus?: unknown;
+      } | null;
+      if (
+        status !== 200 ||
+        receipt?.familyId !== familyId.trim() ||
+        receipt.jobId !== jobId ||
+        receipt.approvedAt !== approvedAt ||
+        receipt.catalogStatus !== 'not_listed' ||
+        Object.keys(receipt).length !== 4
+      )
+        throw new ApiError(502, 'invalid_catalog_removal', null);
     },
     async listApprovedLessons() {
       return (await readApprovedLessons()).lessons;

@@ -11,6 +11,7 @@ Guardian sequence: [docs/guardian-flow.md](../../docs/guardian-flow.md). Convert
 | Method | Path | Behavior |
 | --- | --- | --- |
 | `GET` | `/health` | Liveness |
+| `POST` | `/v1/families/:familyId/approved-lessons/hide` | Any same-family demo guardian can submit the exact catalog row as JSON. A stale selection returns 409. An identical retry returns the original outcome. |
 | `GET` | `/families/:familyId/jobs` | List jobs for that family; use `?status=needs_review&limit=25` for the paged review queue |
 | `GET` | `/jobs/:id` | Job status + `previewReady`; stub tenancy (`x-family-id` must match) |
 | `GET` | `/jobs/:id/preview` | Auth first: 401 → 404 → 403 → **501** (never streams preview bytes) |

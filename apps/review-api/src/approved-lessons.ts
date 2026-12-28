@@ -5,7 +5,12 @@ import {
   sameRecordedInstant,
   type RecordedPosition,
 } from './audit-time';
-import { isExternalSourceRef, type AuditEvent, type Job } from '../../../packages/shared/src/index';
+import {
+  createAuditEvent,
+  isExternalSourceRef,
+  type AuditEvent,
+  type Job,
+} from '../../../packages/shared/src/index';
 import { currentLessonConsent } from './prepare-demo-review';
 import type { ReviewStore } from './store';
 
@@ -50,6 +55,68 @@ function recordedDecision(
   return decision;
 }
 
+function hidden(job: Job, events: AuditEvent[]) {
+  return events.find(
+    (event) =>
+      event.familyId === job.familyId &&
+      event.subjectRef === job.id &&
+      event.kind === 'lesson_hidden',
+  );
+}
+
+// A catalog removal never edits the review decision. The guardian must submit the
+// exact row they saw, even on retry. There is no automatic relisting.
+export function hideApprovedLesson(
+  store: ReviewStore,
+  familyId: string,
+  guardianId: string,
+  value: unknown,
+) {
+  const selected = value as Partial<ApprovedLesson> | null;
+  if (
+    typeof selected?.jobId !== 'string' ||
+    !selected.jobId.trim() ||
+    typeof selected.sourceRef !== 'string' ||
+    !selected.sourceRef.trim() ||
+    typeof selected.approvedAt !== 'string' ||
+    !isAuditTime(selected.approvedAt) ||
+    Object.keys(selected).length !== 3
+  )
+    return { status: 400, body: { error: 'invalid_lesson_selection' } };
+  const job = store.getJob(selected.jobId);
+  if (!job || job.familyId !== familyId || job.id !== selected.jobId)
+    return { status: 404, body: { error: 'not_found' } };
+  const events = store.listAuditsByJob(job.id);
+  const prior = hidden(job, events);
+  const { lesson, decision } = reviewEvidence(store, job, events);
+  if (
+    !decision ||
+    job.kind !== 'convert' ||
+    job.status !== 'approved' ||
+    job.updatedAt !== selected.approvedAt ||
+    job.sourceRef !== selected.sourceRef ||
+    (!lesson && prior?.metadata.decisionId !== decision.id)
+  )
+    return { status: 409, body: { error: 'lesson_selection_changed' } };
+  if (!prior) {
+    const result = store.recordIntendedAudit(
+      createAuditEvent({
+        kind: 'lesson_hidden',
+        familyId,
+        actorGuardianId: guardianId,
+        subjectRef: job.id,
+        at: new Date().toISOString(),
+        metadata: { decisionId: decision.id },
+      }),
+    );
+    if (!result.ok) return { status: 503, body: { error: 'catalog_unavailable' } };
+  }
+  return {
+    status: 200,
+    body: { familyId, jobId: job.id, approvedAt: job.updatedAt, catalogStatus: 'not_listed' },
+  };
+}
+
 /** Family-facing metadata requires both a guardian's recorded decision and current consent. */
 export function reviewEvidence(store: ReviewStore, job: Job, events: AuditEvent[]) {
   const decision = recordedDecision(job, events);
@@ -59,6 +126,7 @@ export function reviewEvidence(store: ReviewStore, job: Job, events: AuditEvent[
     job.status !== 'approved' ||
     !job.sourceRef ||
     !isExternalSourceRef(job.sourceRef) ||
+    hidden(job, events) ||
     !currentLessonConsent(store, job)
   )
     return { decision };
@@ -72,7 +140,9 @@ export function eligibleLessons(store: ReviewStore, familyId: string) {
     if (
       event.familyId !== familyId ||
       !event.subjectRef?.trim() ||
-      (event.kind !== 'review_approved' && event.kind !== 'review_rejected')
+      (event.kind !== 'review_approved' &&
+        event.kind !== 'review_rejected' &&
+        event.kind !== 'lesson_hidden')
     )
       continue;
     const events = byJob.get(event.subjectRef) ?? [];

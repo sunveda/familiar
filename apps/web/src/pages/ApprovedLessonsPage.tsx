@@ -3,7 +3,7 @@ import { DateFields, RecordedTime, utcWindow } from './DateFields';
 import { useContext, useEffect, useRef, useState, type RefObject } from 'react';
 import { recordedPosition } from '../../../../packages/shared/src/recorded-position';
 import { ApiError, type ReviewApiClient } from '../api/client';
-import type { ApprovedLessonPage } from '../api/types';
+import type { ApprovedLesson, ApprovedLessonPage } from '../api/types';
 import { errorMessage } from '../errors';
 import { useI18n } from '../i18n';
 import { ReviewNavigation, type CatalogAnchor, type CatalogSearch } from '../review-navigation';
@@ -55,6 +55,44 @@ function Catalog({
     if (search) setSearch({ ...search, ...fields });
   }
   const [result, setResult] = useState<ApprovedLessonPage | { error: unknown }>();
+  const [selectedLesson, setSelectedLesson] = useState<ApprovedLesson>();
+  const [busy, setBusy] = useState(false);
+  const writing = useRef(false);
+  const [outcome, setOutcome] = useState<{ hidden?: string }>();
+  const reload = useRef<(() => void) | undefined>(undefined);
+  const hiddenIds = useRef(new Set<string>());
+  const question = useRef<HTMLHeadingElement>(null);
+  const returnHide = useRef<string | undefined>(undefined);
+  const hideButton = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (selectedLesson) question.current?.focus();
+    else if (returnHide.current) {
+      hideButton.current?.focus();
+      returnHide.current = undefined;
+    }
+  }, [selectedLesson]);
+
+  async function hideLesson() {
+    if (!selectedLesson || writing.current || document.hidden) return;
+    writing.current = true;
+    setBusy(true);
+    try {
+      await client.hideApprovedLesson(selectedLesson);
+      hiddenIds.current.add(selectedLesson.jobId);
+      if (reload.current) setOutcome({ hidden: selectedLesson.jobId });
+    } catch {
+      if (reload.current) setOutcome({});
+    } finally {
+      writing.current = false;
+      setBusy(false);
+      setSelectedLesson(undefined);
+      setResult(undefined);
+      if (reload.current) {
+        heading.current?.focus();
+        reload.current();
+      }
+    }
+  }
   const returnToLesson = useRef(origin?.from === 'approved' ? origin : undefined);
   const decisionButton = useRef<HTMLButtonElement>(null);
   useEffect(() => {
@@ -73,6 +111,8 @@ function Catalog({
   useEffect(() => {
     let generation = 0;
     function showVerifiedPage(page: ApprovedLessonPage) {
+      if (page.lessons.some((row) => hiddenIds.current.has(row.jobId)))
+        throw new ApiError(502, 'invalid_catalog_removal', null);
       // Check the full response before applying local search filters or restoring focus.
       const selected = returnToLesson.current;
       if (selected) {
@@ -110,16 +150,23 @@ function Catalog({
     // newer read has already finished when the old request resolves.
     const stop = observePageVisibility((visible) => {
       generation++;
-      if (visible) void read(generation);
-      else setResult(undefined);
+      reload.current = visible ? () => void read(++generation) : undefined;
+      if (visible && !writing.current) void read(generation);
+      else {
+        setResult(undefined);
+        setSelectedLesson(undefined);
+        setOutcome(undefined);
+      }
     });
     return () => {
       generation++;
+      reload.current = undefined;
       stop();
     };
   }, [client, anchors, searching]);
 
   function showPage(nextAnchors: CatalogAnchor[]) {
+    setOutcome(undefined);
     if (nextAnchors.at(-1) !== anchors.at(-1)) returnToLesson.current = undefined;
     setResult(undefined);
     setAnchors(nextAnchors);
@@ -160,9 +207,46 @@ function Catalog({
         }
       : undefined;
 
+  if (selectedLesson)
+    return (
+      <section>
+        <h3 ref={question} tabIndex={-1}>
+          {t('approved.question')}
+        </h3>
+        <p>{selectedLesson.sourceRef}</p>
+        <p>
+          {t('approved.job')} {selectedLesson.jobId}
+        </p>
+        <RecordedTime timestamp={selectedLesson.approvedAt} />
+        <p>{t('approved.note')}</p>
+        <div className="row">
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => {
+              returnHide.current = selectedLesson.jobId;
+              setSelectedLesson(undefined);
+            }}
+          >
+            {t('approved.keep')}
+          </button>
+          <button type="button" disabled={busy} onClick={hideLesson}>
+            {t('approved.confirmHide')}
+          </button>
+        </div>
+      </section>
+    );
+  if (busy) return <p role="status">{t('approved.loading')}</p>;
   return (
     <>
       <p>{t('approved.description')}</p>
+      {outcome &&
+        page &&
+        (outcome.hidden ? (
+          <p role="status">{t('approved.hidden', { id: outcome.hidden })}</p>
+        ) : (
+          <p role="alert">{t('approved.unconfirmed')}</p>
+        ))}
       <div className="row">
         <button
           type="button"
@@ -315,6 +399,13 @@ function Catalog({
                 </td>
                 <td>
                   <RecordedTime timestamp={lesson.approvedAt} />
+                  <button
+                    type="button"
+                    ref={returnHide.current === lesson.jobId ? hideButton : undefined}
+                    onClick={() => setSelectedLesson(lesson)}
+                  >
+                    {t('approved.hide', { id: lesson.jobId })}
+                  </button>
                 </td>
               </tr>
             ))}

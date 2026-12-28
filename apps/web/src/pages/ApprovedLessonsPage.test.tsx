@@ -107,7 +107,9 @@ it('shows approved metadata in order and clears unavailable approvals during a r
     refresh,
     main.getByRole('button', { name: 'Search all approved lessons' }),
     main.getByRole('button', { name: 'View review decision for ' + newest.jobId }),
+    main.getByRole('button', { name: 'Hide lesson recent' }),
     main.getByRole('button', { name: 'View review decision for ' + earlier.jobId }),
+    main.getByRole('button', { name: 'Hide lesson older' }),
   ]);
   await userEvent.click(refresh);
   expect(main.queryByText(earlier.sourceRef)).not.toBeInTheDocument();
@@ -1018,3 +1020,48 @@ it('refreshes comparison on decision return and removes the reference when no lo
   expect(screen.getByText(earlier.sourceRef)).toBeVisible();
   expect(reads).toBe(3);
 });
+
+it.each(['success', 'wrong receipt', 'stale list'])(
+  'confirms a single hide and checks the catalog again (%s)',
+  async (mode) => {
+    const posts: string[] = [];
+    mount(async (url, init) => {
+      if (init?.method === 'POST') {
+        posts.push(url);
+        expect(JSON.parse(String(init.body))).toEqual(newest);
+        return Response.json({
+          familyId,
+          jobId: mode === 'wrong receipt' ? 'other' : newest.jobId,
+          approvedAt: newest.approvedAt,
+          catalogStatus: 'not_listed',
+        });
+      }
+      return response(
+        familyId,
+        posts.length && mode !== 'stale list' ? [earlier] : [newest, earlier],
+      );
+    });
+    const click = async (name: string) =>
+      userEvent.click(await screen.findByRole('button', { name }));
+    await click('Approved lessons');
+    await click('Hide lesson recent');
+    expect(screen.getByRole('heading', { name: /Hide this lesson/ })).toHaveFocus();
+    await click('Keep listed');
+    expect(screen.getByRole('button', { name: 'Hide lesson recent' })).toHaveFocus();
+    await click('Hide lesson recent');
+    fireEvent(window, new Event('pagehide'));
+    expect(screen.queryByText('Yes, hide this lesson')).toBeNull();
+    fireEvent(window, new Event('pageshow'));
+    await click('Hide lesson recent');
+    expect(posts).toEqual([]);
+    await click('Yes, hide this lesson');
+    if (mode === 'success') {
+      await screen.findByText(/Lesson recent is hidden/);
+      expect(screen.getByText(earlier.sourceRef)).toBeVisible();
+    } else await screen.findByRole('alert');
+    expect(screen.queryByText(newest.sourceRef)).toBeNull();
+    expect(posts).toEqual([
+      '/api/v1/families/' + encodeURIComponent(familyId) + '/approved-lessons/hide',
+    ]);
+  },
+);
