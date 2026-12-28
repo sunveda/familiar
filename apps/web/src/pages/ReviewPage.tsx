@@ -200,12 +200,11 @@ function Queue({
     if (job.sourceRef) sources.add(job.sourceRef);
     requesters.add(job.requestedByGuardianId);
   }
-  const visible = candidates?.filter((job) => {
+  const matching = candidates?.filter((job) => {
     if (queueAction === 'ready' && !canPrepare(job)) return false;
     if (queueAction === 'cancelOnly' && !job.requesterCancelOnly) return false;
     if (enrollment && job.targetEnrollmentId !== enrollment) return false;
     if (source && job.sourceRef !== source) return false;
-    if (requester && job.requestedByGuardianId !== requester) return false;
     const reason = view === 'stopped' ? cancellationReasonKey(job) : null;
     return (
       (outcome === 'all' || job.status === outcome) &&
@@ -216,6 +215,14 @@ function Queue({
         (reason && t(reason).toLowerCase().includes(reasonQuery)))
     );
   });
+  // Project the current guardian's count before applying the exact requester filter.
+  const guardian = settings.guardianId.trim();
+  const mine = matching?.filter((job) => job.requestedByGuardianId === guardian);
+  const visible = !requester
+    ? matching
+    : requester === guardian
+      ? mine
+      : matching?.filter((job) => job.requestedByGuardianId === requester);
   if (selected !== null) {
     // Keep follow-up navigation inside the visible page or filtered queue.
     const index =
@@ -452,6 +459,19 @@ function Queue({
         enrollments,
         enrollment,
         setEnrollment,
+      )}
+      {!paged && mine && guardian && !range.invalid && (
+        <label className="approval-filter">
+          <input
+            type="checkbox"
+            checked={requester === guardian}
+            onChange={(event) => {
+              returningJob.current = null;
+              setRequester(event.target.checked ? guardian : '');
+            }}
+          />
+          {t('review.mine', { count: mine.length })}
+        </label>
       )}
       {exactFilter(
         t('review.exactRequester'),
