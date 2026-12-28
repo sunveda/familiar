@@ -1,4 +1,4 @@
-import { reviewSelection } from '../../../../packages/shared/src/review-selection';
+import { reviewSelection, sameJobIdentity } from '../../../../packages/shared/src/review-selection';
 import { observePageVisibility } from './pageVisibility';
 import { DateFields, RecordedTime, utcWindow, type DateRange } from './DateFields';
 import { useContext, useEffect, useId, useRef, useState } from 'react';
@@ -451,15 +451,7 @@ function canPrepare(job: GuardianJobView) {
 
 // Status, permissions and receipts can change. A different lesson requires a fresh selection.
 function checkSelection(selected: GuardianJobView, current: GuardianJobView) {
-  if (
-    selected.id !== current.id ||
-    selected.familyId !== current.familyId ||
-    selected.kind !== current.kind ||
-    selected.sourceRef !== current.sourceRef ||
-    selected.targetEnrollmentId !== current.targetEnrollmentId ||
-    selected.requestedByGuardianId !== current.requestedByGuardianId ||
-    selected.createdAt !== current.createdAt
-  )
+  if (!sameJobIdentity(selected, current))
     throw new ApiError(502, 'review_selection_changed', null);
 }
 

@@ -1,3 +1,4 @@
+import { sameJobIdentity } from '../../../packages/shared/src/review-selection';
 import {
   createAuditLog,
   type AuditAppendResult,
@@ -121,14 +122,7 @@ export function createMemoryStore(
     },
     isQueuedLesson(job) {
       const original = originalLessons.get(job.id)?.job;
-      return (
-        job.kind === 'convert' &&
-        original !== undefined &&
-        original.familyId === job.familyId &&
-        original.sourceRef === job.sourceRef &&
-        original.targetEnrollmentId === job.targetEnrollmentId &&
-        original.requestedByGuardianId === job.requestedByGuardianId
-      );
+      return job.kind === 'convert' && original !== undefined && sameJobIdentity(original, job);
     },
     reviewReceipts: new Map(),
     listJobs(familyId: FamilyId): Job[] {
