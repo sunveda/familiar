@@ -2813,6 +2813,39 @@ describe('past approvals against the full catalog', () => {
     expect(shared()).not.toBeChecked();
   });
 
+  it('opens only the exact counterpart group and clears just the source without new reads', async () => {
+    const same = { ...approved, id: 'same' };
+    const similar = { ...approved, id: 'similar', sourceRef: 'library:Sample' };
+    const other = { ...same, id: 'other-owner', requestedByGuardianId: 'other' };
+    const calls = await history(async () => catalog([lesson]), undefined, [
+      approved,
+      same,
+      similar,
+      other,
+      omitted,
+      rejected,
+    ]);
+    await select('listed');
+    await button(approved.id);
+    const owner = screen.getByLabelText('Exact requesting guardian ID');
+    await userEvent.selectOptions(owner, 'guardian');
+    await userEvent.click(await button('Missing for this source (1) · approved-a'));
+    expect(screen.getByRole('heading', { name: 'Showing 1 of 6 jobs' })).toHaveFocus();
+    expect(screen.getByLabelText('Exact source reference')).toHaveValue(approved.sourceRef);
+    await button('same');
+    expect(screen.queryByRole('button', { name: 'similar' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'other-owner' })).toBeNull();
+    await userEvent.click(await button('Clear source filter'));
+    await button('similar');
+    expect(owner).toHaveValue('guardian');
+    expect(screen.queryByRole('button', { name: 'other-owner' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Listed for this source .*similar/ })).toBeNull();
+    await userEvent.click(await button('Listed for this source (1) · same'));
+    await button(approved.id);
+    expect(screen.getByLabelText('Review decision')).toHaveValue('listed');
+    expect(calls).toHaveLength(3);
+  });
+
   it('switches catalog groups from empty results without relaxing filters or reading again', async () => {
     const calls = await history(async () => catalog([lesson]));
     const other = 'Show approvals missing from catalog (1)';
