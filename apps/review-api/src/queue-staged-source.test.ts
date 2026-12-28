@@ -274,6 +274,7 @@ test('a staged conversion reaches guardian review once and keeps its explicit de
       needsReview,
       stoppedConversions: 0,
       pastDecisions,
+      ...(pastDecisions > approved && { unlistedApprovals: 1 }),
       approved,
     });
   }

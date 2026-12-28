@@ -266,7 +266,7 @@ For a worker error, check that the review service can run `python3` (3.11 or lat
 
 ### Check family review progress
 
-If **Past decisions** exceeds **Eligible approved lessons**, choose **Check for approvals missing from the catalog**. Some or all of the difference may be rejections. The button opens **Past decisions** with **Approved but absent from catalog** selected and reads the jobs and current catalog again. Only approved jobs absent from that checked list appear. A failed comparison leaves the result unknown. Return Home and check progress again to refresh the shortcut.
+Choose **Approvals missing from the catalog** to inspect approved jobs absent from the current list. Rejections do not count. The shortcut disappears at zero unless you filter to changed counts after a decrease. An older server may show **Check for approvals missing from the catalog** without a number when past decisions exceed eligible lessons. This difference can include rejections. The button opens **Past decisions** with **Approved but absent from catalog** selected and reads the jobs and current catalog again. Only approved jobs absent from that checked list appear. A failed comparison leaves the result unknown. Return Home and check progress again to refresh the shortcut.
 
 **Sources approved more than once** counts each exact source reference once if at least two of its approvals are currently eligible. Select it to check eligibility again and see the newest approval for each repeated reference. The list can change between checks. Choose **Compare** to see all eligible approvals for that reference. The shortcut disappears when no source qualifies. The summary contains counts only.
 

@@ -31,6 +31,7 @@ const progressLists = [
   ['approved', 'home.approved', 'approved'],
   ['repeatedApprovalSources', 'home.repeated', 'repeated'],
   ['pastDecisions', 'home.decided', 'decided'],
+  ['unlistedApprovals', 'home.unlisted', 'absent'],
   ['stoppedConversions', 'home.stopped', 'stopped'],
 ] as const;
 
@@ -98,12 +99,15 @@ function FamilyProgress() {
   const changes =
     typeof state === 'object' && previous
       ? progressLists.flatMap(([key, label]) => {
-          const difference = state.current[key] - previous[key];
+          const count = state.current[key];
+          const prior = previous[key];
+          if (count === undefined || prior === undefined) return [];
+          const difference = count - prior;
           return difference === 0
             ? []
             : [
                 t(difference > 0 ? 'home.more' : 'home.fewer', {
-                  label: t(label, { count: state.current[key] }),
+                  label: t(label, { count }),
                   amount: Math.abs(difference),
                 }),
               ];
@@ -136,7 +140,12 @@ function FamilyProgress() {
           <p>
             {changes.length
               ? t('home.changed', { changes: changes.join(' ') })
-              : t('home.unchanged')}
+              : typeof state === 'object' &&
+                  previous &&
+                  (state.current.unlistedApprovals === undefined) !==
+                    (previous.unlistedApprovals === undefined)
+                ? t('home.comparable')
+                : t('home.unchanged')}
           </p>
         )}
       </div>
@@ -171,19 +180,27 @@ function FamilyProgress() {
           )}
           {state.changedOnly && <p className="muted">{t('home.changedListsHint')}</p>}
           <div className="row" aria-live={changes ? 'off' : 'polite'}>
-            {progressLists
-              .filter(([key]) =>
+            {progressLists.map(([key, label, list]) => {
+              const count = state.current[key];
+              const prior = state.previous?.[key];
+              if (count === undefined) return null;
+              const hideEmpty =
+                key === 'myCancellationOnly' ||
+                key === 'repeatedApprovalSources' ||
+                key === 'unlistedApprovals';
+              if (
                 state.changedOnly
-                  ? state.previous?.[key] !== state.current[key]
-                  : (key !== 'myCancellationOnly' && key !== 'repeatedApprovalSources') ||
-                    state.current[key] > 0,
+                  ? prior === undefined || prior === count
+                  : hideEmpty && count === 0
               )
-              .map(([key, label, list]) => (
+                return null;
+              return (
                 <button key={key} type="button" onClick={() => navigation.openList(list)}>
-                  {t(label, { count: state.current[key] })}
+                  {t(label, { count })}
                 </button>
-              ))}
-            {!state.changedOnly && state.current.pastDecisions > state.current.approved && (
+              );
+            })}
+            {!state.changedOnly && state.current.unlistedApprovals === undefined && (
               <button type="button" onClick={() => navigation.openList('absent')}>
                 {t('home.checkAbsent')}
               </button>

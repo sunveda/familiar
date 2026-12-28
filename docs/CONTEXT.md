@@ -31,6 +31,8 @@ Repo: https://github.com/sunveda/familiar
 
 ## Current status (2026-12-28)
 
+- After [#217](https://github.com/sunveda/familiar/pull/217), [Home progress](web-client.md#check-family-review-progress) counts approvals missing from the catalog separately from rejections. Older summaries retain the manual check.
+
 - After [#216](https://github.com/sunveda/familiar/pull/216), [Home progress](web-client.md#check-family-review-progress) can show just the lists with changed counts, including decreases to zero. Filtering is local and resets with the next check.
 
 - After [#215](https://github.com/sunveda/familiar/pull/215), [demo receipt warnings](web-client.md#start-a-pending-demo-enrollment) identify the previous policy or grant time and distinguish added and missing purposes for starts and sample activations.

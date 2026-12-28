@@ -539,8 +539,26 @@ test('summary covers all pages, ignores other families and excludes unverified a
     needsReview: 31,
     stoppedConversions: 2,
     pastDecisions: 2,
+    unlistedApprovals: 1,
     approved: 0,
   });
+});
+
+test('a gap caused only by rejections has zero unlisted approvals', async (t) => {
+  const store = fixture();
+  store.putJob(review('rejected', { status: 'rejected' }));
+  store.putJob(review('foreign', { familyId: 'other', status: 'approved' }));
+  const base = await serve(t, store);
+  const result = await fetch(
+    base + '/v1/families/' + encodeURIComponent(family) + '/review-summary',
+    {
+      headers: { 'x-family-id': family, 'x-guardian-id': owner },
+    },
+  );
+  assert.equal(result.status, 200);
+  const summary = await result.json();
+  assert.equal(summary.pastDecisions, 1);
+  assert.equal(summary.unlistedApprovals, 0);
 });
 
 test('progress counts each repeated eligible reference once without disclosing references', async (t) => {
@@ -619,6 +637,7 @@ test('a family guardian can hide one exact approval without changing consent, de
   );
   const read = async (path: string) => (await fetch(root + path, { headers })).json();
   const summary = await read('/review-summary');
+  assert.equal(summary.unlistedApprovals, 1);
   assert.equal(summary.approved, 1);
   assert.equal('repeatedApprovalSources' in summary, false);
   const detail = await read('/jobs/one');
