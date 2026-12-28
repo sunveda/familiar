@@ -2813,6 +2813,31 @@ describe('past approvals against the full catalog', () => {
     expect(shared()).not.toBeChecked();
   });
 
+  it('announces the new group even if the total and source stay the same', async () => {
+    const same = { ...approved, id: 'same' };
+    const calls = await history(async () => catalog([lesson]), undefined, [
+      approved,
+      same,
+      rejected,
+    ]);
+    await select('listed');
+    await userEvent.click(await button('Missing for this source (1) · approved-a'));
+    const suffix = ' · ' + approved.sourceRef + ' · Showing 1 of 3 jobs';
+    const heading = screen.getByRole('heading', {
+      name: 'Approved but absent from catalog' + suffix,
+    });
+    expect(heading).toHaveFocus();
+    expect(heading).toHaveAttribute('aria-atomic', 'true');
+    await userEvent.click(await button('Show listed approvals (1)'));
+    expect(heading).toHaveAccessibleName('Approved and listed' + suffix);
+    expect(heading).toHaveFocus();
+    await userEvent.click(await button('Clear source filter'));
+    expect(heading).toHaveAccessibleName('Approved and listed · Showing 1 of 3 jobs');
+    await select('approved');
+    expect(heading).toHaveAccessibleName('Showing 2 of 3 jobs');
+    expect(calls).toHaveLength(3);
+  });
+
   it('opens only the exact counterpart group and clears just the source without new reads', async () => {
     const same = { ...approved, id: 'same' };
     const similar = { ...approved, id: 'similar', sourceRef: 'library:Sample' };
@@ -2830,7 +2855,11 @@ describe('past approvals against the full catalog', () => {
     const owner = screen.getByLabelText('Exact requesting guardian ID');
     await userEvent.selectOptions(owner, 'guardian');
     await userEvent.click(await button('Missing for this source (1) · approved-a'));
-    expect(screen.getByRole('heading', { name: 'Showing 1 of 6 jobs' })).toHaveFocus();
+    expect(
+      screen.getByRole('heading', {
+        name: 'Approved but absent from catalog · ' + approved.sourceRef + ' · Showing 1 of 6 jobs',
+      }),
+    ).toHaveFocus();
     expect(screen.getByLabelText('Exact source reference')).toHaveValue(approved.sourceRef);
     await button('same');
     expect(screen.queryByRole('button', { name: 'similar' })).toBeNull();
@@ -2857,7 +2886,11 @@ describe('past approvals against the full catalog', () => {
     );
     expect(screen.queryByRole('button', { name: approved.id })).toBeNull();
     await userEvent.click(await button(other));
-    expect(screen.getByRole('heading', { name: 'Showing 1 of 3 jobs' })).toHaveFocus();
+    expect(
+      screen.getByRole('heading', {
+        name: 'Approved but absent from catalog · ' + omitted.sourceRef + ' · Showing 1 of 3 jobs',
+      }),
+    ).toHaveFocus();
     expect(screen.getByLabelText('Review decision')).toHaveValue('absent');
     expect(screen.getByLabelText('Exact source reference')).toHaveValue(omitted.sourceRef);
     await button(omitted.id);

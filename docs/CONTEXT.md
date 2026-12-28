@@ -31,6 +31,8 @@ Repo: https://github.com/sunveda/familiar
 
 ## Current status (2026-12-28)
 
+- After [#209](https://github.com/sunveda/familiar/pull/209), the [past decision results](web-client.md#inspect-a-decision) identify the active catalog group and any exact source in the focused heading, even when both groups have the same number of approvals.
+
 - After [#208](https://github.com/sunveda/familiar/pull/208), [past decisions](web-client.md#inspect-a-decision) can jump to approvals for one exact source in the opposite catalog group and clear just that source filter. Reuses verified metadata.
 
 - After [#207](https://github.com/sunveda/familiar/pull/207), [past decisions](web-client.md#inspect-a-decision) can isolate exact source references with both listed and absent approvals. All active filters apply to both groups. Local metadata only.

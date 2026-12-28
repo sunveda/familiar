@@ -657,6 +657,18 @@ function Queue({
             {t('review.backFilters')}
           </button>
           <h3 ref={results} tabIndex={-1} aria-live="polite" aria-atomic="true">
+            {checked && (
+              <>
+                {t(outcome === 'listed' ? 'review.approvedListed' : 'review.approvedAbsent')}
+                {source && (
+                  <>
+                    {' '}
+                    · <bdi>{source}</bdi>
+                  </>
+                )}
+                {' · '}
+              </>
+            )}
             {t('review.showing', counts)}
           </h3>
         </div>
