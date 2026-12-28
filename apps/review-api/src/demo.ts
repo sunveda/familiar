@@ -1,7 +1,7 @@
 /** Local, process-lifetime guardian review demo. All records are synthetic. */
+import { createDemoHistory } from './demo-history';
 import { createServer } from 'node:http';
 import {
-  createAuditLog,
   createInMemoryArtifactStore,
   type ConsentRecord,
 } from '../../../packages/shared/src/index';
@@ -26,7 +26,7 @@ const consent: ConsentRecord = {
     'guardian_preview',
   ],
 };
-const auditLog = createAuditLog();
+const { auditLog, close } = createDemoHistory(process.env.FAMILIAR_DEMO_HISTORY);
 const artifacts = createInMemoryArtifactStore({ auditLog });
 const store = createMemoryStore(
   {
@@ -76,6 +76,7 @@ if (activated.status !== 200) throw new Error('Synthetic enrollment setup failed
 const server = createServer(
   createRouter(store, localIngestLookup(process.env.FAMILIAR_INGEST_PORT)),
 );
+server.once('close', close);
 server.listen(Number(process.env.REVIEW_API_PORT ?? 3000), '127.0.0.1', () => {
   const address = server.address();
   if (address && typeof address === 'object') {
