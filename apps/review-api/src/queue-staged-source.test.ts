@@ -4,7 +4,7 @@ import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { test, type TestContext } from 'node:test';
 import type { ConsentRecord, Enrollment, Job } from '../../../packages/shared/src/index';
-import { createReviewPreparation } from './prepare-demo-review';
+import { cancelQueuedLesson, createReviewPreparation } from './prepare-demo-review';
 import { runLessonWorker } from './lesson-worker';
 import { revokeConsentInStore } from './flow';
 import { createRouter } from './index';
@@ -770,4 +770,111 @@ test('families share a rolling lesson limit across requesters without losing rec
   assert.equal((await queue('after')).headers.get('retry-after'), '2');
   now = 61500;
   assert.equal((await queue('after')).status, 201);
+});
+
+test('interrupting the child during a grant prevents the next stage even if the grant returns true', async (t) => {
+  const { store, queue } = await setup(t, async () => source);
+  const { jobId } = await (await queue('interrupt')).json();
+  const controller = new AbortController();
+  const stages: string[] = [];
+  const run = () =>
+    runLessonWorker(
+      store.getJob(jobId)!,
+      enrollment,
+      consent,
+      (stage) => {
+        stages.push(stage);
+        controller.abort();
+        return true;
+      },
+      controller.signal,
+    );
+  assert.equal(await run(), false);
+  assert.equal(await run(), false);
+  assert.deepEqual(stages, ['voice']);
+});
+
+for (const action of ['cancel', 'withdraw', 'restore'] as const) {
+  test('active preparations observe ' + action + ' before their workers return', async (t) => {
+    const { store, queue } = await setup(t, async () => source);
+    const first = await (await queue('one')).json();
+    const second = await (await queue('two')).json();
+    const signals: AbortSignal[] = [];
+    const permissions: boolean[] = [];
+    let finish!: () => void;
+    const blocked = new Promise<void>((resolve) => {
+      finish = resolve;
+    });
+    const prepare = createReviewPreparation(
+      store,
+      async (_job, _profile, _receipt, check, signal) => {
+        assert.ok(signal);
+        signals.push(signal);
+        await blocked;
+        permissions.push(check('face'));
+        return true;
+      },
+    );
+    const requests = [
+      prepare(first.jobId, reviewer),
+      prepare(first.jobId, reviewer),
+      prepare(second.jobId, reviewer),
+    ];
+    store.putConsent({ ...consent, id: 'unrelated' });
+    store.putEnrollment({ ...enrollment, id: 'unrelated' });
+    assert.deepEqual(
+      signals.map((s) => s.aborted),
+      [false, false],
+    );
+    if (action === 'cancel') {
+      assert.ok(
+        cancelQueuedLesson(store, first.jobId, { ...reviewer, guardianId: 'requesting-parent' }).ok,
+      );
+    } else if (action === 'withdraw') {
+      assert.ok(
+        revokeConsentInStore(store, consent.id, at, consent.guardianId, consent.familyId).ok,
+      );
+    } else {
+      store.putEnrollment({ ...enrollment, consentRecordId: 'unrelated' });
+      store.putEnrollment(enrollment);
+    }
+    assert.deepEqual(
+      signals.map((s) => s.aborted),
+      [true, action !== 'cancel'],
+    );
+    finish();
+    const results = await Promise.all(requests);
+    assert.deepEqual(permissions, [false, action === 'cancel']);
+    const status = action === 'restore' ? 503 : 409;
+    assert.deepEqual(
+      results.map((r) => (r.ok ? 200 : r.status)),
+      [status, status, action === 'cancel' ? 200 : status],
+    );
+    assert.equal(store.getJob(first.jobId)?.status, action === 'restore' ? 'queued' : 'cancelled');
+    store.putConsent(consent);
+    assert.equal(signals[1]?.aborted, action !== 'cancel');
+  });
+}
+
+test('a synchronous worker error releases its watch and allows retry', async (t) => {
+  const { store, queue } = await setup(t, async () => source);
+  const { jobId } = await (await queue('broken')).json();
+  const signals: AbortSignal[] = [];
+  const prepare = createReviewPreparation(store, (_job, _profile, _receipt, _check, signal) => {
+    assert.ok(signal);
+    signals.push(signal);
+    if (signals.length === 1) throw Error('worker unavailable');
+    return Promise.resolve(true);
+  });
+  assert.deepEqual(await prepare(jobId, reviewer), {
+    ok: false,
+    status: 503,
+    error: 'worker_unavailable',
+  });
+  store.putConsent(consent);
+  assert.ok((await prepare(jobId, reviewer)).ok);
+  assert.deepEqual(
+    signals.map((s) => s.aborted),
+    [false, false],
+  );
 });

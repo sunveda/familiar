@@ -105,7 +105,10 @@ function check(store: ReviewStore, jobId: string, ctx: AuthContext): Preparation
 }
 
 export function createReviewPreparation(store: ReviewStore, run: LessonWorker = runLessonWorker) {
-  const preparing = new Map<string, Promise<boolean>>();
+  const preparing = new Map<
+    string,
+    { result: Promise<boolean>; watch: ReturnType<ReviewStore['watchPreparation']> }
+  >();
   return async (jobId: string, ctx: AuthContext): Promise<Preparation> => {
     const initial = check(store, jobId, ctx);
     if (!initial.ok || initial.job.status === 'needs_review') return initial;
@@ -114,23 +117,35 @@ export function createReviewPreparation(store: ReviewStore, run: LessonWorker = 
       if (preparing.size >= 4) return unavailable;
       const { enrollment, consent } = conversionProfile(store, initial.job.targetEnrollmentId);
       if (!enrollment || !consent) return unavailable;
-      // The local job stays queued while the isolated worker runs. Each grant
-      // re-reads the original selection so a withdrawal can stop the next stage.
-      attempt = run(initial.job, enrollment, consent, () => {
-        const latest = store.getJob(jobId);
-        return (
-          !!latest &&
-          latest.familyId === ctx.familyId &&
-          latest.status === 'queued' &&
-          store.isQueuedLesson(latest) &&
-          currentLessonConsent(store, latest)
+      const watch = store.watchPreparation(initial.job.id, enrollment.id, consent.id);
+      const execute = async () =>
+        run(
+          initial.job,
+          enrollment,
+          consent,
+          () => {
+            const latest = store.getJob(jobId);
+            return (
+              !watch.signal.aborted &&
+              !!latest &&
+              latest.familyId === ctx.familyId &&
+              latest.status === 'queued' &&
+              store.isQueuedLesson(latest) &&
+              currentLessonConsent(store, latest)
+            );
+          },
+          watch.signal,
         );
-      })
-        .catch(() => false)
-        .finally(() => preparing.delete(jobId));
+      attempt = { result: execute().catch(() => false), watch };
       preparing.set(jobId, attempt);
     }
-    const success = await attempt;
+    const finished = await attempt.result;
+    // Hold a slot until the process closes, even after interruption.
+    if (preparing.get(jobId) === attempt) {
+      attempt.watch.release();
+      preparing.delete(jobId);
+    }
+    const success = finished && !attempt.watch.signal.aborted;
     // Read consent again after the final stage and publish synchronously.
     // A concurrent withdrawal or an earlier successful retry wins.
     const current = check(store, jobId, ctx);

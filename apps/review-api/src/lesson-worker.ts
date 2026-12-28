@@ -8,13 +8,15 @@ export type LessonWorker = (
   enrollment: Enrollment,
   consent: ConsentRecord,
   allow: (stage: Stage) => boolean,
+  signal?: AbortSignal,
 ) => Promise<boolean>;
 
 // Compiled in apps/review-api/{dist,dist-test}/apps/review-api/src.
 // One job per process. The child never receives lesson URLs or artifact references.
 const script = resolve(__dirname, '../../../../../convert/src/review_worker.py');
 
-export const runLessonWorker: LessonWorker = async (job, enrollment, consent, allow) => {
+export const runLessonWorker: LessonWorker = async (job, enrollment, consent, allow, signal) => {
+  if (signal?.aborted) return false;
   const input =
     JSON.stringify({
       jobId: job.id,
@@ -49,6 +51,7 @@ export const runLessonWorker: LessonWorker = async (job, enrollment, consent, al
     let pending = '';
     let failed = false;
     const stop = () => {
+      if (failed) return;
       failed = true;
       child.kill('SIGKILL');
     };
@@ -56,7 +59,9 @@ export const runLessonWorker: LessonWorker = async (job, enrollment, consent, al
     child.once('error', stop);
     child.stdin.on('error', stop);
     child.stdout.on('error', stop);
+    signal?.addEventListener('abort', stop, { once: true });
     child.once('close', (code) => {
+      signal?.removeEventListener('abort', stop);
       clearTimeout(timer);
       finish(!failed && code === 0 && stages.length === 0 && pending === '');
     });
@@ -68,7 +73,7 @@ export const runLessonWorker: LessonWorker = async (job, enrollment, consent, al
       if (!expected || !(expected + '\n').startsWith(pending)) return stop();
       if (!pending.endsWith('\n')) return;
       try {
-        if (!allow(expected)) return stop();
+        if (!allow(expected) || failed) return stop();
         pending = '';
         stages.shift();
         child.stdin.write('allow\n');
