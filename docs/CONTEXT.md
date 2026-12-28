@@ -31,6 +31,8 @@ Repo: https://github.com/sunveda/familiar
 
 ## Current status (2026-12-28)
 
+- After [#178](https://github.com/sunveda/familiar/pull/178), the [local queue](api-contracts.md#queue-a-conversion-from-a-staged-source) admits ten new lessons per family per rolling minute. The service checks consent first, preserves existing receipts and gives a retry delay. The limit resets on restart.
+
 - After [#177](https://github.com/sunveda/familiar/pull/177), the requesting guardian can [cancel one queued lesson](web-client.md#prepare-a-queued-lesson-for-review). This stops publication even during mock preparation and leaves consent, enrollment and other lessons alone. The local audit records one cancellation across retries. Identity remains a stub.
 
 - After [#176](https://github.com/sunveda/familiar/pull/176), the [local review demo](../apps/review-api/README.md#local-preparation-worker) rechecks the guardian’s permission at each Python mock stage and before publication. Python 3.11+ is needed for preparation. No media or persistent state.

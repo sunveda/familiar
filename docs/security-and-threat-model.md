@@ -18,7 +18,7 @@ Assets: parent voice/face samples and embeddings (biometric personal data), cons
 | **I**nformation disclosure | Cross-family reads | `assertSameFamily` on routes; every record has `familyId` | DB row-level scoping, per-family encryption context, tests that fail closed forever |
 | Information disclosure | Biometrics/media in git, logs, audit | `.gitignore`, `git-hygiene` CI, audit forbidden-key validator | Log scrubbing, secret scanning, DLP on worker egress |
 | Information disclosure | Preview/media leaked | Media route is `501` always | Guardian-auth short-lived signed URLs, no-store headers ([clients.md](./clients.md#3-review-ui-on-all-three-platforms)) |
-| **D**enial of service | Mass conversion / cost abuse | Disabled abuse hook (no-op) | Rate limits, quotas, per-family budgets, queue admission control |
+| **D**enial of service | Mass conversion / cost abuse | Local review API limits new lesson admissions per family per minute | Verified identity, shared rate limits, quotas and anomaly detection |
 | **E**levation of privilege | Kid approves or enrolls | Kids are not callers or enrollment targets in types; `kid_profile_not_target` | Separate kid surface with no guardian API scope; guardian PIN/biometric to leave kid mode |
 | Elevation | Weaken gate to "get a demo working" | CI fail-closed tests, [AGENTS.md](../AGENTS.md) rules, CoE review | Same, forever |
 

@@ -53,8 +53,12 @@ async function listen(t: TestContext, server: Server) {
   return (server.address() as AddressInfo).port;
 }
 
-async function setup(t: TestContext, lookup: IngestLookup) {
-  const store = createMemoryStore({ enrollments: [enrollment], consents: [consent] });
+async function setup(t: TestContext, lookup: IngestLookup, nowMs?: () => number) {
+  const store = createMemoryStore(
+    { enrollments: [enrollment], consents: [consent] },
+    undefined,
+    nowMs,
+  );
   const port = await listen(t, createServer(createRouter(store, lookup)));
   const base = 'http://127.0.0.1:' + port;
   function queue(
@@ -708,4 +712,62 @@ test('only the requester may cancel an unchanged queued lesson, once, even durin
     ['convert_queued', 'convert_cancelled'],
   );
   assert.ok(!JSON.stringify(log).includes('requesting-parent'));
+});
+
+test('families share a rolling lesson limit across requesters without losing receipts or bypassing consent', async (t) => {
+  let now = 0;
+  const { store, queue, base } = await setup(
+    t,
+    async (_id, ctx) => ({ ...source, familyId: ctx.familyId }),
+    () => now,
+  );
+  const url = base + '/v1/ingest-jobs/' + source.id + '/conversions';
+  const send = (family = 'family', target = enrollment.id) =>
+    fetch(url, {
+      method: 'POST',
+      headers: {
+        'x-family-id': family,
+        'x-guardian-id': 'another-requester',
+        'content-type': 'application/json',
+        'idempotency-key': 'other-key',
+      },
+      body: JSON.stringify({ targetEnrollmentId: target }),
+    });
+  const first = await (await queue('first')).json();
+  now = 1500;
+  const results = await Promise.all(Array.from({ length: 10 }, (_, i) => queue('concurrent-' + i)));
+  assert.equal(results.filter((r) => r.status === 201).length, 9);
+  const limited = results.find((r) => r.status === 429)!;
+  assert.equal(limited.headers.get('retry-after'), '59');
+  assert.deepEqual(await limited.json(), { error: 'family_queue_limit', retryAfterSeconds: 59 });
+  assert.equal(store.conversionReceipts.size, 10);
+  assert.equal(store.listJobs('family').length, 10);
+  assert.equal(store.intendedAudits().filter((e) => e.kind === 'convert_queued').length, 10);
+  const refusal = store.intendedAudits().find((e) => e.kind === 'convert_refused');
+  assert.deepEqual(refusal?.metadata, { reason: 'family_queue_limit' });
+  assert.equal((await send()).status, 429);
+  assert.equal((await queue('first', 'different')).status, 409);
+  assert.deepEqual(await (await queue('first')).json(), first);
+  assert.equal((await queue('bad', source.id, 'missing')).status, 403);
+  const cancel = await fetch(base + '/families/family/jobs/' + first.jobId + '/cancel', {
+    method: 'POST',
+    headers: { 'x-family-id': 'family', 'x-guardian-id': 'requesting-parent' },
+  });
+  assert.equal(cancel.status, 200);
+  assert.equal((await send()).status, 429);
+  store.putConsent({ ...consent, id: 'other-consent', familyId: 'other' });
+  store.putEnrollment({
+    ...enrollment,
+    id: 'other-profile',
+    familyId: 'other',
+    consentRecordId: 'other-consent',
+  });
+  assert.equal((await send('other', 'other-profile')).status, 201);
+  now = 59999;
+  assert.equal((await send()).headers.get('retry-after'), '1');
+  now = 60000;
+  assert.equal((await send()).status, 201);
+  assert.equal((await queue('after')).headers.get('retry-after'), '2');
+  now = 61500;
+  assert.equal((await queue('after')).status, 201);
 });

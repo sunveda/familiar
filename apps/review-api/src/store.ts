@@ -63,6 +63,7 @@ export interface ReviewStore {
   listAuditsByJob(jobId: JobId): AuditEvent[];
   auditLog: AuditLog;
   readonly conversionReceipts: ReadonlyMap<string, ConversionReceipt>;
+  queueRetrySeconds(familyId: FamilyId): number;
   recordQueuedLesson(key: string, receipt: ConversionReceipt, job: Job): void;
   queuedBinding(jobId: JobId): LessonBinding | undefined;
   isQueuedLesson(job: Job): boolean;
@@ -78,6 +79,7 @@ export interface MemorySeed {
 export function createMemoryStore(
   seed: MemorySeed = {},
   storage?: CleanupAdapter | SyntheticStorage,
+  nowMs: () => number = () => performance.now(),
 ): ReviewStore {
   const demo = storage && 'syntheticSamples' in storage ? storage : undefined;
   const artifacts = storage && 'syntheticSamples' in storage ? storage.syntheticSamples : storage;
@@ -87,6 +89,12 @@ export function createMemoryStore(
   const consents = new Map<ConsentRecordId, ConsentRecord>();
   const recorded: AuditEvent[] = [];
   const conversionReceipts = new Map<string, ConversionReceipt>();
+  // Process-local admission history. Keep only successful queue writes,
+  // including lessons that have since been cancelled or reviewed.
+  const admissions = new Map<FamilyId, number[]>();
+  function recent(familyId: FamilyId, now: number) {
+    return (admissions.get(familyId) ?? []).filter((at) => at > now - 60_000);
+  }
   const originalLessons = new Map<JobId, { job: Job; binding: LessonBinding }>();
 
   for (const job of seed.jobs ?? []) {
@@ -104,6 +112,11 @@ export function createMemoryStore(
     syntheticSamples: demo?.syntheticSamples,
     auditLog,
     conversionReceipts,
+    queueRetrySeconds(familyId) {
+      const now = nowMs();
+      const times = recent(familyId, now);
+      return times.length < 10 ? 0 : Math.ceil((times[0]! + 60_000 - now) / 1000);
+    },
     recordQueuedLesson(key, receipt, job) {
       const profile = enrollments.get(receipt.targetEnrollmentId);
       if (!profile) throw new Error('Missing enrollment for queued lesson');
@@ -116,6 +129,8 @@ export function createMemoryStore(
         }),
       });
       conversionReceipts.set(key, receipt);
+      const now = nowMs();
+      admissions.set(job.familyId, [...recent(job.familyId, now), now]);
     },
     queuedBinding(jobId) {
       return originalLessons.get(jobId)?.binding;

@@ -2672,3 +2672,40 @@ it('blocks a non-adjacent duplicate registration on an older page and recovers w
   expect(screen.queryByRole('alert')).toBeNull();
   expect(calls.every((call) => call.startsWith('GET '))).toBe(true);
 });
+
+describe('family lesson admission', () => {
+  it.each(['fresh', 'uncertain', 'malformed'])(
+    'handles %s queue limit responses without an automatic repeat',
+    async (mode) => {
+      const keys: string[] = [];
+      mount(
+        queueServer(async (target, key) => {
+          keys.push(key);
+          if (mode === 'uncertain' && keys.length === 1) throw Error('lost response');
+          if (keys.length === (mode === 'uncertain' ? 2 : 1))
+            return Response.json(
+              { error: 'family_queue_limit', retryAfterSeconds: mode === 'malformed' ? 61 : 7 },
+              { status: 429 },
+            );
+          return queued(target);
+        }),
+      );
+      const field = await openConversion();
+      await userEvent.type(field, 'my-profile');
+      const submit = () => screen.findByRole('button', { name: 'Queue demo conversion' });
+      const retry = () => screen.findByRole('button', { name: 'Retry the same request' });
+      await userEvent.click(await submit());
+      if (mode === 'uncertain') await userEvent.click(await retry());
+      const alert = await screen.findByRole('alert');
+      if (mode !== 'malformed') expect(alert).toHaveTextContent('Try again in 7 s.');
+      else expect(alert).not.toHaveTextContent('61');
+      expect(keys).toHaveLength(mode === 'uncertain' ? 2 : 1);
+      await userEvent.click(await (mode === 'fresh' ? submit() : retry()));
+      await screen.findByText(
+        'Demo job job-7 was queued for source staged/a with enrollment my-profile.',
+      );
+      if (mode === 'fresh') expect(keys[1]).not.toBe(keys[0]);
+      else expect(new Set(keys).size).toBe(1);
+    },
+  );
+});

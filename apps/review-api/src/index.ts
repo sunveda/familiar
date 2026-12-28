@@ -424,7 +424,11 @@ export function createRouter(
     if (method === 'POST' && collection === 'ingest-jobs' && action === 'conversions') {
       res.setHeader('Cache-Control', 'private, no-store');
       void queueStagedSource(req, ctx, store, id, lookupIngest).then(
-        ({ status, body }) => json(res, status, body),
+        ({ status, body }) => {
+          if (status === 429 && 'retryAfterSeconds' in body)
+            res.setHeader('Retry-After', String(body.retryAfterSeconds));
+          json(res, status, body);
+        },
         () => json(res, 500, { error: 'conversion_not_recorded' }),
       );
       return;

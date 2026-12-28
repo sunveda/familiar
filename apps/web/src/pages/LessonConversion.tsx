@@ -1,7 +1,7 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { ApiError } from '../api/client';
 import type { IngestJob } from '../api/ingest';
-import { errorMessage } from '../errors';
+import { errorMessage, queueRetrySeconds } from '../errors';
 import { useI18n } from '../i18n';
 import { useSettings } from '../settings-context';
 
@@ -276,6 +276,9 @@ function ConversionForm({
       setJobId(job);
     } catch (cause) {
       // The service replays a successful receipt before evaluating a fresh refusal.
+      // A proxy can also return 429. Only this service's explicit rejection
+      // retires a fresh write. Keep an earlier uncertain attempt recoverable.
+      if (!attempt && queueRetrySeconds(cause) !== undefined) setAttempt(null);
       if (cause instanceof ApiError && [400, 401, 403, 404, 409, 413, 415].includes(cause.status)) {
         if (cause.status === 409 && cause.code === 'conversion_source_changed') {
           // The form will unmount. Retire only the rejected write, never a later one.

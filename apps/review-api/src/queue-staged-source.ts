@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import type { IncomingMessage } from 'node:http';
 import {
+  createAuditEvent,
   isExternalSourceRef,
   queueConvertFromIngest,
   type AuthContext,
@@ -137,6 +138,21 @@ export async function queueStagedSource(
     at: new Date().toISOString(),
     convertJobId: jobId,
   });
+  // Consent and idempotency take precedence. Keep the admission check and
+  // receipt write synchronous so concurrent source reads share the last slot.
+  const retryAfterSeconds = queued.ok ? store.queueRetrySeconds(ctx.familyId) : 0;
+  if (retryAfterSeconds > 0) {
+    const refused = createAuditEvent({
+      kind: 'convert_refused',
+      familyId: ctx.familyId,
+      actorGuardianId: ctx.guardianId,
+      at: new Date().toISOString(),
+      subjectRef: jobId,
+      metadata: { reason: 'family_queue_limit' },
+    });
+    if (!store.recordIntendedAudit(refused).ok) return failure(500, 'conversion_not_recorded');
+    return { status: 429, body: { error: 'family_queue_limit', retryAfterSeconds } };
+  }
   if (queued.intendedAudit && !store.recordIntendedAudit(queued.intendedAudit).ok)
     return failure(500, 'conversion_not_recorded');
   if (!queued.ok) {
