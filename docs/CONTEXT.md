@@ -31,6 +31,7 @@ Repo: https://github.com/sunveda/familiar
 
 ## Current status (2026-12-28)
 
+- After [#212](https://github.com/sunveda/familiar/pull/212), [linked enrollment warnings](web-client.md#review-linked-enrollment-warnings) flag active or pending records that conflict with a withdrawal or lack required scopes. Cleanup stays available.
 - After [#211](https://github.com/sunveda/familiar/pull/211), [past decisions](web-client.md#inspect-a-decision) can isolate repeated approvals for a single unlisted source within the active filters. This uses the existing checked snapshot.
 - After [#210](https://github.com/sunveda/familiar/pull/210), [past decisions](web-client.md#inspect-a-decision) can filter missing approvals to sources with no listed lesson anywhere in the last verified family catalog. A listing outside the current filters still counts.
 

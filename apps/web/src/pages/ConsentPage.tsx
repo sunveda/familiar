@@ -69,8 +69,21 @@ function unverifiedStatus(item: EnrollmentView) {
   );
 }
 
-function hasEnrollmentWarning(item: EnrollmentView) {
-  return unverifiedStatus(item) || enrollmentDatesConflict(item) || matchesType(item, 'unknown');
+function receiptWarning(item: EnrollmentView, consent: ConsentRecordView) {
+  if (item.status !== 'pending' && item.status !== 'active') return null;
+  if (consent.revokedAt !== null) return 'consent.withdrawnLink' as const;
+  if (!matchesType(item, 'unknown') && !hasSampleScopes(item.modality, consent.scopes))
+    return 'consent.missingScope' as const;
+  return null;
+}
+
+function hasEnrollmentWarning(item: EnrollmentView, consent: ConsentRecordView) {
+  return (
+    unverifiedStatus(item) ||
+    enrollmentDatesConflict(item) ||
+    matchesType(item, 'unknown') ||
+    !!receiptWarning(item, consent)
+  );
 }
 
 function enrollmentOperations(
@@ -85,6 +98,7 @@ function enrollmentOperations(
     createdAt: item.createdAt,
     revokedAt: item.revokedAt,
     unverified: unverifiedStatus(item),
+    receiptWarning: receiptWarning(item, consent),
   };
   if (
     item.status === 'pending' &&
@@ -472,6 +486,10 @@ function ReceiptResults({
     );
   }
   const { consent, enrollments } = result;
+  function showReceiptWarning(item: EnrollmentView) {
+    const warning = receiptWarning(item, consent);
+    return warning && <strong>{t(warning)}</strong>;
+  }
   const withdrawn = consent.revokedAt !== null;
   const remaining = enrollments?.filter((item) => item.status !== 'deleted');
   const byDeletion =
@@ -480,7 +498,7 @@ function ReceiptResults({
       : deletionFilter === 'remaining'
         ? remaining
         : enrollments?.filter((item) => item.status === 'deleted');
-  const warnings = enrollments?.filter(hasEnrollmentWarning);
+  const warnings = enrollments?.filter((item) => hasEnrollmentWarning(item, consent));
   const visible = warningsOnly
     ? warnings
     : byDeletion?.filter((item) => matchesType(item, typeFilter));
@@ -688,6 +706,7 @@ function ReceiptResults({
                 <span>{t(`consent.${item.status}`)}</span>
               )}
               <span>{t(enrollmentTypeKey(item.modality))}</span>
+              {showReceiptWarning(item)}
               <EnrollmentTime event="created" at={item.createdAt} />
               {(item.status === 'revoked' || item.status === 'deleted') &&
                 !(completed?.action === 'revoke' && completed.id === item.id) &&
