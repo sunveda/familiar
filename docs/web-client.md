@@ -338,4 +338,6 @@ Open a job in **Review**, including one in **Past decisions** or **Approved less
 
 An empty list means the service has no qualifying events for that job. If the read fails, choose **Retry activity**. An older review service may report that activity is unavailable. **Hide job activity** closes the list. Opening it again reads the current records.
 
+After matching an approval receipt, the activity view marks **Hide recorded after this approval** only for one distinct hide event after the sole decision in both record order and time. Ties, reversed order, a reused event ID, multiple hides or another decision leave the sequence unverified. Use **Retry activity** to reload the history. If the response includes no hide event, the view says so. None of these observations identifies the person responsible or establishes current catalog membership. Check catalog status separately.
+
 When the job has a decision receipt, **Matches decision receipt** identifies the entry with its exact audit ID, decision and recorded timestamp. A reused ID, competing decision at that time or missing match shows a warning and offers **Retry activity**. Every returned entry stays in recorded order. Retrying only reads activity. It leaves the decision, consent and catalog eligibility unchanged.

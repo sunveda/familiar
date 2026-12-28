@@ -484,6 +484,10 @@ export const en = {
   'activity.review_approved': 'Review approved',
   'activity.review_rejected': 'Review rejected',
   'activity.eventId': 'Event ID',
+  'activity.afterApproval': 'Hide recorded after this approval',
+  'activity.uncertainHide':
+    'The activity does not establish whether a hide followed this approval.',
+  'activity.noHide': 'This activity list contains no hide event. Check catalog status separately.',
   'activity.matched': 'Matches decision receipt',
   'activity.unmatched':
     'Could not match the decision receipt to a single activity entry. Retry to check again. Your decision is unchanged.',
@@ -1083,6 +1087,9 @@ export const ja: Record<MessageKey, string> = {
   'activity.review_approved': 'レビューで承認',
   'activity.review_rejected': 'レビューで却下',
   'activity.eventId': 'イベントID',
+  'activity.afterApproval': 'この承認後に非表示の操作を記録',
+  'activity.uncertainHide': '非表示の操作がこの承認の後だったかどうかを履歴から確認できません。',
+  'activity.noHide': 'この履歴には非表示の記録がありません。掲載状況は別途ご確認ください。',
   'activity.matched': '判断の記録と一致',
   'activity.unmatched':
     '判断の記録を照合できません。履歴を再取得して確認してください。判断の内容は変わりません。',

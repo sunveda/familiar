@@ -1,4 +1,8 @@
-import { sameRecordedInstant } from '../../../../packages/shared/src/recorded-position';
+import {
+  compareOldestFirst,
+  recordedPosition,
+  sameRecordedInstant,
+} from '../../../../packages/shared/src/recorded-position';
 import { useEffect, useId, useState } from 'react';
 import { ApiError, type ReviewApiClient } from '../api/client';
 import type { JobActivityEvent } from '../api/types';
@@ -23,6 +27,28 @@ function matchReceipt(events: JobActivityEvent[], receipt: JobActivityEvent) {
     only.kind === receipt.kind
     ? only
     : undefined;
+}
+
+// The activity endpoint exposes neither the actor nor the current catalog.
+// Only mark the sequence when record order and strictly ordered times agree.
+function laterHide(events: JobActivityEvent[], approval: JobActivityEvent) {
+  const hides = events.filter((event) => event.kind === 'lesson_hidden');
+  if (!hides.length) return 'none';
+  const [hide] = hides;
+  if (
+    !hide ||
+    hides.length !== 1 ||
+    events.some(
+      (event) =>
+        event !== approval &&
+        (event.kind === 'review_approved' || event.kind === 'review_rejected'),
+    ) ||
+    events.some((event) => event !== hide && event.id === hide.id) ||
+    events.indexOf(hide) < events.indexOf(approval) ||
+    compareOldestFirst(recordedPosition('', approval.at), recordedPosition('', hide.at)) >= 0
+  )
+    return 'uncertain';
+  return hide;
 }
 
 export function JobActivity({
@@ -56,6 +82,8 @@ export function JobActivity({
   }, [open, client, jobId, attempt]);
   const events = result && 'events' in result ? result.events : undefined;
   const matching = events && receipt ? matchReceipt(events, receipt) : undefined;
+  const hide =
+    events && matching?.kind === 'review_approved' ? laterHide(events, matching) : undefined;
   const retry = (
     <button
       type="button"
@@ -105,12 +133,27 @@ export function JobActivity({
                   {retry}
                 </>
               )}
+              {hide === 'uncertain' && (
+                <>
+                  <p role="alert" className="err">
+                    {t('activity.uncertainHide')}
+                  </p>
+                  {retry}
+                </>
+              )}
+              {hide === 'none' && <p role="status">{t('activity.noHide')}</p>}
               {result.events.length > 0 && (
                 <ol>
                   {result.events.map((event, index) => (
                     <li key={index}>
                       {t(`activity.${event.kind}`)} · <time dateTime={event.at}>{event.at}</time> ·{' '}
                       {t('activity.eventId')} {event.id}
+                      {event === hide && (
+                        <>
+                          {' '}
+                          · <strong>{t('activity.afterApproval')}</strong>
+                        </>
+                      )}
                       {event === matching && (
                         <>
                           {' '}
