@@ -17,6 +17,9 @@ export const en = {
   'dates.invalidRange':
     'Start date must be on or before the end date. Use years from 0001 through 9999.',
   'approved.matches': 'Matching lessons: {shown} of {total}',
+  'approved.groupView': 'Approvals to show',
+  'approved.allMatches': 'All matching approvals',
+  'approved.latestMatch': 'Newest match per source',
   'approved.repeatedOnly': 'Only sources approved more than once',
   'approved.countHint':
     'Counts include all currently listed approvals with the same source reference, even outside the search dates.',
@@ -573,6 +576,9 @@ export const ja: Record<MessageKey, string> = {
   'dates.invalidRange':
     '開始日は終了日以前にしてください。年は0001年から9999年の範囲で指定してください。',
   'approved.matches': '全{total}件中{shown}件が一致しました',
+  'approved.groupView': '表示する承認',
+  'approved.allMatches': '条件に合うすべての承認',
+  'approved.latestMatch': '参照先ごとに条件に合う最新の承認のみ',
   'approved.repeatedOnly': '複数回承認された参照先のみ',
   'approved.countHint':
     '同じ参照先で現在掲載されている承認済み教材を、検索期間外も含めて数えます。',
