@@ -30,6 +30,79 @@ export function ApprovedLessonsPage() {
   );
 }
 
+async function currentApproval(client: ReviewApiClient, lesson: ApprovedLesson) {
+  // getJob verifies family, job ID and the metadata-only response shape.
+  const job = await client.getJob(lesson.jobId);
+  if (
+    job.kind !== 'convert' ||
+    job.status !== 'approved' ||
+    job.catalogStatus !== 'listed' ||
+    job.sourceRef !== lesson.sourceRef ||
+    job.updatedAt !== lesson.approvedAt ||
+    !job.targetEnrollmentId?.trim()
+  )
+    throw new Error('Unverified approval');
+  return job;
+}
+
+function HideActions({
+  lesson,
+  client,
+  busy,
+  keep,
+  confirm,
+}: {
+  lesson: ApprovedLesson;
+  client: ReviewApiClient;
+  busy: boolean;
+  keep: () => void;
+  confirm: () => void;
+}) {
+  const { t } = useI18n();
+  const { settings } = useSettings();
+  const [status, setStatus] = useState<'checking' | 'mine' | 'other' | 'failed'>();
+  const blocked = busy || status === 'checking' || status === 'failed';
+  async function checkRequester() {
+    if (busy || status === 'checking' || document.hidden) return;
+    setStatus('checking');
+    try {
+      const job = await currentApproval(client, lesson);
+      if (!document.hidden)
+        setStatus(job.requestedByGuardianId === settings.guardianId.trim() ? 'mine' : 'other');
+    } catch {
+      if (!document.hidden) setStatus('failed');
+    }
+  }
+  return (
+    <>
+      <div className="approval-check">
+        <button
+          type="button"
+          disabled={busy}
+          aria-disabled={busy || status === 'checking'}
+          onClick={checkRequester}
+        >
+          {t(status ? 'approved.retryRequester' : 'approved.checkRequester')}
+        </button>
+        <div role="status">
+          {status === 'checking' && t('approved.readingRequester')}
+          {status === 'failed' && t('approved.failedRequester')}
+          {status === 'mine' && t('approved.myRequest')}
+          {status === 'other' && t('approved.otherRequest')}
+        </div>
+      </div>
+      <div className="row">
+        <button type="button" disabled={busy} onClick={keep}>
+          {t('approved.keep')}
+        </button>
+        <button type="button" disabled={blocked} onClick={confirm}>
+          {t('approved.confirmHide')}
+        </button>
+      </div>
+    </>
+  );
+}
+
 function CompareDecisions({
   client,
   first,
@@ -43,25 +116,14 @@ function CompareDecisions({
   const [result, setResult] = useState<
     'loading' | 'failed' | { sameEnrollment: boolean; sameRequester: boolean }
   >();
-  async function read(lesson: ApprovedLesson) {
-    // getJob verifies family, job ID and the metadata-only response shape.
-    const job = await client.getJob(lesson.jobId);
-    if (
-      job.kind !== 'convert' ||
-      job.status !== 'approved' ||
-      job.catalogStatus !== 'listed' ||
-      job.sourceRef !== lesson.sourceRef ||
-      job.updatedAt !== lesson.approvedAt ||
-      !job.targetEnrollmentId?.trim()
-    )
-      throw new Error('Unverified approval');
-    return job;
-  }
   async function check() {
     if (document.hidden || result === 'loading') return;
     setResult('loading');
     try {
-      const [a, b] = await Promise.all([read(first), read(second)]);
+      const [a, b] = await Promise.all([
+        currentApproval(client, first),
+        currentApproval(client, second),
+      ]);
       if (!document.hidden)
         setResult({
           sameEnrollment: a.targetEnrollmentId === b.targetEnrollmentId,
@@ -333,21 +395,16 @@ function Catalog({
             {t('approved.checkSource')}
           </button>
         )}
-        <div className="row">
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() => {
-              returnHide.current = selectedLesson.jobId;
-              setSelectedLesson(undefined);
-            }}
-          >
-            {t('approved.keep')}
-          </button>
-          <button type="button" disabled={busy} onClick={hideLesson}>
-            {t('approved.confirmHide')}
-          </button>
-        </div>
+        <HideActions
+          lesson={selectedLesson}
+          client={client}
+          busy={busy}
+          confirm={hideLesson}
+          keep={() => {
+            returnHide.current = selectedLesson.jobId;
+            setSelectedLesson(undefined);
+          }}
+        />
       </section>
     );
   }
