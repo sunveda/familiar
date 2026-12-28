@@ -496,6 +496,14 @@ export const en = {
   'review.stopped': 'Stopped conversions',
   'review.outcome': 'Conversion outcome',
   'review.decisionOutcome': 'Review decision',
+  'review.approvedListed': 'Approved and listed',
+  'review.approvedAbsent': 'Approved but absent from catalog',
+  'review.noListed': 'No approved lessons were listed at the last check.',
+  'review.noAbsent': 'No approved lessons were missing from the last catalog check.',
+  'review.inconsistentCatalog':
+    'Could not verify the catalog against past decisions. Refresh both lists to try again.',
+  'review.listingFilterHint':
+    'This compares approvals with the last full catalog check. Consent changes or a guardian hiding a lesson can affect the result.',
   'review.noApproved': 'No approved jobs.',
   'review.noRejected': 'No rejected jobs.',
   'review.allOutcomes': 'All outcomes',
@@ -1086,6 +1094,14 @@ export const ja: Record<MessageKey, string> = {
   'review.stopped': '失敗・取り消しになった変換',
   'review.outcome': '変換の結果',
   'review.decisionOutcome': '審査結果',
+  'review.approvedListed': '承認済み・一覧に掲載中',
+  'review.approvedAbsent': '承認済み・一覧に未掲載',
+  'review.noListed': '前回の確認時、一覧に掲載された承認済み教材はありませんでした。',
+  'review.noAbsent': '前回の確認時、一覧にない承認済み教材はありませんでした。',
+  'review.inconsistentCatalog':
+    '一覧と審査履歴を照合できませんでした。更新して両方を再確認してください。',
+  'review.listingFilterHint':
+    '前回確認した一覧全体と承認履歴を照合します。同意の変更や保護者による非表示の操作で結果が変わることがあります。',
   'review.noApproved': '承認されたジョブはありません。',
   'review.noRejected': '却下されたジョブはありません。',
   'review.allOutcomes': 'すべての結果',
