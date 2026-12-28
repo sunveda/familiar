@@ -547,6 +547,7 @@ export const en = {
   'review.refreshReceipt': 'Check decision receipt again',
   'review.catalogUnknown':
     'Approval is recorded. The current catalog listing has not been verified.',
+  'review.listingChanged': 'The listing has changed since you filtered the decisions.',
   'review.checkCatalog': 'Check catalog status',
   'review.refreshCatalog': 'Check catalog status again',
   'review.back': 'Back to queue',
@@ -1144,6 +1145,7 @@ export const ja: Record<MessageKey, string> = {
   'review.refreshReceipt': '判断の記録を再確認',
   'review.catalogUnknown':
     '承認は記録されています。承認済み教材の一覧に現在掲載されているかは未確認です。',
+  'review.listingChanged': '審査結果を絞り込んだ時点から掲載状況が変わりました。',
   'review.checkCatalog': '一覧への掲載状況を確認',
   'review.refreshCatalog': '一覧への掲載状況を再確認',
   'review.back': '一覧に戻る',

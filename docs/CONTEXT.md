@@ -31,6 +31,8 @@ Repo: https://github.com/sunveda/familiar
 
 ## Current status (2026-12-28)
 
+- After [#202](https://github.com/sunveda/familiar/pull/202), opening a [filtered approval](web-client.md#inspect-a-decision) highlights a listing change since the full catalog check. An unavailable status stays unknown. A different decision invalidates the comparison. No extra requests or writes.
+
 - After [#201](https://github.com/sunveda/familiar/pull/201), [past decisions](web-client.md#inspect-a-decision) can filter approval history against the complete family catalog. Contradictory records withhold the filtered results. No new write or media requests.
 
 - After [#200](https://github.com/sunveda/familiar/pull/200), an [unconfirmed hide](web-client.md#hide-one-lesson) offers a read-only listing check even if the catalog refresh failed. Only an exact decision can report listing status. A conflicting list is withheld.

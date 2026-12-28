@@ -282,6 +282,7 @@ function Queue({
         client={client}
         id={selected}
         listed={page?.jobs.find((row) => row.id === selected)}
+        wasListed={checked?.has(selected)}
         origin={!page && initialJob?.id === selected ? initialJob : undefined}
         enrollment={enrollment}
         readOnly={readOnly}
@@ -700,6 +701,7 @@ function JobReview({
   client,
   id,
   listed,
+  wasListed,
   origin,
   enrollment,
   readOnly,
@@ -711,6 +713,7 @@ function JobReview({
   client: ReviewApiClient;
   id: string;
   listed: GuardianJobView | undefined;
+  wasListed: boolean | undefined;
   origin: ReviewSelection | undefined;
   enrollment: string;
   readOnly: boolean;
@@ -767,6 +770,11 @@ function JobReview({
       if (enrollment && updated.targetEnrollmentId !== enrollment)
         throw new ApiError(502, 'enrollment_filter_mismatch', null);
       if (origin) checkOrigin(origin, updated);
+      if (
+        wasListed !== undefined &&
+        (updated.status !== 'approved' || updated.updatedAt !== listed?.updatedAt)
+      )
+        throw new ApiError(502, 'review_selection_changed', null);
       if (selection.current) checkSelection(selection.current, updated);
       else selection.current = updated;
       if (
@@ -834,7 +842,7 @@ function JobReview({
       visit.current = null;
       stop();
     };
-  }, [client, id, refresh, readOnly, enrollment, origin]);
+  }, [client, id, refresh, readOnly, enrollment, origin, listed, wasListed]);
 
   // A submitted write is allowed to settle. If the guardian has returned in
   // the meantime, only a new read may restore the detail and decision controls.
@@ -934,9 +942,14 @@ function JobReview({
           {!error &&
             job.kind === 'convert' &&
             job.status === 'approved' &&
-            (job.catalogStatus || (!readOnly && audit)) && (
+            (job.catalogStatus || wasListed !== undefined || (!readOnly && audit)) && (
               <div>
                 <p role="status">
+                  {wasListed !== undefined &&
+                    job.catalogStatus &&
+                    wasListed !== (job.catalogStatus === 'listed') && (
+                      <strong>{t('review.listingChanged')} </strong>
+                    )}
                   {t(
                     !job.catalogStatus
                       ? 'review.catalogUnknown'
