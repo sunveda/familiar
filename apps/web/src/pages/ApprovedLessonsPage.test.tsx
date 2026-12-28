@@ -1173,6 +1173,8 @@ it('keeps an exact pair through a decision return and refuses a replacement on r
   expect(screen.queryByText(/Go to starting approval/)).toBeNull();
   hide(false);
   await screen.findByText(/The second approval is missing/);
+  expect(screen.queryByText('Next match')).toBeNull();
+  expect(screen.queryByText(/Comparing with/)).toBeNull();
   expect(screen.getByText('older')).toBeVisible();
   expect(screen.queryByText(/Showing the two selected/)).toBeNull();
   await clickButton('Clear pair selection');
@@ -1311,3 +1313,41 @@ it.each(['success', 'wrong receipt', 'stale list'])(
     ]);
   },
 );
+
+it('steps around the fixed approval in catalog order without wrapping or reading again', async () => {
+  const calls: string[] = [];
+  const middle = { ...earlier, sourceRef: newest.sourceRef };
+  const first = { ...middle, jobId: 'first', approvedAt: '2026-10-10T01:20:00Z' };
+  const different = {
+    ...first,
+    jobId: 'other',
+    sourceRef: newest.sourceRef + '2',
+    approvedAt: '2026-10-01T01:20:00Z',
+  };
+  mount(async (url) => {
+    calls.push(url);
+    if (url === endpoint(familyId)) return response(familyId, [newest]);
+    if (url === allLessons) return catalog([newest, middle, first, different]);
+    throw Error(url);
+  });
+  await clickButton('Approved lessons');
+  await clickButton('Search all approved lessons');
+  await clickButton('Compare approvals for the source of older');
+  expect(screen.queryByText('Next match')).toBeNull();
+  await clickButton('Compare recent with the starting approval');
+  await clickButton('Previous match');
+  expect(screen.getByText('Comparing with recent (1 of 2 other approvals)')).toBeVisible();
+  await clickButton('Next match');
+  expect(screen.getByText('Next match')).toHaveFocus();
+  expect(screen.getByText('Next match')).toHaveAttribute('aria-disabled', 'true');
+  await userEvent.keyboard('{Enter}');
+  expect(screen.getByText('Comparing with first (2 of 2 other approvals)')).toBeVisible();
+  expect(screen.getByText('Comparison started here').closest('tr')).toHaveTextContent('older');
+  expect(screen.queryByText('recent')).toBeNull();
+  expect(screen.queryByText('other')).toBeNull();
+  await userEvent.selectOptions(screen.getByLabelText('Language'), 'ja');
+  await clickButton('前の比較対象');
+  expect(screen.getByText('比較対象のジョブ recent（他の承認2件中1件目）')).toBeVisible();
+  expect(screen.queryByText('first')).toBeNull();
+  expect(calls).toEqual([endpoint(familyId), allLessons]);
+});

@@ -290,6 +290,8 @@ Choose **Compare** under a repeated reference to see all its currently listed ap
 
 In a source comparison, **Go to starting approval** moves keyboard focus to the marked row. The position counts only the rows currently shown, newest first. With three or more matches, choose **Compare these two** on another row to keep just it and the starting approval. The order stays the same. **Return to source comparison** shows all approvals for the reference. **Back to my filters** restores your previous search.
 
+Use **Previous match** and **Next match** to change the other approval while keeping the starting row. The position counts only the alternatives for the same reference, in catalog order. The buttons stop at either end. Changing the match uses the loaded list and keeps keyboard focus on the button.
+
 Opening a decision and returning checks both approvals again. If either job, reference or approval time changes, the page shows the remaining source matches and explains the missing selection. Use **Clear pair selection** before choosing another. The page never substitutes a different approval. Choosing the pair and jumping to the original row are local actions.
 
 ### Hide one lesson

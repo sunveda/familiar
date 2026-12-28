@@ -44,6 +44,9 @@ export const en = {
   'approved.jumpStart': 'Go to starting approval ({position} of {total})',
   'approved.pair': 'Compare these two',
   'approved.pairJob': 'Compare {id} with the starting approval',
+  'approved.partnerPosition': 'Comparing with {id} ({position} of {total} other approvals)',
+  'approved.previousMatch': 'Previous match',
+  'approved.nextMatch': 'Next match',
   'approved.pairHint': 'Showing the two selected approvals, newest first.',
   'approved.partnerMissing':
     'The second approval is missing or has changed. Showing all approvals for this source.',
@@ -617,6 +620,9 @@ export const ja: Record<MessageKey, string> = {
   'approved.jumpStart': '比較を始めた承認へ（全{total}件中{position}件目）',
   'approved.pair': 'この2件を比較',
   'approved.pairJob': 'ジョブ {id} と比較を始めた承認の2件を比較',
+  'approved.partnerPosition': '比較対象のジョブ {id}（他の承認{total}件中{position}件目）',
+  'approved.previousMatch': '前の比較対象',
+  'approved.nextMatch': '次の比較対象',
   'approved.pairHint': '選んだ2件の承認を新しい順に表示しています。',
   'approved.partnerMissing':
     '2件目の承認が見つからないか、内容が変わりました。この参照先の承認をすべて表示しています。',
