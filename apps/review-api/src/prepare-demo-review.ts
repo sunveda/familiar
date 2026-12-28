@@ -1,5 +1,6 @@
 import { runLessonWorker, type LessonWorker } from './lesson-worker';
 import {
+  cancelConvertJob,
   completeConvertJob,
   convertJobMayRun,
   createAuditEvent,
@@ -53,6 +54,42 @@ export function refuseChangedLesson(
 
 type Preparation = { ok: true; job: Job } | { ok: false; status: number; error: string };
 const unavailable = { ok: false, status: 503, error: 'worker_unavailable' } as const;
+
+// The queue assigns a fresh UUID and retains the original identity. A retry
+// may acknowledge this action only, never a withdrawal or a worker refusal.
+export function cancelQueuedLesson(
+  store: ReviewStore,
+  jobId: string,
+  ctx: AuthContext,
+): Preparation {
+  const job = store.getJob(jobId);
+  if (
+    !job ||
+    job.familyId !== ctx.familyId ||
+    job.requestedByGuardianId !== ctx.guardianId ||
+    !store.isQueuedLesson(job)
+  )
+    return { ok: false, status: 404, error: 'not_found' };
+  if (job.status === 'cancelled' && job.errorCode === 'requester_cancelled')
+    return { ok: true, job };
+  const at = new Date().toISOString();
+  const stopped = cancelConvertJob(job, at, ctx.familyId);
+  if (job.status !== 'queued' || !stopped.ok)
+    return { ok: false, status: 409, error: 'illegal_job_status' };
+  const cancelled = { ...stopped.job, errorCode: 'requester_cancelled' };
+  store.putJob(cancelled);
+  store.recordIntendedAudit(
+    createAuditEvent({
+      kind: 'convert_cancelled',
+      familyId: job.familyId,
+      actorGuardianId: ctx.guardianId,
+      at,
+      subjectRef: job.id,
+      metadata: { previousStatus: job.status },
+    }),
+  );
+  return { ok: true, job: cancelled };
+}
 
 function check(store: ReviewStore, jobId: string, ctx: AuthContext): Preparation {
   const job = store.getJob(jobId);

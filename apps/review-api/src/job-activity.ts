@@ -5,6 +5,7 @@ import type { ReviewStore } from './store';
 const jobEvents = new Set<AuditEventKind>([
   'convert_queued',
   'convert_refused',
+  'convert_cancelled',
   'review_approved',
   'review_rejected',
 ]);

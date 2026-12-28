@@ -172,6 +172,7 @@ export type AuditEventKind =
   | 'artifact_stored'
   | 'artifact_access_denied'
   | 'convert_refused'
+  | 'convert_cancelled'
   | 'convert_queued'
   | 'review_approved'
   | 'review_rejected';

@@ -636,3 +636,76 @@ test('a replacement receipt between stages is refused once under the original jo
     ['convert_queued', 'convert_refused'],
   );
 });
+
+test('only the requester may cancel an unchanged queued lesson, once, even during preparation', async (t) => {
+  const { queue, store, base } = await setup(t, async () => source);
+  const { jobId } = await (await queue('first')).json();
+  const other = await (await queue('other')).json();
+  const headers = { 'x-family-id': 'family', 'x-guardian-id': 'requesting-parent' };
+  const url = base + '/families/family/jobs/' + jobId + '/cancel';
+  function cancel(guardian = 'requesting-parent', body?: string, path = url) {
+    return fetch(path, {
+      method: 'POST',
+      headers: { ...headers, 'x-guardian-id': guardian },
+      body,
+    });
+  }
+  const original = store.getJob(jobId)!;
+  assert.equal((await cancel('other')).status, 404);
+  assert.equal(
+    (await cancel(undefined, undefined, url.replace('/family/', '/other/'))).status,
+    403,
+  );
+  assert.equal((await cancel(undefined, '{}')).status, 400);
+  assert.equal((await cancel(undefined, undefined, url + '?force=true')).status, 400);
+  assert.deepEqual(store.getJob(jobId), original);
+  store.putJob({ ...original, id: 'seed' });
+  assert.equal((await cancel(undefined, undefined, url.replace(jobId, 'seed'))).status, 404);
+  store.putJob({ ...original, sourceRef: 'library:changed' });
+  assert.equal((await cancel()).status, 404);
+  for (const status of [
+    'running',
+    'needs_review',
+    'approved',
+    'rejected',
+    'cancelled',
+    'failed',
+  ] as const) {
+    store.putJob({ ...original, status });
+    assert.equal((await cancel()).status, 409);
+    assert.equal(store.getJob(jobId)?.status, status);
+  }
+  store.putJob(original);
+  let granted: boolean | undefined;
+  const prepare = createReviewPreparation(store, async (_job, _profile, _consent, check) => {
+    const [a, b] = await Promise.all([cancel(), cancel()]);
+    assert.equal(a.status, 200);
+    assert.equal(b.status, 200);
+    assert.equal(a.headers.get('cache-control'), 'private, no-store');
+    assert.deepEqual(await a.json(), await b.json());
+    granted = check('face');
+    return true;
+  });
+  assert.deepEqual(await prepare(jobId, reviewer), {
+    ok: false,
+    status: 409,
+    error: 'illegal_job_status',
+  });
+  assert.equal(granted, false);
+  assert.equal(store.getJob(jobId)?.errorCode, 'requester_cancelled');
+  assert.equal(store.getJob(jobId)?.status, 'cancelled');
+  assert.equal(store.getJob(other.jobId)?.status, 'queued');
+  assert.deepEqual(store.getConsent(consent.id), consent);
+  assert.deepEqual(store.getEnrollment(enrollment.id), enrollment);
+  assert.equal((await cancel('other')).status, 404);
+  const activity = await fetch(base + '/v1/families/family/jobs/' + jobId + '/activity', {
+    headers,
+  });
+  assert.equal(activity.status, 200);
+  const log = await activity.json();
+  assert.deepEqual(
+    log.events.map((e: { kind: string }) => e.kind),
+    ['convert_queued', 'convert_cancelled'],
+  );
+  assert.ok(!JSON.stringify(log).includes('requesting-parent'));
+});

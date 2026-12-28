@@ -31,6 +31,8 @@ Repo: https://github.com/sunveda/familiar
 
 ## Current status (2026-12-28)
 
+- After [#177](https://github.com/sunveda/familiar/pull/177), the requesting guardian can [cancel one queued lesson](web-client.md#prepare-a-queued-lesson-for-review). This stops publication even during mock preparation and leaves consent, enrollment and other lessons alone. The local audit records one cancellation across retries. Identity remains a stub.
+
 - After [#176](https://github.com/sunveda/familiar/pull/176), the [local review demo](../apps/review-api/README.md#local-preparation-worker) rechecks the guardian’s permission at each Python mock stage and before publication. Python 3.11+ is needed for preparation. No media or persistent state.
 
 - After [#175](https://github.com/sunveda/familiar/pull/175), [parent suggestions](web-client.md#queue-a-staged-lesson) apply the conversion gate before showing the guardian’s own IDs. Choosing an ID fills the form. Queueing remains a separate request with a new consent check.

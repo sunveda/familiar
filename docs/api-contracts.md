@@ -81,6 +81,7 @@ HTTP 200 returns `{"job": …}` with the original ID, `status: "needs_review"`, 
 | GET | `/v1/families/:familyId/jobs`, `/families/:familyId/jobs` | stub | `200 {"familyId","jobs":[GuardianJobView]}` for all job kinds in that family. A paged request adds `nextCursor`. | 400 invalid path/query/cursor, 401, 403 |
 | GET | `/v1/families/:familyId/jobs/:jobId` | family-scoped stub | `200 GuardianJobView` | 400 malformed path, 401 missing identity, 403 wrong family path, 404 unknown or other-family job |
 | GET | `/jobs/:id` | stub | `200 GuardianJobView` | 401, 403, 404 |
+| POST | `/families/:familyId/jobs/:jobId/cancel` | same-family requester stub, empty request without query | 200 with the cancelled job, including on retry. Other terminal outcomes stay intact. | 400, 401, 403, 404, 409 |
 | POST | `/families/:familyId/jobs/:jobId/prepare-demo-review` | family-scoped stub | `200 {"job": …}` with a synthetic lesson awaiting review | 400, 401, 403, 404, 409, 503 |
 | POST | `/v1/families/:familyId/jobs/:jobId/approve` | stub + key | `200 {"job","intendedAudit","note"}` | 400, 401, 403, 404, 409 |
 | POST | `/v1/families/:familyId/jobs/:jobId/reject` | stub + key | `200 {"job","intendedAudit"}` | 400, 401, 403, 404, 409 |
