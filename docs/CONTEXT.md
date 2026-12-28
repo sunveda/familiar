@@ -31,6 +31,8 @@ Repo: https://github.com/sunveda/familiar
 
 ## Current status (2026-12-28)
 
+- After [#170](https://github.com/sunveda/familiar/pull/170), guardians can [reload an unavailable policy](web-client.md#grant-consent-in-the-local-demo) before selecting purposes. Pending or partial grant replies keep the original selection and retry key.
+
 - After [#169](https://github.com/sunveda/familiar/pull/169), [consent history](web-client.md#inspect-consent-and-linked-enrollments) rejects incomplete responses and withdrawal dates before grant. A withdrawal response must confirm the selected grant time, policy and scopes.
 
 - After [#168](https://github.com/sunveda/familiar/pull/168), [consent history](web-client.md#inspect-consent-and-linked-enrollments) clears receipt rows while hidden and rechecks the same page and status on return. Earlier responses cannot replace the current list or restore rows after an error.

@@ -126,6 +126,8 @@ Open a consent receipt and choose **Delete enrollment** beside the selected enro
 
 ### Grant consent in the local demo
 
+If the policy is unavailable, use **Reload consent policy** to read the policy again without leaving the form. A complete HTTP 200 response is required before any choices appear. This control never submits a grant. After submission, a pending or partial response leaves the outcome unknown. Only **Retry this selection** can resubmit the original request with its original key. A new HTTP 201 grant must be active. An HTTP 200 replay may show that the earlier grant has since been withdrawn.
+
 Use **Receipt status** to show active or withdrawn receipts across the full history. Changing the status starts at the newest matching receipts. Returning from receipt details retains the filter and reads that page again. Leaving a new consent form before submission also restores the filtered page. After a grant attempt, returning to history shows the newest receipts across all statuses so the guardian can check the outcome.
 
 Choose **New demo consent** to read the version and wording returned by the local policy service. Select each purpose individually, affirm the selection and choose **Record my demo consent**. Editing a purpose clears the affirmation. A successful response shows the receipt ID and its current status. **Open receipt details** loads its linked enrollments and withdrawal action.

@@ -24,6 +24,7 @@ export function ConsentGrant({
   open: (id: string) => void;
 }) {
   const { t } = useI18n();
+  const [policyAttempt, setPolicyAttempt] = useState(0);
   const [policy, setPolicy] = useState<ConsentPolicy>();
   const [scopes, setScopes] = useState<ConsentScope[]>([]);
   const [affirmed, setAffirmed] = useState(false);
@@ -67,7 +68,7 @@ export function ConsentGrant({
       canSubmit.current = false;
       stop();
     };
-  }, [client]);
+  }, [client, policyAttempt]);
 
   async function submit() {
     if (
@@ -117,7 +118,20 @@ export function ConsentGrant({
           </button>
         </>
       ) : error ? (
-        <p role="alert">{errorMessage(error.cause, t)}</p>
+        <>
+          <p role="alert">{errorMessage(error.cause, t)}</p>
+          {phase === 'edit' && (
+            <button
+              type="button"
+              onClick={() => {
+                setError(undefined);
+                setPolicyAttempt((n) => n + 1);
+              }}
+            >
+              {t('consent.retryPolicy')}
+            </button>
+          )}
+        </>
       ) : !policy ? (
         <p role="status">{t('consent.loadingPolicy')}</p>
       ) : (

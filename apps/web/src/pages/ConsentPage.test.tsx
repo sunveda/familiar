@@ -1367,12 +1367,96 @@ describe('granting explicit demo consent', () => {
     await userEvent.click(send());
     expect(await screen.findByRole('alert')).toBeVisible();
     expect(screen.queryByRole('button', { name: 'Retry this selection' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Reload consent policy' })).toBeNull();
     await userEvent.click(screen.getByRole('button', { name: 'Back to receipts' }));
     await open();
     expect(await screen.findByText('2')).toBeVisible();
     expect(preview()).not.toBeChecked();
     expect(affirm()).not.toBeChecked();
   });
+
+  it.each([201, 202, 206, 503])(
+    'allows an explicit policy read after HTTP %i without sending a grant',
+    async (status) => {
+      let reads = 0;
+      let posts = 0;
+      mount(async (url, init) => {
+        if (init?.method === 'POST') posts++;
+        if (url.endsWith('/consent-policy'))
+          return ++reads === 1 ? json(policy, status) : json({ ...policy, version: 'new-version' });
+        return json({ consents: [], nextCursor: null });
+      });
+      await open();
+      await screen.findByRole('alert');
+      expect(screen.queryByRole('checkbox')).toBeNull();
+      expect(screen.queryByText(policy.version)).toBeNull();
+      await userEvent.click(screen.getByRole('button', { name: 'Reload consent policy' }));
+      expect(await screen.findByText('new-version')).toBeVisible();
+      expect(preview()).not.toBeChecked();
+      expect(affirm()).toBeDisabled();
+      expect(send()).toBeDisabled();
+      expect([reads, posts]).toEqual([2, 0]);
+    },
+  );
+
+  it('ignores an unfinished policy retry when the page has since returned', async () => {
+    let reads = 0;
+    let resolve!: (response: Response) => void;
+    const delayed = new Promise<Response>((done) => {
+      resolve = done;
+    });
+    mount(async (url) => {
+      if (!url.endsWith('/consent-policy')) return json({ consents: [], nextCursor: null });
+      reads++;
+      if (reads === 1) return json(policy, 206);
+      if (reads === 2) return delayed;
+      return json({ ...policy, version: 'latest' });
+    });
+    await open();
+    await userEvent.click(await screen.findByRole('button', { name: 'Reload consent policy' }));
+    expect(screen.queryByRole('checkbox')).toBeNull();
+    leave();
+    restore();
+    await screen.findByText('latest');
+    await act(async () => resolve(json(policy)));
+    expect(screen.queryByText(policy.version)).toBeNull();
+    expect(screen.getByText('latest')).toBeVisible();
+    expect(reads).toBe(3);
+  });
+
+  it.each([201, 202, 206])(
+    'keeps a disputed HTTP %i receipt unconfirmed until the same grant is recovered',
+    async (status) => {
+      const writes: { body: BodyInit | null | undefined; key: string | null }[] = [];
+      mount(async (url, init) => {
+        if (url.endsWith('/consent-policy')) return json(policy);
+        if (init?.method !== 'POST') return json({ consents: [], nextCursor: null });
+        writes.push({ body: init.body, key: new Headers(init.headers).get('Idempotency-Key') });
+        const confirmed = { ...receipt, policyVersion: policy.version };
+        if (writes.length === 1)
+          return json(
+            {
+              consent: { ...confirmed, revokedAt: status === 201 ? '2026-02-01T00:00:00Z' : null },
+            },
+            status,
+          );
+        return json({ consent: confirmed }, 200);
+      });
+      await open();
+      await userEvent.click(preview());
+      await userEvent.click(affirm());
+      await userEvent.click(send());
+      expect(await screen.findByRole('alert')).toHaveTextContent('outcome is unknown');
+      expect(screen.queryByRole('button', { name: 'Open receipt details' })).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Reload consent policy' })).toBeNull();
+      expect(writes).toHaveLength(1);
+      await userEvent.click(screen.getByRole('button', { name: 'Retry this selection' }));
+      await screen.findByRole('button', { name: 'Open receipt details' });
+      expect(writes).toHaveLength(2);
+      expect(writes[0]?.key).toBeTruthy();
+      expect(writes[0]).toEqual(writes[1]);
+    },
+  );
 
   it('refuses an incomplete or non-synthetic policy', async () => {
     let value: unknown = { ...policy, synthetic: false };
