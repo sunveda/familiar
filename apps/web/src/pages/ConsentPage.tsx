@@ -340,6 +340,7 @@ function ReceiptResults({
   const [operation, setOperation] = useState<EnrollmentOperation | null>(null);
   const [starting, setStarting] = useState(false);
   const [startedId, setStartedId] = useState<string | null>(null);
+  const linkedHeading = useRef<HTMLHeadingElement>(null);
   const [warningsOnly, setWarningsOnly] = useState(false);
   const [typeFilter, setTypeFilter] = useState('all');
   const [deletionFilter, setDeletionFilter] = useState('all');
@@ -576,7 +577,9 @@ function ReceiptResults({
           </dl>
         </div>
       )}
-      <h3>{t('consent.linked')}</h3>
+      <h3 ref={linkedHeading} tabIndex={-1}>
+        {t('consent.linked')}
+      </h3>
       {warnings && (warnings.length > 0 || warningsOnly) && (
         <>
           <label>
@@ -631,6 +634,26 @@ function ReceiptResults({
           </label>
         </>
       )}
+      {enrollments &&
+        visible &&
+        (warningsOnly || typeFilter !== 'all' || (withdrawn && deletionFilter !== 'all')) && (
+          <>
+            <p aria-live="polite" aria-atomic="true">
+              {t('consent.visibleLinked', { shown: visible.length, total: enrollments.length })}
+            </p>
+            <button
+              type="button"
+              onClick={() => {
+                setWarningsOnly(false);
+                setTypeFilter('all');
+                setDeletionFilter('all');
+                linkedHeading.current?.focus();
+              }}
+            >
+              {t('consent.clearLinkedFilters')}
+            </button>
+          </>
+        )}
       {!withdrawn && enrollments && (warningsOnly || typeFilter !== 'all') && (
         <p>{t('consent.filterScope')}</p>
       )}

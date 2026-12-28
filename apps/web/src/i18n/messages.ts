@@ -279,6 +279,8 @@ export const en = {
   'consent.warningTypes':
     'Includes unknown types, unverified statuses and conflicting dates across this receipt. Other filters pause while this is selected.',
   'consent.noWarnings': 'No linked enrollments have these warnings.',
+  'consent.visibleLinked': 'Showing {shown} of {total} linked enrollments.',
+  'consent.clearLinkedFilters': 'Clear enrollment filters',
   'consent.typeFilter': 'Filter by enrollment type',
   'consent.allTypes': 'All types ({count})',
   'consent.onlyVoice': 'Voice only ({count})',
@@ -786,6 +788,8 @@ export const ja: Record<MessageKey, string> = {
   'consent.warningTypes':
     'この同意記録のうち、種類が不明、状態が未確認、または日付に矛盾がある登録を表示します。選択中は他の絞り込みを一時停止します。',
   'consent.noWarnings': '該当する注意事項のある登録はありません。',
+  'consent.visibleLinked': '紐づく登録は全{total}件です。{shown}件を表示しています。',
+  'consent.clearLinkedFilters': '登録の絞り込みを解除',
   'consent.typeFilter': '登録の種類で絞り込む',
   'consent.allTypes': 'すべての種類（{count}件）',
   'consent.onlyVoice': '音声のみ（{count}件）',
