@@ -2748,13 +2748,16 @@ describe('past approvals against the full catalog', () => {
   };
   const catalog = (lessons: (typeof lesson)[]) =>
     json({ familyId: 'family', media: 'not_served', lessons });
-  async function history(read: () => Promise<Response>, detail?: () => object) {
+  async function history(
+    read: () => Promise<Response>,
+    detail?: () => object,
+    jobs = [approved, omitted, rejected],
+  ) {
     const calls: string[] = [];
     mount(async (url, init) => {
       calls.push((init?.method ?? 'GET') + ' ' + url);
       if (url === pendingPath) return json({ familyId: 'family', jobs: [], nextCursor: null });
-      if (url === queuePath)
-        return json({ familyId: 'family', jobs: [approved, omitted, rejected] });
+      if (url === queuePath) return json({ familyId: 'family', jobs });
       if (url === '/api/v1/families/family/approved-lessons') return read();
       if (detail && (url === queuePath + '/approved-b' || url === queuePath + '/approved-a'))
         return json(detail());
@@ -2770,6 +2773,46 @@ describe('past approvals against the full catalog', () => {
   const select = (mode: string) =>
     userEvent.selectOptions(screen.getByLabelText('Review decision'), mode);
   const button = (name: string) => screen.findByRole('button', { name });
+  it('matches exact source references on both sides after requester and search filters', async () => {
+    const missing = { ...approved, id: 'elsewhere', requestedByGuardianId: 'other' };
+    const similar = { ...missing, id: 'similar', sourceRef: 'library:Sample' };
+    const second = { ...approved, id: 'also-listed' };
+    const extra = { ...lesson, jobId: second.id };
+    const calls = await history(
+      async () => catalog([lesson, extra].sort((a, b) => a.jobId.localeCompare(b.jobId))),
+      undefined,
+      [approved, second, missing, similar, omitted, rejected],
+    );
+    await select('absent');
+    const shared = () => screen.getByRole('checkbox', { name: /Only sources with both/ });
+    await button(missing.id);
+    expect(shared()).toHaveAccessibleName(/\(1\)/);
+    await userEvent.click(shared());
+    expect(screen.queryByRole('button', { name: similar.id })).toBeNull();
+    expect(screen.queryByRole('button', { name: omitted.id })).toBeNull();
+    await userEvent.click(await button('Show listed approvals (2)'));
+    await button(approved.id);
+    await button(second.id);
+    const owner = screen.getByLabelText('Exact requesting guardian ID');
+    await userEvent.selectOptions(owner, 'guardian');
+    expect(shared()).toBeChecked();
+    expect(shared()).toHaveAccessibleName(/\(0\)/);
+    expect(screen.queryByRole('button', { name: approved.id })).toBeNull();
+    await userEvent.selectOptions(owner, '');
+    await button(approved.id);
+    const search = screen.getByRole('searchbox');
+    await userEvent.type(search, approved.id);
+    expect(shared()).toHaveAccessibleName(/\(0\)/);
+    expect(screen.queryByRole('button', { name: approved.id })).toBeNull();
+    await userEvent.clear(search);
+    await button(approved.id);
+    expect(calls).toHaveLength(3);
+    await select('approved');
+    await select('absent');
+    await button(omitted.id);
+    expect(shared()).not.toBeChecked();
+  });
+
   it('switches catalog groups from empty results without relaxing filters or reading again', async () => {
     const calls = await history(async () => catalog([lesson]));
     const other = 'Show approvals missing from catalog (1)';

@@ -31,6 +31,8 @@ Repo: https://github.com/sunveda/familiar
 
 ## Current status (2026-12-28)
 
+- After [#207](https://github.com/sunveda/familiar/pull/207), [past decisions](web-client.md#inspect-a-decision) can isolate exact source references with both listed and absent approvals. All active filters apply to both groups. Local metadata only.
+
 - After [#206](https://github.com/sunveda/familiar/pull/206), [catalog comparisons](web-client.md#inspect-a-decision) show how many approvals match the other listing status. Switch groups without losing the current filters or reloading the catalog. Local metadata only.
 
 - After [#205](https://github.com/sunveda/familiar/pull/205), [catalog comparison](web-client.md#inspect-a-decision) supports stepping through matching approvals in the last checked order. Each selection reads the decision again. Returning to the list refreshes membership. Synthetic metadata only.

@@ -108,6 +108,7 @@ function Queue({
   const [anchors, setAnchors] = useState<QueueAnchor[]>([]);
   const [page, setPage] = useState<{ jobs: GuardianJobView[]; nextCursor: string | null }>();
   const [selected, setSelected] = useState(initialJob?.id ?? null);
+  const [bothOnly, setBothOnly] = useState(false);
   const compareCatalog = view === 'decided' && (outcome === 'listed' || outcome === 'absent');
   const [catalog, setCatalog] = useState<{ jobs: GuardianJobView[]; ids: Set<string> | null }>();
   const checked = compareCatalog && page && catalog?.jobs === page.jobs ? catalog.ids : undefined;
@@ -257,24 +258,26 @@ function Queue({
               (reason && t(reason).toLowerCase().includes(reasonQuery)))
           );
         });
-  const listed = outcome === 'listed';
-  const matching = checked ? scoped?.filter((job) => checked.has(job.id) === listed) : scoped;
-  const otherCount =
-    checked && scoped
-      ? scoped.filter(
-          (job) =>
-            checked.has(job.id) !== listed &&
-            (!requester || job.requestedByGuardianId === requester),
-        ).length
-      : 0;
-  // Project the current guardian's count before applying the exact requester filter.
+  // Determine shared references after applying the requester to both groups.
+  // The "mine" shortcut projects the result of choosing this guardian instead.
+  function groupFor(owner: string) {
+    const rows = owner ? scoped?.filter((job) => job.requestedByGuardianId === owner) : scoped;
+    if (!checked || !rows) return { visible: rows, otherCount: 0, bothCount: 0 };
+    const listed = new Set<string>();
+    const absent = new Set<string>();
+    for (const job of rows) {
+      if (job.sourceRef) (checked.has(job.id) ? listed : absent).add(job.sourceRef);
+    }
+    const shared = new Set([...listed].filter((ref) => absent.has(ref)));
+    const matches = bothOnly
+      ? rows.filter((job) => job.sourceRef && shared.has(job.sourceRef))
+      : rows;
+    const visible = matches.filter((job) => checked.has(job.id) === (outcome === 'listed'));
+    return { visible, otherCount: matches.length - visible.length, bothCount: shared.size };
+  }
   const guardian = settings.guardianId.trim();
-  const mine = matching?.filter((job) => job.requestedByGuardianId === guardian);
-  const visible = !requester
-    ? matching
-    : requester === guardian
-      ? mine
-      : matching?.filter((job) => job.requestedByGuardianId === requester);
+  const { visible, otherCount, bothCount } = groupFor(requester);
+  const mine = guardian === requester ? visible : groupFor(guardian).visible;
   if (selected !== null) {
     // Keep follow-up navigation inside the visible page or filtered queue.
     const index = visible?.findIndex((job) => job.id === selected) ?? -1;
@@ -352,6 +355,7 @@ function Queue({
     returningJob.current = null;
     setJobSearch('');
     setOutcome('all');
+    setBothOnly(false);
     setCatalog(undefined);
     setQueueAction('all');
     setEnrollment('');
@@ -456,8 +460,10 @@ function Queue({
             value={outcome}
             onChange={(event) => {
               returningJob.current = null;
-              if (!compareCatalog || !['listed', 'absent'].includes(event.target.value))
+              if (!compareCatalog || !['listed', 'absent'].includes(event.target.value)) {
                 setCatalog(undefined);
+                setBothOnly(false);
+              }
               setOutcome(event.target.value as typeof outcome);
             }}
           >
@@ -480,6 +486,19 @@ function Queue({
         </label>
       )}
       {compareCatalog && <p className="muted">{t('review.listingFilterHint')}</p>}
+      {checked && !range.invalid && (bothOnly || bothCount > 0) && (
+        <label className="approval-filter">
+          <input
+            type="checkbox"
+            checked={bothOnly}
+            onChange={(event) => {
+              returningJob.current = null;
+              setBothOnly(event.target.checked);
+            }}
+          />
+          {t('review.bothGroups', { count: bothCount })}
+        </label>
+      )}
       {view === 'pending' && (
         <button
           type="button"
@@ -584,24 +603,26 @@ function Queue({
         )}
       {counts && (
         <div className="review-results">
+          {otherCount > 0 && (
+            <button
+              type="button"
+              onClick={() => {
+                returningJob.current = null;
+                setOutcome(outcome === 'listed' ? 'absent' : 'listed');
+                results.current?.focus();
+              }}
+            >
+              {t(outcome === 'listed' ? 'review.showAbsent' : 'review.showListed', {
+                count: otherCount,
+              })}
+            </button>
+          )}
           <button type="button" onClick={() => filter.current?.focus()}>
             {t('review.backFilters')}
           </button>
           <h3 ref={results} tabIndex={-1} aria-live="polite" aria-atomic="true">
             {t('review.showing', counts)}
           </h3>
-          {otherCount > 0 && (
-            <button
-              type="button"
-              onClick={() => {
-                returningJob.current = null;
-                setOutcome(listed ? 'absent' : 'listed');
-                results.current?.focus();
-              }}
-            >
-              {t(listed ? 'review.showAbsent' : 'review.showListed', { count: otherCount })}
-            </button>
-          )}
         </div>
       )}
       {error ? (
