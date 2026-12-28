@@ -316,6 +316,7 @@ export function createRouter(
         }
         json(res, 200, {
           familyId: ctx.familyId,
+          ...(store.isFamilySuspended(ctx.familyId) && { suspended: true }),
           readyToPrepare,
           needsReview,
           stoppedConversions,

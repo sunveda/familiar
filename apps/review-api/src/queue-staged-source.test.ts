@@ -902,7 +902,10 @@ test('a local suspension interrupts only the affected family and still allows ca
   assert.deepEqual(await pending, { ok: false, status: 403, error: 'family_suspended' });
   const headers = { 'x-family-id': 'family', 'x-guardian-id': 'requesting-parent' };
   const response = await fetch(base + '/v1/families/family/review-summary', { headers });
-  assert.equal((await response.json()).readyToPrepare, 0);
+  const summary = await response.json();
+  assert.equal(summary.readyToPrepare, 0);
+  assert.equal(summary.approved, 0);
+  assert.equal(summary.suspended, true);
   assert.equal(store.getJob(jobId)?.status, 'queued');
   assert.equal(
     (await fetch(base + '/families/family/jobs/' + jobId + '/cancel', { method: 'POST', headers }))
