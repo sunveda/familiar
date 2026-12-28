@@ -26,6 +26,10 @@ Pass the returned `nextCursor` to the next consent list request with URL query e
 
 ### Queue a conversion from a staged source
 
+The local review process admits up to ten new lessons for a family in any 60 seconds. This demo setting applies across guardians and targets. It counts successful queue writes even if a lesson is later cancelled. Replaying an existing receipt, reading it, or failing a consent or source check uses no slot.
+
+After source and consent checks pass, a full window returns HTTP 429 with `{"error":"family_queue_limit","retryAfterSeconds":7}` and a matching `Retry-After` header in whole seconds. The delay is rounded up and availability can change. The refusal records a metadata-only `convert_refused` event and creates neither a job nor a receipt. This process-local control resets on restart. It does not limit incoming requests or protect multiple service instances.
+
 Send `POST /v1/ingest-jobs/{id}/conversions` to the local review service with the family and guardian headers, a fresh `Idempotency-Key` and `{"targetEnrollmentId":"demo-enrollment"}`. The source ID comes from the ingest service. The review service fetches it over loopback and checks the current enrollment and its linked consent before queueing. A guardian may select another enrolled parent in the same family.
 
 The web demo also sends `expectedSourceSha256`, the lowercase hexadecimal SHA-256 of the UTF-8 bytes of `JSON.stringify([id, sourceRef, requestedByGuardianId])` from the selected row. These are exact strings, including the guardian who registered the source. This value checks the selection and cannot authorize a conversion. The server still obtains the job from ingest and checks family, staging, enrollment and consent.

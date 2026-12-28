@@ -146,7 +146,7 @@ Everything in this view is **planned**. Constraints already decided: private mod
 - Kids are never enrollment targets; `KidProfile` is guardian-managed metadata.
 - Revoke/delete fail closed; `deleted` is terminal and nulls `artifactRef`.
 - Audit is metadata-only; keys that look biometric are rejected.
-- Abuse/rate-limit hooks are disabled no-ops and can never override a consent refusal.
+- The shared abuse hook stays disabled. The local review API separately limits new lesson admissions per family after consent checks. See the [queue contract](api-contracts.md#queue-a-conversion-from-a-staged-source).
 
 ## 6. Non-goals
 

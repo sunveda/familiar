@@ -1446,6 +1446,28 @@
               }
             }
           },
+          "429": {
+            "description": "The family queued ten new lessons in the preceding minute. Successful receipt retries remain available.",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds until the oldest admission leaves the rolling window.",
+                "schema": { "type": "integer", "minimum": 1, "maximum": 60 }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": { "const": "family_queue_limit" },
+                    "retryAfterSeconds": { "type": "integer", "minimum": 1, "maximum": 60 }
+                  },
+                  "required": ["error", "retryAfterSeconds"],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
           "413": {
             "description": "The JSON request body exceeds 8192 bytes.",
             "content": {
