@@ -218,7 +218,10 @@ function Catalog({
         }
       : undefined;
 
-  if (selectedLesson)
+  if (selectedLesson) {
+    // A single page cannot establish the number of other eligible approvals.
+    const otherCount =
+      searching && page ? (approvals.get(selectedLesson.sourceRef) ?? 1) - 1 : undefined;
     return (
       <section>
         <h3 ref={question} tabIndex={-1}>
@@ -230,6 +233,24 @@ function Catalog({
         </p>
         <RecordedTime timestamp={selectedLesson.approvedAt} />
         <p>{t('approved.note')}</p>
+        {otherCount !== undefined && <p>{t('approved.otherCount', { count: otherCount })}</p>}
+        {!comparison && otherCount !== 0 && (
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => {
+              returnToLesson.current = undefined;
+              setSelectedLesson(undefined);
+              if (!searching) setResult(undefined);
+              setSearch({
+                ...(search ?? { query: '', from: '', through: '', repeatedOnly: false }),
+                compareSource: selectedLesson.sourceRef,
+              });
+            }}
+          >
+            {t('approved.checkSource')}
+          </button>
+        )}
         <div className="row">
           <button
             type="button"
@@ -247,6 +268,7 @@ function Catalog({
         </div>
       </section>
     );
+  }
   if (busy) return <p role="status">{t('approved.loading')}</p>;
   return (
     <>

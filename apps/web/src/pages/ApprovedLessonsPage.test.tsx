@@ -1105,6 +1105,62 @@ it('refreshes comparison on decision return and removes the reference when no lo
   expect(reads).toBe(3);
 });
 
+it('cancels a pending hide and checks the source across pages without writing', async () => {
+  const calls: string[] = [];
+  mount(async (url) => {
+    calls.push(url);
+    if (url === endpoint(familyId)) return response(familyId, [newest]);
+    if (url === allLessons) return catalog([{ ...earlier, sourceRef: newest.sourceRef }]);
+    throw Error(url);
+  });
+  await clickButton('Approved lessons');
+  await clickButton('Hide lesson recent');
+  expect(screen.queryByText(/Other approvals/)).toBeNull();
+  await clickButton('Keep listed and check this source');
+  await screen.findByText('older');
+  expect(screen.queryByText('recent')).toBeNull();
+  expect(screen.getByRole('button', { name: 'Back to my filters' })).toHaveFocus();
+  await clickButton('Hide lesson older');
+  expect(screen.getByText(/Other approvals .* 0$/)).toBeVisible();
+  expect(screen.queryByText('Keep listed and check this source')).toBeNull();
+  await clickButton('Keep listed');
+  await clickButton('Close search and return to page');
+  await screen.findByText('recent');
+  expect(calls).toEqual([endpoint(familyId), allLessons, endpoint(familyId)]);
+});
+
+it('counts other approvals outside the filter and preserves the search after cancelling for comparison', async () => {
+  const calls: string[] = [];
+  mount(async (url) => {
+    calls.push(url);
+    if (url === endpoint(familyId)) return response(familyId, [newest]);
+    if (url === allLessons)
+      return catalog([
+        newest,
+        { ...earlier, sourceRef: newest.sourceRef },
+        {
+          ...earlier,
+          jobId: 'similar',
+          sourceRef: 'library:maths',
+          approvedAt: '2026-11-28T00:00:00Z',
+        },
+      ]);
+    throw Error(url);
+  });
+  await clickButton('Approved lessons');
+  await clickButton('Search all approved lessons');
+  await userEvent.type(screen.getByRole('searchbox'), 'recent');
+  await clickButton('Hide lesson recent');
+  expect(screen.getByText(/Other approvals .* 1$/)).toBeVisible();
+  await clickButton('Keep listed and check this source');
+  expect(screen.getByText('older')).toBeVisible();
+  expect(screen.queryByText('similar')).toBeNull();
+  await clickButton('Back to my filters');
+  expect(screen.getByRole('searchbox')).toHaveValue('recent');
+  expect(screen.queryByText('older')).toBeNull();
+  expect(calls).toEqual([endpoint(familyId), allLessons]);
+});
+
 it.each(['success', 'wrong receipt', 'stale list'])(
   'confirms a single hide and checks the catalog again (%s)',
   async (mode) => {
