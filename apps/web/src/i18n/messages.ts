@@ -354,6 +354,8 @@ export const en = {
   'review.noQueued': 'No queued lessons are ready to prepare.',
   'review.searchPending': 'Search all pending reviews',
   'review.exactEnrollment': 'Exact enrollment ID',
+  'review.exactRequester': 'Exact requesting guardian ID',
+  'review.allRequesters': 'All requesting guardians',
   'review.allEnrollments': 'All enrollments',
   'error.enrollment_filter_mismatch':
     'This job no longer matches the selected enrollment. Return to the list to check again.',
@@ -838,6 +840,8 @@ export const ja: Record<MessageKey, string> = {
   'review.noQueued': 'レビュー用に準備できる予約済みの教材はありません。',
   'review.searchPending': 'レビュー待ちをすべて検索',
   'review.exactEnrollment': '対象の登録ID（完全一致）',
+  'review.exactRequester': '依頼した保護者のID（完全一致）',
+  'review.allRequesters': 'すべての依頼者',
   'review.allEnrollments': 'すべての登録',
   'error.enrollment_filter_mismatch':
     'このジョブは選択した登録と一致しません。一覧に戻って再確認してください。',

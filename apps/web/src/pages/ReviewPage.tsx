@@ -88,6 +88,7 @@ function Queue({
   const [jobSearch, setJobSearch] = useState('');
   const [enrollment, setEnrollment] = useState('');
   const [source, setSource] = useState('');
+  const [requester, setRequester] = useState('');
   const [anchors, setAnchors] = useState<QueueAnchor[]>([]);
   const [page, setPage] = useState<{ jobs: GuardianJobView[]; nextCursor: string | null }>();
   const [selected, setSelected] = useState(initialJob?.id ?? null);
@@ -153,15 +154,19 @@ function Queue({
   // Retain an explicit choice after refresh even if its last matching job disappeared.
   const sources = new Set<string>();
   if (source) sources.add(source);
+  const requesters = new Set<string>();
+  if (requester) requesters.add(requester);
   const enrollments = new Set<string>();
   if (enrollment) enrollments.add(enrollment);
   for (const job of candidates ?? []) {
     if (job.targetEnrollmentId) enrollments.add(job.targetEnrollmentId);
     if (job.sourceRef) sources.add(job.sourceRef);
+    requesters.add(job.requestedByGuardianId);
   }
   const visible = candidates?.filter((job) => {
     if (enrollment && job.targetEnrollmentId !== enrollment) return false;
     if (source && job.sourceRef !== source) return false;
+    if (requester && job.requestedByGuardianId !== requester) return false;
     const reason = view === 'stopped' ? cancellationReasonKey(job) : null;
     return (
       (outcome === 'all' || job.status === outcome) &&
@@ -255,7 +260,7 @@ function Queue({
     );
   }
   function emptyLabel() {
-    const filtered = query || range.active || enrollment || source;
+    const filtered = query || range.active || enrollment || source || requester;
     if (searchPending && filtered) return 'review.noPendingMatch' as const;
     if (paged && anchors.length) return 'review.emptyPage' as const;
     if (view === 'queued' && filtered) return 'review.noQueuedMatch' as const;
@@ -280,6 +285,7 @@ function Queue({
             setSearchPending(false);
             setEnrollment('');
             setSource('');
+            setRequester('');
             setJobSearch('');
             setView(event.target.value as typeof view);
           }}
@@ -322,6 +328,7 @@ function Queue({
             setJobSearch('');
             setEnrollment('');
             setSource('');
+            setRequester('');
             setDates({ from: '', through: '' });
             setSearchPending(!searchPending);
           }}
@@ -348,6 +355,13 @@ function Queue({
         enrollments,
         enrollment,
         setEnrollment,
+      )}
+      {exactFilter(
+        t('review.exactRequester'),
+        t('review.allRequesters'),
+        requesters,
+        requester,
+        setRequester,
       )}
       {exactFilter(t('sources.exact'), t('sources.allRefs'), sources, source, setSource)}
       {!paged && (
@@ -382,6 +396,11 @@ function Queue({
               </button>
               {readOnly && <span>{t(`status.${job.status}`)}</span>}
               {view === 'stopped' && <CancellationReason job={job} />}
+              {!paged && (
+                <span>
+                  {t('review.requester')} · <bdi>{job.requestedByGuardianId}</bdi>
+                </span>
+              )}
               {!paged && job.sourceRef && (
                 <span>
                   {t('review.source')} · {job.sourceRef}
