@@ -249,6 +249,8 @@ export const en = {
   'consent.activatingOne': 'Activating sample enrollment {id}…',
   'consent.activateOneUnknown':
     'Sample activation for {id} could not be confirmed. Use Refresh to check its current status.',
+  'consent.activationGrantChanged':
+    'The consent details changed. Check the updated receipt before relying on this sample activation.',
   'consent.activatedOne': 'The demo service confirmed activation of enrollment {id}.',
   'consent.deleteOne': 'Delete enrollment {id}',
   'consent.deleteOnePrompt': 'Delete enrollment {id}?',
@@ -872,6 +874,8 @@ export const ja: Record<MessageKey, string> = {
   'consent.activatingOne': '登録 {id} を見本で有効化しています…',
   'consent.activateOneUnknown':
     '登録 {id} の有効化を確認できませんでした。「再読み込み」で現在の状態を確認してください。',
+  'consent.activationGrantChanged':
+    '同意内容が変わりました。見本の有効化について、最新の同意記録を確認してください。',
   'consent.activatedOne': 'デモサービスが登録 {id} の有効化を確認しました。',
   'consent.deleteOne': '登録 {id} を削除',
   'consent.deleteOnePrompt': '登録 {id} を削除しますか？',

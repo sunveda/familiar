@@ -6,6 +6,7 @@ import {
   enrollmentDatesConflict,
   matchesConfirmedTime,
   matchesEnrollment,
+  sameConsentGrant,
   type ReviewApiClient,
   type ReceiptAnchor,
   type WithdrawalChanges,
@@ -289,6 +290,7 @@ type Result =
   | {
       consent: ConsentRecordView;
       enrollments?: EnrollmentView[] | null;
+      activationGrantChanged?: boolean;
       changes?: WithdrawalChanges;
       estimate?: Pick<WithdrawalPreview, 'enrollments' | 'conversions'>;
     }
@@ -518,9 +520,11 @@ function ReceiptResults({
           if (!details || !item || !matchesEnrollment(operation, item)) return false;
           if (operation.action === 'activate') {
             if (item.status === 'pending' || item.modality !== operation.modality) return false;
-            setResult(details);
+            const activationGrantChanged = !sameConsentGrant(details.consent, consent);
+            setResult({ ...details, activationGrantChanged });
             setCompleted(
-              item.status === 'active' &&
+              !activationGrantChanged &&
+                item.status === 'active' &&
                 !unverifiedStatus(item) &&
                 details.consent.revokedAt === null
                 ? { ...operation, at }
@@ -572,6 +576,11 @@ function ReceiptResults({
         <dt>{t('consent.scopes')}</dt>
         <dd>{consent.scopes.map((scope) => t(`consent.${scope}`)).join(' · ')}</dd>
       </dl>
+      {result.activationGrantChanged && (
+        <p role="alert" tabIndex={-1} ref={focusControl}>
+          {t('consent.activationGrantChanged')}
+        </p>
+      )}
       {result.changes && (
         <div role="status" ref={focusControl} tabIndex={-1}>
           <h3>{t('consent.confirmedChanges')}</h3>

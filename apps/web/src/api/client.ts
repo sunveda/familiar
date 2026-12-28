@@ -282,6 +282,18 @@ export function createStubRequest(opts: ClientOptions) {
   };
 }
 
+// Withdrawal and activation both rely on the grant selected before the write.
+// The receipt reader has already checked the family and the requesting guardian.
+export function sameConsentGrant(receipt: ConsentRecordView, selected: ConsentRecordView) {
+  return (
+    receipt.id === selected.id &&
+    sameRecordedInstant(receipt.grantedAt, selected.grantedAt) &&
+    receipt.policyVersion === selected.policyVersion &&
+    receipt.scopes.length === selected.scopes.length &&
+    selected.scopes.every((scope) => receipt.scopes.includes(scope))
+  );
+}
+
 export function createReviewApiClient(opts: ClientOptions): ReviewApiClient {
   const request = createStubRequest(opts);
   const { familyId, guardianId } = opts.auth;
@@ -804,13 +816,7 @@ export function createReviewApiClient(opts: ClientOptions): ReviewApiClient {
       const record = await request('POST', '/v1/consents/' + enc(id) + '/revoke?include=changes');
       if (record.status !== 200) throw new ApiError(502, 'invalid_withdrawal_receipt', null);
       const receipt = readReceipt(record.body, id);
-      if (
-        receipt.revokedAt === null ||
-        !sameRecordedInstant(receipt.grantedAt, selected.grantedAt) ||
-        receipt.policyVersion !== selected.policyVersion ||
-        receipt.scopes.length !== selected.scopes.length ||
-        !selected.scopes.every((scope) => receipt.scopes.includes(scope))
-      )
+      if (receipt.revokedAt === null || !sameConsentGrant(receipt, selected))
         throw new ApiError(502, 'invalid_withdrawal_receipt', null);
       // A confirmed receipt is authoritative even if the optional counts are unavailable.
       const changes = (record.body as { changes?: WithdrawalChanges }).changes;
