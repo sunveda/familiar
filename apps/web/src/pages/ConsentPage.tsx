@@ -317,13 +317,14 @@ function ReceiptResults({
     };
   }, [client, anchors, id, status]);
 
-  async function withdraw(receiptId: string, preview?: WithdrawalPreview) {
+  async function withdraw(selected: ConsentRecordView, preview?: WithdrawalPreview) {
+    const receiptId = selected.id;
     if (withdrawal !== 'confirm') return;
     setWithdrawal('sending');
     setSubmitting(true);
     let confirmation: Awaited<ReturnType<ReviewApiClient['withdrawReceipt']>>;
     try {
-      confirmation = await client.withdrawReceipt(receiptId);
+      confirmation = await client.withdrawReceipt(selected);
     } catch (error) {
       if (error instanceof ApiError && [400, 401, 403, 404].includes(error.status))
         setResult({ error });
@@ -639,7 +640,7 @@ function ReceiptResults({
               restoreWithdrawFocus.current = true;
               setWithdrawal('idle');
             }}
-            onConfirm={(preview) => withdraw(consent.id, preview)}
+            onConfirm={(preview) => withdraw(consent, preview)}
           />
         ) : (
           <button
