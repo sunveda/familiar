@@ -172,6 +172,17 @@ td {
   padding: 0.6rem 0;
   border-bottom: 1px solid #ccc;
 }
+.comparison-start {
+  display: block;
+  width: fit-content;
+  font-size: 0.875rem;
+  line-height: 1.4;
+  color: #164b35;
+  background: #e1f3e9;
+  border-radius: 4px;
+  padding: 3px;
+  margin-bottom: 4px;
+}
 .approved-lessons,
 .consent-grant,
 .source-result,

@@ -41,6 +41,14 @@ export const en = {
   'approved.compareHint':
     'Showing every currently listed approval for this exact reference, including dates outside your filters.',
   'approved.startHere': 'Comparison started here',
+  'approved.jumpStart': 'Go to starting approval ({position} of {total})',
+  'approved.pair': 'Compare these two',
+  'approved.pairJob': 'Compare {id} with the starting approval',
+  'approved.pairHint': 'Showing the two selected approvals, newest first.',
+  'approved.partnerMissing':
+    'The second approval is missing or has changed. Showing all approvals for this source.',
+  'approved.showAllSource': 'Return to source comparison',
+  'approved.clearPair': 'Clear pair selection',
   'approved.startMissing':
     'The approval you started with is missing or has changed. Check the remaining approvals before hiding a lesson.',
   'approved.backToFilters': 'Back to my filters',
@@ -606,6 +614,14 @@ export const ja: Record<MessageKey, string> = {
   'approved.compareHint':
     'この参照先と完全に一致する掲載中の承認済み教材を、検索期間外も含めてすべて表示しています。',
   'approved.startHere': '比較を始めた承認',
+  'approved.jumpStart': '比較を始めた承認へ（全{total}件中{position}件目）',
+  'approved.pair': 'この2件を比較',
+  'approved.pairJob': 'ジョブ {id} と比較を始めた承認の2件を比較',
+  'approved.pairHint': '選んだ2件の承認を新しい順に表示しています。',
+  'approved.partnerMissing':
+    '2件目の承認が見つからないか、内容が変わりました。この参照先の承認をすべて表示しています。',
+  'approved.showAllSource': '参照先の比較に戻る',
+  'approved.clearPair': '2件の選択を解除',
   'approved.startMissing':
     '比較を始めた承認は、選択したときと同じ内容では掲載されていません。非表示にする前に、現在の承認内容を確認してください。',
   'approved.backToFilters': '元の絞り込みに戻る',

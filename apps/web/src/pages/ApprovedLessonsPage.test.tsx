@@ -1108,6 +1108,78 @@ it('refreshes comparison on decision return and removes the reference when no lo
   expect(reads).toBe(3);
 });
 
+it('compares any two eligible approvals in order and returns to the original search without a read', async () => {
+  const calls: string[] = [];
+  const middle = { ...earlier, sourceRef: newest.sourceRef };
+  const first = { ...middle, jobId: 'first', approvedAt: '2026-10-10T01:20:00Z' };
+  mount(async (url) => {
+    calls.push(url);
+    if (url === endpoint(familyId)) return response(familyId, [newest]);
+    if (url === allLessons) return catalog([newest, middle, first]);
+    throw Error(url);
+  });
+  await clickButton('Approved lessons');
+  await clickButton('Search all approved lessons');
+  await userEvent.type(screen.getByRole('searchbox'), 'first');
+  await clickButton('Compare approvals for the source of first');
+  await clickButton('Go to starting approval (3 of 3)');
+  expect(screen.getByText('Comparison started here')).toHaveFocus();
+  await clickButton('Compare recent with the starting approval');
+  expect(screen.getByRole('button', { name: 'Back to my filters' })).toHaveFocus();
+  expect(screen.queryByText('older')).toBeNull();
+  expect(
+    screen
+      .getAllByRole('row')
+      .slice(1)
+      .map((row) => within(row).getAllByRole('button')[0]!.textContent),
+  ).toEqual(['recent', 'first']);
+  await clickButton('Go to starting approval (2 of 2)');
+  expect(screen.getByText('Comparison started here')).toHaveFocus();
+  await userEvent.selectOptions(screen.getByLabelText('Language'), 'ja');
+  await clickButton('参照先の比較に戻る');
+  expect(screen.getByText('older')).toBeVisible();
+  await clickButton('比較を始めた承認へ（全3件中3件目）');
+  expect(screen.getByText('比較を始めた承認')).toHaveFocus();
+  await clickButton('元の絞り込みに戻る');
+  expect(screen.getByRole('searchbox')).toHaveValue('first');
+  expect(calls).toEqual([endpoint(familyId), allLessons]);
+});
+
+it('keeps an exact pair through a decision return and refuses a replacement on refresh', async () => {
+  const hide = visibility();
+  let reads = 0;
+  const middle = { ...earlier, sourceRef: newest.sourceRef };
+  const first = { ...middle, jobId: 'first', approvedAt: '2026-10-10T01:20:00Z' };
+  mount(async (url) => {
+    if (url === endpoint(familyId)) return response(familyId, [newest]);
+    if (url === allLessons)
+      return catalog([
+        newest,
+        middle,
+        reads++ < 2 ? first : { ...first, approvedAt: '2026-10-09T01:20:00Z' },
+      ]);
+    return Response.json({ error: 'job_not_found' }, { status: 404 });
+  });
+  await clickButton('Approved lessons');
+  await clickButton('Search all approved lessons');
+  await clickButton('Compare approvals for the source of recent');
+  await clickButton('Compare first with the starting approval');
+  await clickButton('View review decision for recent');
+  await clickButton('Back to approved lessons');
+  await screen.findByText('first');
+  expect(screen.queryByText('older')).toBeNull();
+  hide(true);
+  expect(screen.queryByRole('table')).toBeNull();
+  expect(screen.queryByText(/Go to starting approval/)).toBeNull();
+  hide(false);
+  await screen.findByText(/The second approval is missing/);
+  expect(screen.getByText('older')).toBeVisible();
+  expect(screen.queryByText(/Showing the two selected/)).toBeNull();
+  await clickButton('Clear pair selection');
+  expect(screen.queryByText(/The second approval is missing/)).toBeNull();
+  expect(reads).toBe(3);
+});
+
 it('only marks the exact starting approval and drops the marker on a changed approval time', async () => {
   const hide = visibility();
   const other = { ...earlier, sourceRef: newest.sourceRef };

@@ -17,6 +17,7 @@ export type CatalogSearch = {
   latestOnly?: boolean;
   exactSource?: string;
   compareApproval?: ApprovedLesson | null;
+  compareWith?: ApprovedLesson | null;
 };
 
 export interface SourceAnchor {
