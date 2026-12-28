@@ -303,6 +303,9 @@ export function createRouter(
           json(res, 400, { error: 'invalid_summary_query' });
           return;
         }
+        // Older clients reject unknown keys. Keep the prior shape unless explicitly requested.
+        const includeUnlisted = req.headers['x-include-unlisted-approvals'] === '1';
+        res.setHeader('Vary', 'X-Include-Unlisted-Approvals');
         let readyToPrepare = 0;
         let myCancellationOnly = 0;
         let needsReview = 0;
@@ -338,9 +341,10 @@ export function createRouter(
           stoppedConversions,
           pastDecisions,
           approved: eligible.size,
-          ...(pastDecisions > eligible.size && {
-            unlistedApprovals: historicalApprovals - eligible.size,
-          }),
+          ...(includeUnlisted &&
+            pastDecisions > eligible.size && {
+              unlistedApprovals: historicalApprovals - eligible.size,
+            }),
           ...(repeatedApprovalSources > 0 && { repeatedApprovalSources }),
           media: 'not_served',
         });

@@ -239,7 +239,14 @@ export function createStubRequest(opts: ClientOptions) {
       preview = false,
       payload,
       reviewedSha256,
-    }: { key?: string; preview?: boolean; payload?: object; reviewedSha256?: string } = {},
+      includeUnlisted = false,
+    }: {
+      key?: string;
+      preview?: boolean;
+      payload?: object;
+      reviewedSha256?: string;
+      includeUnlisted?: boolean;
+    } = {},
   ) {
     if (!familyId.trim() || !guardianId.trim()) {
       // Fail closed on the client too; the server would answer 401 anyway.
@@ -252,6 +259,7 @@ export function createStubRequest(opts: ClientOptions) {
         headers: {
           'x-family-id': familyId,
           'x-guardian-id': guardianId,
+          ...(includeUnlisted && { 'X-Include-Unlisted-Approvals': '1' }),
           ...(key && { 'Idempotency-Key': key }),
           ...(reviewedSha256 !== undefined && { 'X-Reviewed-Job-SHA256': reviewedSha256 }),
           ...(payload && { 'Content-Type': 'application/json' }),
@@ -586,6 +594,7 @@ export function createReviewApiClient(opts: ClientOptions): ReviewApiClient {
       const { status, body } = await request(
         'GET',
         '/v1/families/' + enc(scopedFamilyId) + '/review-summary',
+        { includeUnlisted: true },
       );
       const summary = body as (ReviewSummary & { familyId: string; media: string }) | null;
       if (

@@ -514,6 +514,25 @@ describe('guardian job activity', () => {
   });
 });
 
+it('requests the optional approval breakdown only on summary reads and accepts older responses', async () => {
+  const f = mockFetch(200, {
+    familyId: auth.familyId,
+    media: 'not_served',
+    readyToPrepare: 0,
+    needsReview: 0,
+    stoppedConversions: 0,
+    pastDecisions: 2,
+    approved: 1,
+  });
+  const client = createReviewApiClient({ baseUrl: '/api', auth, fetch: f });
+  const summary = await client.reviewSummary();
+  expect(summary.unlistedApprovals).toBeUndefined();
+  expect(f).toHaveBeenCalledTimes(1);
+  const [url, init] = f.mock.calls[0] as unknown as [string, RequestInit];
+  expect(url).toBe('/api/v1/families/' + auth.familyId + '/review-summary');
+  expect(new Headers(init.headers).get('X-Include-Unlisted-Approvals')).toBe('1');
+  expect(init.cache).toBe('no-store');
+});
 it.each([
   { media: 'served' },
   { approved: -1 },
