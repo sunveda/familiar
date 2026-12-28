@@ -134,6 +134,8 @@ describe('family progress', () => {
     await choose('Check family progress');
     await choose(label);
     await screen.findByText(empty);
+    if (label === 'Ready to prepare (2)')
+      expect(screen.getByLabelText('Available action')).toHaveValue('ready');
     expect(calls).toEqual(['GET ' + path + '/review-summary', 'GET ' + path + endpoint]);
     await choose('Home');
     expect(screen.queryByRole('button', { name: label })).toBeNull();

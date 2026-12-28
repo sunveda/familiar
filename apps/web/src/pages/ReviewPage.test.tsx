@@ -1301,7 +1301,7 @@ describe('prepare a queued demo for guardian review', () => {
         ? 'ジョブID、ソース参照、または登録ID'
         : 'Job ID, source reference or enrollment ID';
       const noMatch = ja
-        ? '検索条件に一致する準備可能な教材はありません。'
+        ? '検索条件に一致する予約済みの教材はありません。'
         : 'No eligible queued lessons match this search.';
       const selected = {
         ...queued,
@@ -1771,7 +1771,7 @@ describe('search across pending review pages', () => {
     );
     await userEvent.type(screen.getByRole('searchbox'), 'local text');
     await userEvent.selectOptions(screen.getByLabelText('Show jobs'), 'queued');
-    await screen.findByText('No queued lessons are ready to prepare.');
+    await screen.findByText('No queued lessons are available to prepare or cancel.');
     await act(async () => finish(json({ familyId: 'family', jobs: [queued] })));
     expect(screen.getByRole('searchbox')).toHaveValue('');
     expect(screen.queryByRole('button', { name: queued.id })).toBeNull();
@@ -2440,6 +2440,45 @@ describe('rechecking review lists on return', () => {
 });
 
 describe('cancel a queued lesson', () => {
+  it('filters allowed actions after requester checks and keeps the filter on return', async () => {
+    const blocked = {
+      ...queued,
+      id: 'blocked',
+      canPrepareDemoReview: undefined,
+      requesterCancelOnly: true,
+    };
+    const calls: string[] = [];
+    mount(async (url, init) => {
+      calls.push(init?.method + ' ' + url);
+      if (url === pendingPath) return json({ familyId: 'family', jobs: [], nextCursor: null });
+      if (url === queuePath)
+        return json({
+          familyId: 'family',
+          jobs: [queued, blocked, { ...blocked, id: 'private', requestedByGuardianId: 'other' }],
+        });
+      return json(blocked);
+    });
+    await userEvent.selectOptions(screen.getByLabelText('Show jobs'), 'queued');
+    await screen.findByText('Showing 2 of 2 jobs');
+    const action = () => screen.getByLabelText('Available action');
+    await userEvent.selectOptions(action(), 'cancelOnly');
+    expect(screen.queryByText(queued.id)).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'blocked' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Back to queue' }));
+    await screen.findByText('Showing 1 of 2 jobs');
+    expect(action()).toHaveValue('cancelOnly');
+    await userEvent.type(screen.getByRole('searchbox'), 'job/a');
+    expect(screen.queryByText('blocked')).toBeNull();
+    await userEvent.selectOptions(action(), 'ready');
+    expect(screen.getByText(queued.id)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Clear all filters' }));
+    expect(action()).toHaveValue('all');
+    expect(screen.getByText('Showing 2 of 2 jobs')).toBeInTheDocument();
+    expect(screen.queryByText('private')).toBeNull();
+    expect(calls.every((call) => call.startsWith('GET '))).toBe(true);
+    expect(calls.filter((call) => call === 'GET ' + queuePath)).toHaveLength(2);
+  });
+
   it('keeps only the requester’s blocked lesson cancellable without offering preparation', async () => {
     const blocked = { ...queued, canPrepareDemoReview: undefined, requesterCancelOnly: true };
     const cancelled = {

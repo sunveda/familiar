@@ -82,6 +82,9 @@ function Queue({
     initialJob?.from === 'approved' ? 'decided' : initialJob ? 'queued' : initialQueue,
   );
   const [outcome, setOutcome] = useState<'all' | keyof typeof emptyOutcome>('all');
+  const [queueAction, setQueueAction] = useState<'all' | 'ready' | 'cancelOnly'>(
+    initialQueue === 'queued' && !initialJob ? 'ready' : 'all',
+  );
   const [sortOrder, setSortOrder] = useState<'listed' | 'oldest' | 'newest'>('listed');
   const [searchPending, setSearchPending] = useState(false);
   const paged = view === 'pending' && !searchPending;
@@ -188,6 +191,8 @@ function Queue({
     requesters.add(job.requestedByGuardianId);
   }
   const visible = candidates?.filter((job) => {
+    if (queueAction === 'ready' && !canPrepare(job)) return false;
+    if (queueAction === 'cancelOnly' && !job.requesterCancelOnly) return false;
     if (enrollment && job.targetEnrollmentId !== enrollment) return false;
     if (source && job.sourceRef !== source) return false;
     if (requester && job.requestedByGuardianId !== requester) return false;
@@ -259,6 +264,7 @@ function Queue({
     returningJob.current = null;
     setJobSearch('');
     setOutcome('all');
+    setQueueAction('all');
     setEnrollment('');
     setSource('');
     setRequester('');
@@ -301,7 +307,11 @@ function Queue({
     const filtered = query || range.active || enrollment || source || requester;
     if (searchPending && filtered) return 'review.noPendingMatch' as const;
     if (paged && anchors.length) return 'review.emptyPage' as const;
-    if (view === 'queued' && filtered) return 'review.noQueuedMatch' as const;
+    if (view === 'queued') {
+      if (filtered) return 'review.noQueuedMatch' as const;
+      if (queueAction === 'ready') return 'review.noReady' as const;
+      if (queueAction === 'cancelOnly') return 'review.noCancelOnly' as const;
+    }
     if (readOnly && filtered) return 'review.noSearchResults' as const;
     if (readOnly && outcome !== 'all') return emptyOutcome[outcome];
     return queueLabels[view].empty;
@@ -333,6 +343,22 @@ function Queue({
         <button type="button" onClick={() => results.current?.focus()}>
           {t('review.jumpResults', counts)}
         </button>
+      )}
+      {view === 'queued' && (
+        <label>
+          {t('review.queueAction')}
+          <select
+            value={queueAction}
+            onChange={(event) => {
+              returningJob.current = null;
+              setQueueAction(event.target.value as typeof queueAction);
+            }}
+          >
+            <option value="all">{t('review.allActions')}</option>
+            <option value="ready">{t('review.readyAction')}</option>
+            <option value="cancelOnly">{t('review.onlyCancelAction')}</option>
+          </select>
+        </label>
       )}
       {readOnly && (
         <label>
@@ -433,6 +459,7 @@ function Queue({
           source ||
           dates.from ||
           dates.through ||
+          queueAction !== 'all' ||
           outcome !== 'all') && (
           <button
             type="button"
@@ -474,6 +501,11 @@ function Queue({
                 {job.id}
               </button>
               {readOnly && <span>{t(`status.${job.status}`)}</span>}
+              {view === 'queued' && (
+                <span>
+                  {t(job.requesterCancelOnly ? 'review.onlyCancelAction' : 'review.readyAction')}
+                </span>
+              )}
               {view === 'stopped' && <CancellationReason job={job} />}
               {!paged && (
                 <span>

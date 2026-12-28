@@ -246,6 +246,8 @@ Under **Review → Queued lessons**, search by part of the job ID, source refere
 
 If the family has queued ten new lessons within a minute, wait for the number of seconds shown before submitting again. An earlier request with an uncertain outcome keeps its original key. Check the receipt or retry that same request. The client never resubmits automatically.
 
+Use **Available action** in **Queued lessons** to separate **Ready to prepare** from **Cancellation only**. The Home progress count opens the ready filter. Opening the queue from **Show jobs** or clearing filters shows both groups. Only your own blocked lessons appear in the cancellation group. This filter works with search, dates and exact matches. It stays selected when returning from a lesson. Opening a lesson rechecks the available actions.
+
 If preparation becomes unavailable, including during family suspension, the requesting guardian can still open **Review → Queued lessons** and cancel a queued lesson. These entries do not increase the **Ready to prepare** count. Only a source-backed queued job with its original identity can carry this marker. Other guardians cannot cancel it. The service checks the requester and current job again on submission.
 
 If you queued the lesson, choose **Cancel queued lesson** and confirm with **Yes, cancel this lesson**. Choose **Keep in queue** to back out. Cancellation is final and affects only that job. Look under **Stopped conversions** for the reason. Once the lesson reaches review, the cancellation option disappears.
