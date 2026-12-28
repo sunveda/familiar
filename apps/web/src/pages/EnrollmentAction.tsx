@@ -177,9 +177,11 @@ export function EnrollmentAction({
       if (operation.action === 'activate') await client.activateSample(operation);
       else if (operation.action === 'revoke') at = await client.revokeLinkedEnrollment(operation);
       else at = await client.deleteLinkedEnrollment(operation);
-      setResult({ at });
+      // Keep activation pending until the reread can confirm the selected grant.
+      if (action !== 'activate') setResult({ at });
       // A read failure cannot undo the server's confirmed write.
-      if (!(await complete(at).catch(() => false))) setResult({ at, refreshNeeded: true });
+      if (!(await complete(at).catch(() => false)))
+        setResult(action === 'activate' ? 'unknown' : { at, refreshNeeded: true });
     } catch (error) {
       if (
         action === 'delete' &&

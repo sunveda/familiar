@@ -2477,6 +2477,81 @@ describe('activate a synthetic enrollment from its receipt', () => {
     },
   );
 
+  it.each([
+    { scopes: ['guardian_preview'] },
+    { scopes: ['face_enrollment', 'voice_enrollment'] },
+    { policyVersion: 'new-policy' },
+    { grantedAt: '2026-01-01T00:00:00.000001Z' },
+  ])('withholds confirmation when the grant changed on reread %j', async (changed) => {
+    let writes = 0;
+    mount(async (url, init) => {
+      if (url.includes('?')) return json({ consents: [activeReceipt], nextCursor: null });
+      if (init?.method === 'POST') {
+        writes++;
+        return json({ enrollment: active });
+      }
+      if (url.endsWith('/enrollments')) return json({ enrollments: [writes ? active : pending] });
+      return json({ consent: writes ? { ...activeReceipt, ...changed } : activeReceipt });
+    });
+    await open();
+    await confirm();
+    expect(await screen.findByText(/The consent details changed/)).toHaveFocus();
+    expect(screen.queryByText(/confirmed activation/)).toBeNull();
+    expect(screen.getByRole('button', { name: 'Revoke enrollment ' + target })).toBeEnabled();
+    expect(writes).toBe(1);
+  });
+
+  it('waits for the refreshed grant and accepts equivalent instants and reordered scopes', async () => {
+    let writes = 0;
+    const grant = { ...activeReceipt, scopes: ['face_enrollment', 'guardian_preview'] };
+    let finish!: (value: Response) => void;
+    const delayed = new Promise<Response>((resolve) => {
+      finish = resolve;
+    });
+    mount(async (url, init) => {
+      if (url.includes('?')) return json({ consents: [grant], nextCursor: null });
+      if (init?.method === 'POST') {
+        writes++;
+        return json({ enrollment: active });
+      }
+      if (url.endsWith('/enrollments')) return json({ enrollments: [writes ? active : pending] });
+      return writes ? delayed : json({ consent: grant });
+    });
+    await open();
+    await confirm();
+    expect(screen.queryByText(/confirmed activation/)).toBeNull();
+    expect(screen.getByText(/Activating sample enrollment/)).toBeVisible();
+    finish(
+      json({
+        consent: {
+          ...grant,
+          grantedAt: '2026-01-01T09:00:00+09:00',
+          scopes: [...grant.scopes].reverse(),
+        },
+      }),
+    );
+    expect(await screen.findByText(/confirmed activation/)).toHaveFocus();
+    expect(writes).toBe(1);
+  });
+
+  it('requires a read after an activation succeeds but the receipt cannot be checked', async () => {
+    let writes = 0;
+    mount(async (url, init) => {
+      if (url.includes('?')) return json({ consents: [activeReceipt], nextCursor: null });
+      if (init?.method === 'POST') {
+        writes++;
+        return json({ enrollment: active });
+      }
+      if (url.endsWith('/enrollments')) return json({ enrollments: [writes ? active : pending] });
+      return writes ? json({}, 503) : json({ consent: activeReceipt });
+    });
+    await open();
+    await confirm();
+    expect(await screen.findByRole('alert')).toHaveTextContent('could not be confirmed');
+    expect(screen.queryByText(/confirmed activation/)).toBeNull();
+    expect(writes).toBe(1);
+  });
+
   it('uses the latest receipt if consent is withdrawn after activation', async () => {
     let sent = false;
     mount(async (url, init) => {
