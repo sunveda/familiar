@@ -2679,3 +2679,109 @@ describe('cancel a queued lesson', () => {
     },
   );
 });
+
+describe('past approvals against the full catalog', () => {
+  const approved = { ...job, id: 'approved-a', status: 'approved', previewReady: false };
+  const omitted = { ...approved, id: 'approved-b', sourceRef: 'library:other' };
+  const rejected = { ...approved, id: 'rejected', status: 'rejected' };
+  const lesson = {
+    jobId: approved.id,
+    sourceRef: approved.sourceRef,
+    approvedAt: approved.updatedAt,
+  };
+  const catalog = (lessons: (typeof lesson)[]) =>
+    json({ familyId: 'family', media: 'not_served', lessons });
+  async function history(read: () => Promise<Response>) {
+    const calls: string[] = [];
+    mount(async (url, init) => {
+      calls.push((init?.method ?? 'GET') + ' ' + url);
+      if (url === pendingPath) return json({ familyId: 'family', jobs: [], nextCursor: null });
+      if (url === queuePath)
+        return json({ familyId: 'family', jobs: [approved, omitted, rejected] });
+      if (url === '/api/v1/families/family/approved-lessons') return read();
+      if (url === queuePath + '/approved-b')
+        return json({ ...omitted, decisionAuditId: 'audit', catalogStatus: 'not_listed' });
+      throw Error(url);
+    });
+    await userEvent.selectOptions(screen.getByLabelText('Show jobs'), 'decided');
+    await screen.findByRole('button', { name: rejected.id });
+    expect(calls).toHaveLength(2);
+    return calls;
+  }
+  const select = (mode: string) =>
+    userEvent.selectOptions(screen.getByLabelText('Review decision'), mode);
+  const button = (name: string) => screen.findByRole('button', { name });
+  it('shares a verified snapshot between both choices and clears it on reset', async () => {
+    const calls = await history(async () => catalog([lesson]));
+    await select('absent');
+    await button(omitted.id);
+    expect(screen.queryByRole('button', { name: approved.id })).toBeNull();
+    expect(screen.queryByRole('button', { name: rejected.id })).toBeNull();
+    await userEvent.selectOptions(
+      screen.getByLabelText('Exact source reference'),
+      omitted.sourceRef,
+    );
+    await select('listed');
+    expect(screen.queryByRole('button', { name: omitted.id })).toBeNull();
+    await userEvent.selectOptions(screen.getByLabelText('Exact source reference'), '');
+    await button(approved.id);
+    await userEvent.click(await button('Clear all filters'));
+    await button(rejected.id);
+    expect(calls).toHaveLength(3);
+    await select('listed');
+    await button(approved.id);
+    expect(calls).toHaveLength(4);
+    expect(calls.every((row) => row.startsWith('GET '))).toBe(true);
+  });
+
+  it.each([
+    { jobId: 'new' },
+    { jobId: 'rejected' },
+    { sourceRef: 'library:changed' },
+    { approvedAt: '2026-11-29T02:00:00Z' },
+  ])('withholds all results for inconsistent catalog entry %o', async (change) => {
+    let stale = true;
+    const calls = await history(async () => catalog([stale ? { ...lesson, ...change } : lesson]));
+    await select('absent');
+    expect(await screen.findByRole('alert')).toHaveTextContent('Could not verify the catalog');
+    expect(screen.queryByRole('button', { name: omitted.id })).toBeNull();
+    stale = false;
+    await userEvent.click(await button('Refresh status'));
+    await button(omitted.id);
+    expect(calls).toHaveLength(5);
+  });
+
+  it('discards a late response when the tab is hidden and rechecks both lists on return', async () => {
+    let finish!: () => void;
+    const wait = new Promise<void>((resolve) => {
+      finish = resolve;
+    });
+    let first = true;
+    const calls = await history(async () => {
+      if (first) {
+        first = false;
+        await wait;
+        return catalog([]);
+      }
+      return catalog([lesson]);
+    });
+    await select('absent');
+    expect(screen.queryByRole('button', { name: approved.id })).toBeNull();
+    fireEvent(window, new Event('pagehide'));
+    fireEvent(window, new Event('pageshow'));
+    await button(omitted.id);
+    await act(async () => finish());
+    expect(screen.queryByRole('button', { name: approved.id })).toBeNull();
+    expect(calls).toHaveLength(5);
+  });
+
+  it('rechecks the listing on return from a decision and restores keyboard focus', async () => {
+    const calls = await history(async () => catalog([lesson]));
+    await select('absent');
+    await userEvent.click(await button(omitted.id));
+    await userEvent.click(await button('Back to past decisions'));
+    expect(await button(omitted.id)).toHaveFocus();
+    expect(calls).toHaveLength(6);
+    expect(calls.every((row) => row.startsWith('GET '))).toBe(true);
+  });
+});

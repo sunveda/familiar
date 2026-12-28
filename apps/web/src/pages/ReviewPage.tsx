@@ -56,6 +56,8 @@ const queueLabels = {
 
 const emptyOutcome = {
   approved: 'review.noApproved',
+  listed: 'review.noListed',
+  absent: 'review.noAbsent',
   rejected: 'review.noRejected',
   failed: 'review.noFailed',
   cancelled: 'review.noCancelled',
@@ -106,6 +108,40 @@ function Queue({
   const [anchors, setAnchors] = useState<QueueAnchor[]>([]);
   const [page, setPage] = useState<{ jobs: GuardianJobView[]; nextCursor: string | null }>();
   const [selected, setSelected] = useState(initialJob?.id ?? null);
+  const compareCatalog = view === 'decided' && (outcome === 'listed' || outcome === 'absent');
+  const [catalog, setCatalog] = useState<{ jobs: GuardianJobView[]; ids: Set<string> | null }>();
+  const checked = compareCatalog && page && catalog?.jobs === page.jobs ? catalog.ids : undefined;
+  useEffect(() => {
+    if (!compareCatalog || !page || selected !== null) return;
+    let active = true;
+    const jobs = page.jobs;
+    async function compare() {
+      try {
+        const lessons = await client.listApprovedLessons();
+        if (!active || document.hidden) return;
+        const decisions = new Map(jobs.map((row) => [row.id, row]));
+        const ids = new Set<string>();
+        for (const lesson of lessons) {
+          const row = decisions.get(lesson.jobId);
+          if (
+            row?.status !== 'approved' ||
+            row.kind !== 'convert' ||
+            row.sourceRef !== lesson.sourceRef ||
+            row.updatedAt !== lesson.approvedAt
+          )
+            throw new Error('Inconsistent approval');
+          ids.add(lesson.jobId);
+        }
+        setCatalog({ jobs, ids });
+      } catch {
+        if (active && !document.hidden) setCatalog({ jobs, ids: null });
+      }
+    }
+    void compare();
+    return () => {
+      active = false;
+    };
+  }, [client, compareCatalog, page, selected]);
   const navigation = useContext(ReviewNavigation);
   const [error, setError] = useState<{ cause: unknown }>();
   const filter = useRef<HTMLSelectElement>(null);
@@ -119,10 +155,10 @@ function Queue({
   }, [selected]);
 
   useEffect(() => {
-    if (!page || returningJob.current === null) return;
+    if (!page || (compareCatalog && !checked) || returningJob.current === null) return;
     returningJob.current = null;
     if (document.activeElement === filter.current) jobButton.current?.focus();
-  }, [page]);
+  }, [page, compareCatalog, checked]);
   useEffect(() => {
     if (selected !== null) return;
     let generation = 0;
@@ -156,6 +192,7 @@ function Queue({
       generation++;
       setError(undefined);
       setPage(undefined);
+      setCatalog(undefined);
       if (visible) void read(generation);
     });
     return () => {
@@ -200,21 +237,29 @@ function Queue({
     if (job.sourceRef) sources.add(job.sourceRef);
     requesters.add(job.requestedByGuardianId);
   }
-  const matching = candidates?.filter((job) => {
-    if (queueAction === 'ready' && !canPrepare(job)) return false;
-    if (queueAction === 'cancelOnly' && !job.requesterCancelOnly) return false;
-    if (enrollment && job.targetEnrollmentId !== enrollment) return false;
-    if (source && job.sourceRef !== source) return false;
-    const reason = view === 'stopped' ? cancellationReasonKey(job) : null;
-    return (
-      (outcome === 'all' || job.status === outcome) &&
-      range.includes(job.id, timestamp(job)) &&
-      (job.id.includes(query) ||
-        job.sourceRef?.includes(query) ||
-        job.targetEnrollmentId?.includes(query) ||
-        (reason && t(reason).toLowerCase().includes(reasonQuery)))
-    );
-  });
+  const matching =
+    compareCatalog && !checked
+      ? undefined
+      : candidates?.filter((job) => {
+          if (queueAction === 'ready' && !canPrepare(job)) return false;
+          if (queueAction === 'cancelOnly' && !job.requesterCancelOnly) return false;
+          if (enrollment && job.targetEnrollmentId !== enrollment) return false;
+          if (source && job.sourceRef !== source) return false;
+          const reason = view === 'stopped' ? cancellationReasonKey(job) : null;
+          return (
+            (outcome === 'all' ||
+              job.status === outcome ||
+              (checked &&
+                job.kind === 'convert' &&
+                job.status === 'approved' &&
+                checked.has(job.id) === (outcome === 'listed'))) &&
+            range.includes(job.id, timestamp(job)) &&
+            (job.id.includes(query) ||
+              job.sourceRef?.includes(query) ||
+              job.targetEnrollmentId?.includes(query) ||
+              (reason && t(reason).toLowerCase().includes(reasonQuery)))
+          );
+        });
   // Project the current guardian's count before applying the exact requester filter.
   const guardian = settings.guardianId.trim();
   const mine = matching?.filter((job) => job.requestedByGuardianId === guardian);
@@ -291,6 +336,7 @@ function Queue({
     returningJob.current = null;
     setJobSearch('');
     setOutcome('all');
+    setCatalog(undefined);
     setQueueAction('all');
     setEnrollment('');
     setSource('');
@@ -394,6 +440,8 @@ function Queue({
             value={outcome}
             onChange={(event) => {
               returningJob.current = null;
+              if (!compareCatalog || !['listed', 'absent'].includes(event.target.value))
+                setCatalog(undefined);
               setOutcome(event.target.value as typeof outcome);
             }}
           >
@@ -406,9 +454,16 @@ function Queue({
                 {t(`status.${status}`)}
               </option>
             ))}
+            {view === 'decided' && (
+              <>
+                <option value="listed">{t('review.approvedListed')}</option>
+                <option value="absent">{t('review.approvedAbsent')}</option>
+              </>
+            )}
           </select>
         </label>
       )}
+      {compareCatalog && <p className="muted">{t('review.listingFilterHint')}</p>}
       {view === 'pending' && (
         <button
           type="button"
@@ -524,6 +579,10 @@ function Queue({
       {error ? (
         <p className="err" role="alert">
           {errorMessage(error.cause, t)}
+        </p>
+      ) : checked === null ? (
+        <p className="err" role="alert">
+          {t('review.inconsistentCatalog')}
         </p>
       ) : !visible ? (
         <p role="status">{t('review.loading')}</p>
