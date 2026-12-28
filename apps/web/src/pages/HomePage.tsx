@@ -1,4 +1,5 @@
 import { useContext, useLayoutEffect, useRef, useState } from 'react';
+import { observePageVisibility } from './pageVisibility';
 import type { ReviewSummary } from '../api/client';
 import { ReviewNavigation } from '../review-navigation';
 import { useI18n } from '../i18n';
@@ -40,15 +41,36 @@ function FamilyProgress() {
   const [state, setState] = useState<Progress | 'idle' | 'loading' | 'error'>('idle');
   const checkButton = useRef<HTMLButtonElement>(null);
   const request = useRef(0);
+  const visible = useRef(false);
+  const returnFocus = useRef(false);
   useLayoutEffect(() => {
-    if (state === 'idle' && request.current > 0) checkButton.current?.focus();
+    const stop = observePageVisibility((shown) => {
+      visible.current = shown;
+      if (!shown) {
+        request.current++;
+        returnFocus.current = false;
+        setState('idle');
+      }
+    });
+    return () => {
+      stop();
+      request.current++;
+    };
+  }, []);
+  useLayoutEffect(() => {
+    if (state === 'idle' && returnFocus.current) {
+      returnFocus.current = false;
+      checkButton.current?.focus();
+    }
   }, [state]);
   function clear() {
+    returnFocus.current = true;
     // A pending read must never put cleared results back on a shared screen.
     request.current++;
     setState('idle');
   }
   async function check() {
+    if (!visible.current) return;
     const token = ++request.current;
     setState('loading');
     try {

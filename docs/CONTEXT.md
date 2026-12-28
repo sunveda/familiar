@@ -31,6 +31,8 @@ Repo: https://github.com/sunveda/familiar
 
 ## Current status (2026-12-28)
 
+- After [#167](https://github.com/sunveda/familiar/pull/167), [Home](web-client.md#check-family-review-progress) clears the family summary when the tab is hidden or the page is suspended. Delayed responses cannot reopen it. Returning waits for an explicit check and starts a new comparison.
+
 - After [#166](https://github.com/sunveda/familiar/pull/166), [review queues and histories](web-client.md#review-a-synthetic-job) clear loaded rows when hidden and recheck the same list when visible. Late replies cannot restore earlier job metadata. Local filters, sort and pending page survive the recheck.
 
 - After [#165](https://github.com/sunveda/familiar/pull/165), [complete review lists](web-client.md#find-jobs-for-one-source-or-enrollment) show how many jobs match and let guardians skip the filters or return to them. These controls operate on the loaded family metadata only.
