@@ -231,6 +231,12 @@ function Catalog({
   const startingApproval = exactMatch(comparison);
   const partner = exactMatch(search?.compareWith);
   const paired = startingApproval && partner && partner !== startingApproval;
+  const alternatives = paired
+    ? matches?.filter((lesson) => lesson !== startingApproval)
+    : undefined;
+  const index = partner && alternatives ? alternatives.indexOf(partner) : -1;
+  const previous = alternatives?.[index - 1];
+  const next = alternatives?.[index + 1];
   const visible = paired
     ? matches?.filter((lesson) => lesson === startingApproval || lesson === partner)
     : matches;
@@ -334,6 +340,33 @@ function Catalog({
       {comparison && (
         <>
           <p>{t(paired ? 'approved.pairHint' : 'approved.compareHint')}</p>
+          {partner && alternatives && alternatives.length > 1 && (
+            <>
+              <p role="status">
+                {t('approved.partnerPosition', {
+                  id: partner.jobId,
+                  position: index + 1,
+                  total: alternatives.length,
+                })}
+              </p>
+              <div className="row">
+                <button
+                  type="button"
+                  aria-disabled={!previous}
+                  onClick={() => previous && updateSearch({ compareWith: previous })}
+                >
+                  {t('approved.previousMatch')}
+                </button>
+                <button
+                  type="button"
+                  aria-disabled={!next}
+                  onClick={() => next && updateSearch({ compareWith: next })}
+                >
+                  {t('approved.nextMatch')}
+                </button>
+              </div>
+            </>
+          )}
           {visible?.length && !startingApproval ? (
             <p role="status">{t('approved.startMissing')}</p>
           ) : null}
