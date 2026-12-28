@@ -31,6 +31,8 @@ Repo: https://github.com/sunveda/familiar
 
 ## Current status (2026-12-28)
 
+- After [#199](https://github.com/sunveda/familiar/pull/199), [hide confirmation](web-client.md#hide-one-lesson) can check whether the current guardian requested that approval. The optional check blocks confirmation while pending or unverified and displays no extra identifiers.
+
 - After [#198](https://github.com/sunveda/familiar/pull/198), the [two-approval view](web-client.md#compare-two-approvals) can compare current enrollment and requester matches. Both decisions must still match their selected approvals and be listed. No additional identifiers are displayed.
 
 - After [#197](https://github.com/sunveda/familiar/pull/197), guardians can [step through matching approvals](web-client.md#compare-two-approvals) while keeping one fixed. A changed or missing selection stops navigation until the guardian chooses again.

@@ -1453,3 +1453,72 @@ it('ignores a late decision from the previous pair even when selected again', as
   await clickButton('Keep listed');
   expect(screen.queryByText(/Same enrollment/)).toBeNull();
 });
+
+async function hidePrompt(detail: () => Promise<Response>) {
+  const calls: string[] = [];
+  mount(async (url, init) => {
+    calls.push((init?.method ?? 'GET') + ' ' + url);
+    if (url === endpoint(familyId)) return response(familyId, [newest]);
+    if (url.endsWith('/jobs/recent')) return detail();
+    throw Error(url);
+  });
+  await clickButton('Approved lessons');
+  await clickButton('Hide lesson recent');
+  expect(calls).toHaveLength(1);
+  await clickButton('Did I request this lesson?');
+  return calls;
+}
+
+it('distinguishes my request from another guardian without exposing IDs or sending a hide', async () => {
+  let changes = {};
+  const calls = await hidePrompt(async () => comparisonDecision(newest, changes));
+  await screen.findByText('Another guardian requested this lesson.');
+  expect(document.body.innerText ?? document.body.textContent).not.toContain('private-');
+  changes = { requestedByGuardianId: guardianId };
+  await clickButton('Check requester again');
+  await screen.findByText('You requested this lesson.');
+  expect(screen.queryByText('Another guardian requested this lesson.')).toBeNull();
+  expect(screen.getByText('Yes, hide this lesson')).toBeEnabled();
+  await clickButton('Keep listed');
+  await clickButton('Hide lesson recent');
+  expect(screen.queryByText('You requested this lesson.')).toBeNull();
+  expect(calls).toHaveLength(3);
+  expect(calls.every((c) => c.startsWith('GET '))).toBe(true);
+});
+
+it.each([
+  { catalogStatus: 'not_listed' },
+  { sourceRef: 'library:other' },
+  { updatedAt: earlier.approvedAt },
+])('withholds hide when a checked approval changes %o', async (changes) => {
+  let mismatch = true;
+  const calls = await hidePrompt(async () => comparisonDecision(newest, mismatch ? changes : {}));
+  await screen.findByText(/Could not verify this approval/);
+  const confirm = screen.getByText('Yes, hide this lesson');
+  expect(confirm).toBeDisabled();
+  fireEvent.click(confirm);
+  expect(calls).toHaveLength(2);
+  mismatch = false;
+  await clickButton('Check requester again');
+  await screen.findByText('Another guardian requested this lesson.');
+  expect(confirm).toBeEnabled();
+});
+
+it('allows cancellation but blocks hide during a read and discards a late response after reopening', async () => {
+  let finish!: () => void;
+  const pending = new Promise<void>((resolve) => {
+    finish = resolve;
+  });
+  const calls = await hidePrompt(async () => {
+    await pending;
+    return comparisonDecision(newest);
+  });
+  expect(screen.getByText('Yes, hide this lesson')).toBeDisabled();
+  await clickButton('Check requester again');
+  expect(calls).toHaveLength(2);
+  await clickButton('Keep listed');
+  await clickButton('Hide lesson recent');
+  await act(async () => finish());
+  expect(screen.queryByText('Another guardian requested this lesson.')).toBeNull();
+  expect(screen.getByText('Did I request this lesson?')).toBeEnabled();
+});
