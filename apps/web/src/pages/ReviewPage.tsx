@@ -217,9 +217,11 @@ function Queue({
     );
   });
   if (selected !== null) {
-    // Only offer the next visible pending entry, never a job outside this page or search.
+    // Keep follow-up navigation inside the visible page or filtered queue.
     const index =
-      view === 'pending' ? (visible?.findIndex((job) => job.id === selected) ?? -1) : -1;
+      view === 'pending' || view === 'queued'
+        ? (visible?.findIndex((job) => job.id === selected) ?? -1)
+        : -1;
     const next = index >= 0 ? visible?.[index + 1] : undefined;
     const backToCatalog = initialJob?.from === 'approved' ? navigation?.backToApproved : undefined;
     return (
@@ -234,7 +236,15 @@ function Queue({
         nextReview={
           next
             ? {
-                label: t(searchPending ? 'review.nextMatch' : 'review.nextOnPage', { id: next.id }),
+                after: view === 'queued' ? 'cancellation' : 'decision',
+                label: t(
+                  view === 'queued'
+                    ? 'review.nextQueued'
+                    : searchPending
+                      ? 'review.nextMatch'
+                      : 'review.nextOnPage',
+                  { id: next.id },
+                ),
                 open: () => setSelected(next.id),
               }
             : undefined
@@ -625,7 +635,7 @@ function JobReview({
   origin: ReviewSelection | undefined;
   enrollment: string;
   readOnly: boolean;
-  nextReview: { label: string; open: () => void } | undefined;
+  nextReview: { after: 'decision' | 'cancellation'; label: string; open: () => void } | undefined;
   backLabel: 'approved.back' | (typeof queueLabels)[keyof typeof queueLabels]['back'];
   back: () => void;
   backToSources?: () => void;
@@ -911,11 +921,19 @@ function JobReview({
             </div>
           )}
           {audit && <p role="status">{t('review.recorded', { id: audit })}</p>}
-          {nextReview && !readOnly && !busy && !error && audit && isPastDecision(job) && (
-            <button type="button" onClick={nextReview.open}>
-              {nextReview.label}
-            </button>
-          )}
+          {nextReview &&
+            !readOnly &&
+            !busy &&
+            !error &&
+            (nextReview.after === 'cancellation'
+              ? cancellation.current &&
+                job.status === 'cancelled' &&
+                job.errorCode === 'requester_cancelled'
+              : audit && isPastDecision(job)) && (
+              <button type="button" onClick={nextReview.open}>
+                {nextReview.label}
+              </button>
+            )}
           {!busy && !error && (
             <JobActivity
               key={job.status}
