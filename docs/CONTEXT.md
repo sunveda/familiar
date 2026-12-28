@@ -31,6 +31,8 @@ Repo: https://github.com/sunveda/familiar
 
 ## Current status (2026-12-28)
 
+- After [#218](https://github.com/sunveda/familiar/pull/218), [progress totals](api-contracts.md) include the unlisted count only on request. Older clients retain their strict response shape. The new client still supports older servers.
+
 - After [#217](https://github.com/sunveda/familiar/pull/217), [Home progress](web-client.md#check-family-review-progress) counts approvals missing from the catalog separately from rejections. Older summaries retain the manual check.
 
 - After [#216](https://github.com/sunveda/familiar/pull/216), [Home progress](web-client.md#check-family-review-progress) can show just the lists with changed counts, including decreases to zero. Filtering is local and resets with the next check.

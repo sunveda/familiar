@@ -265,7 +265,9 @@ test('a staged conversion reaches guardian review once and keeps its explicit de
     approved: number,
     pastDecisions: number,
   ) {
-    const response = await fetch(base + '/v1/families/family/review-summary', { headers });
+    const response = await fetch(base + '/v1/families/family/review-summary', {
+      headers: { ...headers, 'X-Include-Unlisted-Approvals': '1' },
+    });
     assert.equal(response.status, 200);
     assert.deepEqual(await response.json(), {
       familyId: 'family',

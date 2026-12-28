@@ -2531,6 +2531,13 @@
         "description": "Read family totals and the requesting guardian’s own cancellation-only count. No query parameters, lesson identifiers or media.",
         "parameters": [
           {
+            "name": "X-Include-Unlisted-Approvals",
+            "in": "header",
+            "required": false,
+            "description": "Send 1 for the optional breakdown of approvals absent from the catalog. Other values retain the original response.",
+            "schema": { "type": "string" }
+          },
+          {
             "name": "familyId",
             "in": "path",
             "required": true,
@@ -3719,7 +3726,7 @@
           "unlistedApprovals": {
             "type": "integer",
             "minimum": 0,
-            "description": "Approved jobs absent from the eligible catalog. Returned when pastDecisions exceeds approved, including zero for a gap due only to rejections."
+            "description": "Approved jobs absent from the eligible catalog. Returned on request when pastDecisions exceeds approved, including zero for a gap due only to rejections."
           },
           "repeatedApprovalSources": {
             "type": "integer",

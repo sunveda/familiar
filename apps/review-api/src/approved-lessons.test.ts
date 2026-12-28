@@ -529,7 +529,7 @@ test('summary covers all pages, ignores other families and excludes unverified a
   store.putJob(review('other-cancelled', { familyId: 'other', status: 'cancelled' }));
   const base = await serve(t, store);
   const res = await fetch(base + '/v1/families/' + encodeURIComponent(family) + '/review-summary', {
-    headers: { 'x-family-id': family, 'x-guardian-id': owner },
+    headers: { 'x-family-id': family, 'x-guardian-id': owner, 'X-Include-Unlisted-Approvals': '1' },
   });
   assert.equal(res.headers.get('cache-control'), 'private, no-store');
   assert.deepEqual(await res.json(), {
@@ -544,6 +544,39 @@ test('summary covers all pages, ignores other families and excludes unverified a
   });
 });
 
+test('only opted-in progress clients get the breakdown, without bypassing guardian scope', async (t) => {
+  const store = fixture();
+  store.putJob(review('past', { status: 'approved' }));
+  const base = await serve(t, store);
+  const url = base + '/v1/families/' + encodeURIComponent(family) + '/review-summary';
+  const auth = { 'x-family-id': family, 'x-guardian-id': owner };
+  const name = 'X-Include-Unlisted-Approvals';
+  const expected = {
+    familyId: family,
+    media: 'not_served',
+    readyToPrepare: 0,
+    needsReview: 0,
+    stoppedConversions: 0,
+    pastDecisions: 1,
+    approved: 0,
+  };
+  for (const value of [undefined, '1', '0', '1, 1', 'true', undefined]) {
+    const res = await fetch(url, { headers: { ...auth, ...(value && { [name]: value }) } });
+    assert.equal(res.status, 200);
+    assert.equal(res.headers.get('vary'), name);
+    assert.equal(res.headers.get('cache-control'), 'private, no-store');
+    assert.deepEqual(
+      await res.json(),
+      value === '1' ? { ...expected, unlistedApprovals: 1 } : expected,
+    );
+  }
+  assert.equal((await fetch(url, { headers: { [name]: '1' } })).status, 401);
+  assert.equal(
+    (await fetch(url, { headers: { ...auth, [name]: '1', 'x-family-id': 'other' } })).status,
+    403,
+  );
+});
+
 test('a gap caused only by rejections has zero unlisted approvals', async (t) => {
   const store = fixture();
   store.putJob(review('rejected', { status: 'rejected' }));
@@ -552,7 +585,11 @@ test('a gap caused only by rejections has zero unlisted approvals', async (t) =>
   const result = await fetch(
     base + '/v1/families/' + encodeURIComponent(family) + '/review-summary',
     {
-      headers: { 'x-family-id': family, 'x-guardian-id': owner },
+      headers: {
+        'x-family-id': family,
+        'x-guardian-id': owner,
+        'X-Include-Unlisted-Approvals': '1',
+      },
     },
   );
   assert.equal(result.status, 200);
@@ -636,8 +673,14 @@ test('a family guardian can hide one exact approval without changing consent, de
     ['two'],
   );
   const read = async (path: string) => (await fetch(root + path, { headers })).json();
-  const summary = await read('/review-summary');
-  assert.equal(summary.unlistedApprovals, 1);
+  const legacy = await read('/review-summary');
+  assert.equal('unlistedApprovals' in legacy, false);
+  const summary = await (
+    await fetch(root + '/review-summary', {
+      headers: { ...headers, 'X-Include-Unlisted-Approvals': '1' },
+    })
+  ).json();
+  assert.deepEqual(summary, { ...legacy, unlistedApprovals: 1 });
   assert.equal(summary.approved, 1);
   assert.equal('repeatedApprovalSources' in summary, false);
   const detail = await read('/jobs/one');
