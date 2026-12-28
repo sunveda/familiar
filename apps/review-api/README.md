@@ -40,6 +40,8 @@ Stub headers (**not production auth** — production auth is blocked): **both** 
 
 In-memory store only. `AuditEvent`s append to the shared in-memory `AuditLog` (process lifetime, family-isolated `listByFamily`). Not durable; never log biometrics. See [docs/audit.md](../../docs/audit.md).
 
+Set `FAMILIAR_DEMO_HISTORY=1` for [local demo history](../../docs/audit.md#local-demo-history) on a private development machine. The optional file records event kinds and local timing only.
+
 ### Local preparation worker
 
 Preparing a staged lesson requires Python 3.11+ as `python3` on PATH. Start the service as usual. It launches one isolated Python process for the job, using the existing convert runner and mock backend. Only identifiers, eligibility fields and scope names cross the pipe. Lesson references, sample handles and stage results stay out of it. There is no separate worker server to start.
