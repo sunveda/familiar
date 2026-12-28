@@ -906,6 +906,16 @@ test('a local suspension interrupts only the affected family and still allows ca
   assert.equal(summary.readyToPrepare, 0);
   assert.equal(summary.approved, 0);
   assert.equal(summary.suspended, true);
+  assert.equal(summary.myCancellationOnly, 1);
+  assert.equal(response.headers.get('cache-control'), 'private, no-store');
+  const readCancellationCount = async (guardian: string) => {
+    const result = await fetch(base + '/v1/families/family/review-summary', {
+      headers: { ...headers, 'x-guardian-id': guardian },
+    });
+    assert.equal(result.status, 200);
+    return (await result.json()).myCancellationOnly;
+  };
+  assert.equal(await readCancellationCount('other'), undefined);
   const path = base + '/v1/families/family/jobs';
   const detail = await (await fetch(path + '/' + jobId, { headers })).json();
   assert.equal(detail.requesterCancelOnly, true);
@@ -931,6 +941,7 @@ test('a local suspension interrupts only the affected family and still allows ca
     200,
   );
   assert.equal(store.getJob(jobId)?.status, 'cancelled');
+  assert.equal(await readCancellationCount('requesting-parent'), undefined);
 });
 
 test('a suspension while the source loads prevents queue publication and later lookup', async (t) => {

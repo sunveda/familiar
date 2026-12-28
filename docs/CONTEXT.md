@@ -31,6 +31,8 @@ Repo: https://github.com/sunveda/familiar
 
 ## Current status (2026-12-28)
 
+- After [#188](https://github.com/sunveda/familiar/pull/188), [Home progress](web-client.md#check-family-review-progress) shows the requesting guardian’s cancellation-only count and opens the filtered queue. API 1.23 omits this field at zero.
+
 - After [#187](https://github.com/sunveda/familiar/pull/187), [queued lessons](web-client.md#prepare-a-queued-lesson-for-review) can be filtered by available action. Home opens only lessons ready for preparation. Requesters can switch to cancellation-only entries.
 
 - After [#186](https://github.com/sunveda/familiar/pull/186), [queued lessons](web-client.md#prepare-a-queued-lesson-for-review) keep requester cancellation available when preparation is blocked. OpenAPI 1.22 separates that state from readiness.

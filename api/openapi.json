@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Familiar local guardian API",
-    "version": "1.22.0",
+    "version": "1.23.0",
     "description": "Synthetic local review service. The two demo headers are claimed identifiers. Production guardian authentication is pending."
   },
   "servers": [
@@ -2528,7 +2528,7 @@
       "get": {
         "operationId": "getReviewSummary",
         "summary": "Count family review work and eligible approvals",
-        "description": "Read full counts for the current family. No query parameters, lesson identifiers or media.",
+        "description": "Read family totals and the requesting guardian’s own cancellation-only count. No query parameters, lesson identifiers or media.",
         "parameters": [
           {
             "name": "familyId",
@@ -3715,6 +3715,11 @@
           "suspended": {
             "const": true,
             "description": "Present only during family suspension. Preparation and eligible approvals both count zero."
+          },
+          "myCancellationOnly": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Only this guardian's queued lessons with cancellation as the sole available action. Omitted when zero."
           },
           "readyToPrepare": {
             "type": "integer",
