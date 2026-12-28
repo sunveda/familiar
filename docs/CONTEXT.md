@@ -31,6 +31,8 @@ Repo: https://github.com/sunveda/familiar
 
 ## Current status (2026-12-28)
 
+- After [#187](https://github.com/sunveda/familiar/pull/187), [queued lessons](web-client.md#prepare-a-queued-lesson-for-review) can be filtered by available action. Home opens only lessons ready for preparation. Requesters can switch to cancellation-only entries.
+
 - After [#186](https://github.com/sunveda/familiar/pull/186), [queued lessons](web-client.md#prepare-a-queued-lesson-for-review) keep requester cancellation available when preparation is blocked. OpenAPI 1.22 separates that state from readiness.
 
 - After [#185](https://github.com/sunveda/familiar/pull/185), pending reviews expose `approvalSuspended` under OpenAPI 1.21. A fresh detail read hides approval while preserving confirmed rejection and server-side checks.
