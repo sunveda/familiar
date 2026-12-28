@@ -2479,6 +2479,70 @@ describe('cancel a queued lesson', () => {
     expect(calls.filter((call) => call === 'GET ' + queuePath)).toHaveLength(2);
   });
 
+  it.each(['verified', 'changed lesson', 'stale receipt'] as const)(
+    'opens the next filtered queued lesson only after a checked cancellation (%s)',
+    async (mode) => {
+      const first = { ...queued, canPrepareDemoReview: undefined, requesterCancelOnly: true };
+      const next = { ...first, id: 'job/b' };
+      const cancelled = {
+        ...queued,
+        canPrepareDemoReview: undefined,
+        status: 'cancelled',
+        errorCode: 'requester_cancelled',
+      };
+      const posts: string[] = [];
+      const reads: string[] = [];
+      mount(async (url, init) => {
+        if (url === pendingPath) return json({ familyId: 'family', jobs: [], nextCursor: null });
+        if (url === queuePath)
+          return json({
+            familyId: 'family',
+            jobs: [
+              first,
+              { ...queued, id: 'job/ready' },
+              { ...first, id: 'job/other', requestedByGuardianId: 'other' },
+              { ...first, id: 'filtered' },
+              next,
+            ],
+          });
+        if (init?.method === 'POST') {
+          posts.push(url);
+          return json({ job: cancelled });
+        }
+        reads.push(url);
+        if (url.endsWith('/job%2Fb'))
+          return json(mode === 'changed lesson' ? { ...next, sourceRef: 'library:other' } : next);
+        return json(posts.length && mode !== 'stale receipt' ? cancelled : first);
+      });
+      await userEvent.selectOptions(screen.getByLabelText('Show jobs'), 'queued');
+      await userEvent.selectOptions(await screen.findByLabelText('Available action'), 'cancelOnly');
+      await userEvent.type(screen.getByRole('searchbox'), 'job/');
+      await userEvent.click(await screen.findByRole('button', { name: queued.id }));
+      const advance = /Open next queued lesson/;
+      await userEvent.click(await screen.findByRole('button', { name: 'Cancel queued lesson' }));
+      expect(screen.queryByRole('button', { name: advance })).toBeNull();
+      await userEvent.click(screen.getByRole('button', { name: 'Yes, cancel this lesson' }));
+      if (mode === 'stale receipt') {
+        await screen.findByRole('alert');
+      } else {
+        const button = await screen.findByRole('button', {
+          name: 'Open next queued lesson (job/b)',
+        });
+        expect(reads.some((url) => url.endsWith('/job%2Fb'))).toBe(false);
+        await userEvent.click(button);
+        if (mode === 'changed lesson') {
+          expect(await screen.findByRole('alert')).toHaveTextContent('different job');
+          expect(screen.queryByRole('button', { name: 'Cancel queued lesson' })).toBeNull();
+        } else {
+          await screen.findByRole('button', { name: 'Cancel queued lesson' });
+          expect(screen.queryByRole('button', { name: 'Yes, cancel this lesson' })).toBeNull();
+          expect(screen.queryByRole('button', { name: 'Prepare demo for review' })).toBeNull();
+        }
+      }
+      expect(screen.queryByRole('button', { name: advance })).toBeNull();
+      expect(posts).toEqual(['/api/families/family/jobs/job%2Fa/cancel']);
+    },
+  );
   it('keeps only the requester’s blocked lesson cancellable without offering preparation', async () => {
     const blocked = { ...queued, canPrepareDemoReview: undefined, requesterCancelOnly: true };
     const cancelled = {

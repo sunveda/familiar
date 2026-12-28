@@ -54,6 +54,8 @@ The **Show jobs** selector switches between **Awaiting review**, **Queued lesson
 
 In **Past decisions** and **Stopped conversions**, use **Updated from (UTC)** and **Updated through (UTC)** to filter by the last status update. Both dates are inclusive. Enter just one date for an open-ended range. An offset timestamp may fall on another day in UTC. A reversed range hides results until corrected. These filters run in this tab and work together with the outcome and search text. Returning from a job reloads the list and keeps your filters. **Clear dates** preserves the other filters. Switching lists clears all three.
 
+After a confirmed cancellation in **Queued lessons**, the client reads the cancelled job again. If it matches the receipt, **Open next queued lesson** opens the next visible row in the current sort and filters. The client checks that lesson again. You must confirm any new cancellation separately. The shortcut ends at the last match.
+
 ### Check a changed job
 
 Opening a queue row or the next review checks the family, job ID, kind, lesson source, enrollment, requesting guardian and creation time against fresh details. A status change is expected. If the details describe a different job, the browser withholds the preview and controls.
