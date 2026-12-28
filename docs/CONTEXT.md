@@ -31,6 +31,8 @@ Repo: https://github.com/sunveda/familiar
 
 ## Current status (2026-12-28)
 
+- After [#185](https://github.com/sunveda/familiar/pull/185), pending reviews expose `approvalSuspended` under OpenAPI 1.21. A fresh detail read hides approval while preserving confirmed rejection and server-side checks.
+
 - After [#184](https://github.com/sunveda/familiar/pull/184), the [Home progress check](web-client.md#check-family-review-progress) explains a family suspension and lists actions still available. OpenAPI 1.20 adds the optional suspension flag.
 
 - After [#183](https://github.com/sunveda/familiar/pull/183), the review demo has an opt-in [operator suspension exercise](../apps/review-api/README.md#suspend-the-demo-family). Local suspension blocks new work and hides approvals while preserving guardian withdrawal and removal controls.

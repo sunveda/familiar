@@ -500,6 +500,8 @@ export const en = {
   'review.requestedAt': 'Requested at',
   'review.noMedia': 'This demo shows job metadata. Media playback is unavailable.',
   'review.recorded': 'Decision recorded. Audit ID {id}',
+  'review.suspended':
+    'Family activity is suspended. You can still reject this job. Approval is unavailable.',
   'review.approve': 'Approve demo job',
   'review.reject': 'Reject demo job',
   'review.confirmApprove': 'Record approval for demo job {id}?',
@@ -1036,6 +1038,7 @@ export const ja: Record<MessageKey, string> = {
   'review.requestedAt': '依頼日時',
   'review.noMedia': 'このデモではジョブの情報を表示します。メディアは再生できません。',
   'review.recorded': '判断を記録しました。監査ID {id}',
+  'review.suspended': '家族の利用は一時停止中です。このジョブは却下できますが、承認はできません。',
   'review.approve': 'デモジョブを承認',
   'review.reject': 'デモジョブを却下',
   'review.confirmApprove': 'デモジョブ {id} の承認を記録しますか？',

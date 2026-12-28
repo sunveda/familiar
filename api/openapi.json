@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Familiar local guardian API",
-    "version": "1.20.0",
+    "version": "1.21.0",
     "description": "Synthetic local review service. The two demo headers are claimed identifiers. Production guardian authentication is pending."
   },
   "servers": [
@@ -3538,6 +3538,10 @@
           "media": {
             "const": "not_served"
           },
+          "approvalSuspended": {
+            "const": true,
+            "description": "Family suspension prevents approval at this read. The guardian can still reject the pending job."
+          },
           "canPrepareDemoReview": {
             "const": true,
             "description": "Present on a queued source-backed conversion eligible for synthetic preparation under current consent."
@@ -3590,6 +3594,9 @@
           }
         },
         "dependentSchemas": {
+          "approvalSuspended": {
+            "properties": { "status": { "const": "needs_review" } }
+          },
           "canPrepareDemoReview": {
             "properties": {
               "kind": {

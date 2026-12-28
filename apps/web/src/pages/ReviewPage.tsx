@@ -737,7 +737,8 @@ function JobReview({
       readOnly ||
       !choice ||
       typeof previewState !== 'object' ||
-      job?.status !== 'needs_review'
+      job?.status !== 'needs_review' ||
+      (choice === 'approve' && job.approvalSuspended)
     )
       return;
     writing.current = true;
@@ -891,6 +892,11 @@ function JobReview({
         job.status === 'needs_review' && (
           <>
             <p className="warn">{t('review.noMedia')}</p>
+            {job.approvalSuspended && (
+              <p role="status" className="warn">
+                {t('review.suspended')}
+              </p>
+            )}
             {previewState === 'checking' && <p role="status">{t('review.loading')}</p>}
             {previewState === 'unavailable' && <p role="status">{t('review.noDecision')}</p>}
             {typeof previewState === 'object' &&
@@ -946,9 +952,11 @@ function JobReview({
                 </div>
               ) : (
                 <div className="row">
-                  <button ref={approve} type="button" onClick={() => setChoice('approve')}>
-                    {t('review.approve')}
-                  </button>
+                  {!job.approvalSuspended && (
+                    <button ref={approve} type="button" onClick={() => setChoice('approve')}>
+                      {t('review.approve')}
+                    </button>
+                  )}
                   <button ref={reject} type="button" onClick={() => setChoice('reject')}>
                     {t('review.reject')}
                   </button>

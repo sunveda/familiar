@@ -960,6 +960,33 @@ describe('guardian review', () => {
     },
   );
 
+  it('uses the latest suspension state and keeps rejection behind confirmation', async () => {
+    const writes: string[] = [];
+    mount(async (url, init) => {
+      if (init?.method === 'POST') writes.push(url);
+      if (url === pendingPath) return json({ familyId: 'family', jobs: [job], nextCursor: null });
+      if (url.endsWith('/job%2Fa')) return json({ ...job, approvalSuspended: true });
+      if (url.endsWith('/preview'))
+        return json({ error: 'not_implemented', media: 'not_served', jobId: job.id }, 501);
+      if (url.endsWith('/reject'))
+        return json({
+          job: { ...job, status: 'rejected', previewReady: false },
+          intendedAudit: rejectionAudit('audit-42'),
+        });
+      throw Error(url);
+    });
+    await userEvent.click(await screen.findByRole('button', { name: 'job/a' }));
+    const reject = await screen.findByRole('button', { name: 'Reject demo job' });
+    expect(screen.getByText(/Approval is unavailable/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Approve demo job' })).toBeNull();
+    await userEvent.click(reject);
+    expect(writes).toEqual([]);
+    await userEvent.click(screen.getByRole('button', { name: 'Confirm decision' }));
+    expect(await screen.findByText(/audit-42/)).toBeInTheDocument();
+    expect(writes).toHaveLength(1);
+    expect(writes[0]).toMatch(/\/reject$/);
+    expect(screen.queryByText(/Approval is unavailable/)).toBeNull();
+  });
   it('opens a pending job, cancels and records only the confirmed choice', async () => {
     const posts: RequestInit[] = [];
     mount(async (url, init) => {
