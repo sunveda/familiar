@@ -226,6 +226,65 @@ describe('family progress', () => {
       expect(reads).toBe(3);
     },
   );
+  it('forgets comparisons when the tab is hidden and waits for another explicit check', async () => {
+    start();
+    let reads = 0;
+    setup(async () => Response.json({ ...summary, approved: ++reads }));
+    await choose('Check family progress');
+    await choose('Refresh');
+    await screen.findByText('Eligible approved lessons (2)');
+    expect(screen.getByRole('status')).toHaveTextContent('increased by 1');
+    const language = screen.getByLabelText('Language');
+    language.focus();
+    function visibility(hidden: boolean) {
+      Object.defineProperty(document, 'hidden', { configurable: true, value: hidden });
+      act(() => {
+        document.dispatchEvent(new Event('visibilitychange'));
+      });
+    }
+    try {
+      visibility(true);
+      expect(language).toHaveFocus();
+      expect(screen.queryByText(/Received on this device/)).toBeNull();
+      expect(screen.queryByText(/Eligible approved lessons/)).toBeNull();
+      expect(screen.getByRole('status')).toBeEmptyDOMElement();
+      await choose('Check family progress');
+      language.focus();
+      visibility(false);
+      expect(language).toHaveFocus();
+      expect(reads).toBe(2);
+      await choose('Check family progress');
+      await screen.findByText('Eligible approved lessons (3)');
+      expect(screen.getByRole('status')).toBeEmptyDOMElement();
+    } finally {
+      Reflect.deleteProperty(document, 'hidden');
+    }
+  });
+  it.each([200, 503])('drops a suspended check even after pageshow (%s)', async (status) => {
+    start();
+    let finish!: (r: Response) => void;
+    let reads = 0;
+    setup(async () => {
+      reads++;
+      return new Promise<Response>((resolve) => {
+        finish = resolve;
+      });
+    });
+    await choose('Check family progress');
+    act(() => {
+      window.dispatchEvent(new Event('pagehide'));
+    });
+    act(() => {
+      window.dispatchEvent(new Event('pageshow'));
+    });
+    await act(async () => {
+      finish(Response.json(summary, { status }));
+    });
+    expect(screen.getByRole('button', { name: 'Check family progress' })).toBeEnabled();
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.queryByText(/Received on this device/)).toBeNull();
+    expect(reads).toBe(1);
+  });
   it('clears previous counts before refreshing and retries without disclosing response data', async () => {
     start();
     let reads = 0;
