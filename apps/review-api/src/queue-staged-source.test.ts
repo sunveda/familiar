@@ -4,6 +4,9 @@ import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { test, type TestContext } from 'node:test';
 import type { ConsentRecord, Enrollment, Job } from '../../../packages/shared/src/index';
+import { createReviewPreparation } from './prepare-demo-review';
+import { runLessonWorker } from './lesson-worker';
+import { revokeConsentInStore } from './flow';
 import { createRouter } from './index';
 import { localIngestLookup, type IngestLookup } from './queue-staged-source';
 import { createMemoryStore } from './store';
@@ -510,4 +513,126 @@ test('suggestions use current conversion consent, restrict discovery and never a
   assert.equal(store.listJobs('family').length, 0);
   store.putConsent(consent);
   assert.equal((await queue('explicit-other-parent')).status, 201);
+});
+
+const reviewer = { familyId: 'family', guardianId: 'reviewing-guardian', mode: 'stub' } as const;
+
+for (const stop of ['voice', 'face', 'publish'] as const) {
+  test(`withdrawal before ${stop} stops the independent mock worker from publishing`, async (t) => {
+    const { store, queue } = await setup(t, async () => source);
+    const { jobId } = await (await queue('withdraw-' + stop)).json();
+    const requested: string[] = [];
+    const allowed: string[] = [];
+    const withdraw = () => {
+      const result = revokeConsentInStore(
+        store,
+        consent.id,
+        at,
+        consent.guardianId,
+        consent.familyId,
+      );
+      assert.equal(result.ok, true);
+    };
+    const prepare = createReviewPreparation(store, async (job, profile, receipt, check) => {
+      const success = await runLessonWorker(job, profile, receipt, (stage) => {
+        requested.push(stage);
+        if (stage === stop) withdraw();
+        const permit = check(stage);
+        if (permit) allowed.push(stage);
+        return permit;
+      });
+      if (stop === 'publish' && success) withdraw();
+      return success;
+    });
+    const result = await prepare(jobId, reviewer);
+    assert.deepEqual(result, { ok: false, status: 409, error: 'illegal_job_status' });
+    assert.deepEqual(requested, stop === 'voice' ? ['voice'] : ['voice', 'face']);
+    assert.deepEqual(
+      allowed,
+      stop === 'voice' ? [] : stop === 'face' ? ['voice'] : ['voice', 'face'],
+    );
+    assert.equal(store.getJob(jobId)?.status, 'cancelled');
+    assert.deepEqual(await prepare(jobId, reviewer), result);
+    assert.equal(
+      store.listAuditsByJob(jobId).some((event) => event.kind === 'review_approved'),
+      false,
+    );
+  });
+}
+
+test('one process serves concurrent preparations, and ready retries never run it again', async (t) => {
+  const { store, queue } = await setup(t, async () => source);
+  const { jobId } = await (await queue('prepare-together')).json();
+  let attempts = 0;
+  const prepare = createReviewPreparation(store, (...args) => {
+    attempts++;
+    return runLessonWorker(...args);
+  });
+  const first = prepare(jobId, reviewer);
+  assert.equal(store.getJob(jobId)?.status, 'queued');
+  const other = await prepare(jobId, { ...reviewer, familyId: 'other' });
+  assert.deepEqual(other, { ok: false, status: 404, error: 'not_found' });
+  const [a, b] = await Promise.all([first, prepare(jobId, reviewer)]);
+  assert.ok(a.ok && a.job.status === 'needs_review');
+  assert.deepEqual(a, b);
+  assert.deepEqual(await prepare(jobId, reviewer), a);
+  assert.equal(attempts, 1);
+});
+
+test('the Python mirror refuses an invalid snapshot before stage dispatch', async (t) => {
+  const { store, queue } = await setup(t, async () => source);
+  const { jobId } = await (await queue('worker-tamper')).json();
+  for (const changed of [{ revokedAt: at }, { scopes: [] }, { guardianId: 'wrong' }]) {
+    let grants = 0;
+    assert.equal(
+      await runLessonWorker(store.getJob(jobId)!, enrollment, { ...consent, ...changed }, () => {
+        grants++;
+        return true;
+      }),
+      false,
+    );
+    assert.equal(grants, 0);
+  }
+});
+
+test('worker outage keeps the same queue entry retryable and never returns exception details', async (t) => {
+  const { store, queue } = await setup(t, async () => source);
+  const { jobId } = await (await queue('outage')).json();
+  let attempts = 0;
+  const prepare = createReviewPreparation(store, async (...args) => {
+    if (++attempts === 1) throw Error('sensitive worker message');
+    return runLessonWorker(...args);
+  });
+  assert.deepEqual(await prepare(jobId, reviewer), {
+    ok: false,
+    status: 503,
+    error: 'worker_unavailable',
+  });
+  assert.equal(store.getJob(jobId)?.status, 'queued');
+  assert.equal((await prepare(jobId, reviewer)).ok, true);
+  assert.equal(store.listJobs('family').length, 1);
+});
+
+test('a replacement receipt between stages is refused once under the original job', async (t) => {
+  const { store, queue } = await setup(t, async () => source);
+  const { jobId } = await (await queue('changed-during')).json();
+  const prepare = createReviewPreparation(store, (job, profile, receipt, check) =>
+    runLessonWorker(job, profile, receipt, (stage) => {
+      if (stage === 'face') {
+        store.putConsent({ ...consent, id: 'replacement' });
+        store.putEnrollment({ ...enrollment, consentRecordId: 'replacement' });
+      }
+      return check(stage);
+    }),
+  );
+  assert.deepEqual(await prepare(jobId, reviewer), {
+    ok: false,
+    status: 403,
+    error: 'convert_refused',
+  });
+  assert.equal(store.getJob(jobId)?.status, 'cancelled');
+  assert.deepEqual(
+    store.listAuditsByJob(jobId).map((event) => event.kind),
+    ['convert_queued', 'convert_refused'],
+  );
 });

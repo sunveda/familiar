@@ -1639,7 +1639,7 @@
         ],
         "operationId": "prepareDemoReview",
         "summary": "Prepare a queued synthetic lesson for a guardian decision.",
-        "description": "Send an empty POST for a conversion created from a staged source. The service rechecks the selected enrollment and consent. A retry while consent remains valid and the job awaits review returns the same job metadata. A refusal cancels the unfinished job. Approval and rejection are separate guardian actions. Playback is unavailable in this local demo.",
+        "description": "Send an empty POST for a conversion created from a staged source. The service rechecks the selected enrollment and consent before each mock worker stage and before publication. A retry while consent remains valid and the job awaits review returns the same job metadata. A refusal cancels the unfinished job. Approval and rejection are separate guardian actions. Playback is unavailable in this local demo.",
         "parameters": [
           {
             "name": "familyId",
@@ -1748,6 +1748,24 @@
                     "error": {
                       "type": "string",
                       "enum": ["illegal_job_status"]
+                    }
+                  },
+                  "required": ["error"],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Local mock worker unavailable. Refresh the job before retrying preparation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "enum": ["worker_unavailable"]
                     }
                   },
                   "required": ["error"],

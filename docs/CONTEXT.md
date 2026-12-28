@@ -31,6 +31,8 @@ Repo: https://github.com/sunveda/familiar
 
 ## Current status (2026-12-28)
 
+- After [#176](https://github.com/sunveda/familiar/pull/176), the [local review demo](../apps/review-api/README.md#local-preparation-worker) rechecks the guardian’s permission at each Python mock stage and before publication. Python 3.11+ is needed for preparation. No media or persistent state.
+
 - After [#175](https://github.com/sunveda/familiar/pull/175), [parent suggestions](web-client.md#queue-a-staged-lesson) apply the conversion gate before showing the guardian’s own IDs. Choosing an ID fills the form. Queueing remains a separate request with a new consent check.
 
 - After [#174](https://github.com/sunveda/familiar/pull/174), filtered receipts show the visible count against all linked enrollments. Guardians can [clear every enrollment filter](web-client.md#inspect-consent-and-linked-enrollments) locally in one step.

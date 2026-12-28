@@ -40,6 +40,8 @@ For read-only recovery, send `GET /v1/ingest-jobs/{id}/conversions` with the ori
 
 Use the conversion `jobId` returned by the queue call. The family list and job detail include `canPrepareDemoReview: true` on queued lessons eligible for preparation. Send an empty `POST /families/{familyId}/jobs/{jobId}/prepare-demo-review` with the same family and guardian headers. This route is relative to the review service root. The job's existing queue receipt ties it to the staged source. The service checks the job ID, family, kind, source, enrollment, requesting guardian and creation timestamp against the original queued lesson. The web client checks the same fields in the returned job. Status and update time may change. A mismatched or malformed job requires a fresh status check before the guardian can proceed.
 
+During preparation the queue entry stays visible. Concurrent requests share one local worker. HTTP 503 with `worker_unavailable` indicates the worker could not finish. Read the current status before retrying the same job.
+
 HTTP 200 returns `{"job": …}` with the original ID, `status: "needs_review"`, `previewReady: true` and `media: "not_served"`. The service checks the selected parent’s enrollment and consent before advancing the synthetic job. The job ID identifies the attempt. A retry while consent is still valid and the job awaits review returns its original preparation timestamp. A failed consent check cancels the unfinished job and returns HTTP 403 with `convert_refused`. A job already cancelled by withdrawal returns HTTP 409 with `illegal_job_status`. Following an interrupted request, read `GET /v1/families/{familyId}/jobs/{jobId}` for the current state. A guardian approves or rejects in a separate step. [OpenAPI contract](../api/openapi.json)
 
 ## 1. Common conventions
@@ -79,7 +81,7 @@ HTTP 200 returns `{"job": …}` with the original ID, `status: "needs_review"`, 
 | GET | `/v1/families/:familyId/jobs`, `/families/:familyId/jobs` | stub | `200 {"familyId","jobs":[GuardianJobView]}` for all job kinds in that family. A paged request adds `nextCursor`. | 400 invalid path/query/cursor, 401, 403 |
 | GET | `/v1/families/:familyId/jobs/:jobId` | family-scoped stub | `200 GuardianJobView` | 400 malformed path, 401 missing identity, 403 wrong family path, 404 unknown or other-family job |
 | GET | `/jobs/:id` | stub | `200 GuardianJobView` | 401, 403, 404 |
-| POST | `/families/:familyId/jobs/:jobId/prepare-demo-review` | family-scoped stub | `200 {"job": …}` with a synthetic lesson awaiting review | 400, 401, 403, 404, 409 |
+| POST | `/families/:familyId/jobs/:jobId/prepare-demo-review` | family-scoped stub | `200 {"job": …}` with a synthetic lesson awaiting review | 400, 401, 403, 404, 409, 503 |
 | POST | `/v1/families/:familyId/jobs/:jobId/approve` | stub + key | `200 {"job","intendedAudit","note"}` | 400, 401, 403, 404, 409 |
 | POST | `/v1/families/:familyId/jobs/:jobId/reject` | stub + key | `200 {"job","intendedAudit"}` | 400, 401, 403, 404, 409 |
 | POST | `/jobs/:id/approve` | stub | `200 {"job","intendedAudit","note"}` | 400 `invalid_idempotency_key`, 401, 403, 404, 409 `illegal_job_status` or `idempotency_conflict` |
