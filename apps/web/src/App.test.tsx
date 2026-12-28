@@ -141,6 +141,55 @@ describe('family progress', () => {
     expect(screen.queryByRole('button', { name: label })).toBeNull();
     expect(screen.getByRole('button', { name: 'Check family progress' })).toBeInTheDocument();
   });
+  it('uses the server count, distinguishes rejections and rechecks the catalog when opened', async () => {
+    start();
+    const calls: string[] = [];
+    let unlistedApprovals = 0;
+    setup(async (url) => {
+      calls.push(url);
+      if (url === path + '/review-summary') return Response.json({ ...summary, unlistedApprovals });
+      if (url === path + '/jobs') return Response.json({ familyId: summary.familyId, jobs: [] });
+      if (url === path + '/approved-lessons')
+        return Response.json({ familyId: summary.familyId, media: 'not_served', lessons: [] });
+      throw Error(url);
+    });
+    await choose('Check family progress');
+    await screen.findByRole('button', { name: 'Past decisions (5)' });
+    expect(screen.queryByRole('button', { name: /missing from the catalog/ })).toBeNull();
+    unlistedApprovals = 1;
+    await choose('Refresh');
+    await choose('Approvals missing from the catalog (1)');
+    await screen.findByText('No approved lessons were missing from the last catalog check.');
+    expect(screen.getByLabelText('Review decision')).toHaveValue('absent');
+    expect(calls).toEqual([
+      path + '/review-summary',
+      path + '/review-summary',
+      path + '/jobs',
+      path + '/approved-lessons',
+    ]);
+  });
+  it('does not calculate changes from an unknown breakdown and can show a known drop to zero', async () => {
+    start();
+    let reads = 0;
+    setup(async () =>
+      Response.json(
+        ++reads === 1 ? summary : { ...summary, unlistedApprovals: reads === 2 ? 1 : 0 },
+      ),
+    );
+    await choose('Check family progress');
+    await choose('Refresh');
+    await screen.findByRole('button', { name: 'Approvals missing from the catalog (1)' });
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'Counts available in both checks are unchanged.',
+    );
+    expect(screen.queryByRole('button', { name: /Show only lists/ })).toBeNull();
+    await choose('Refresh');
+    await choose('Show only lists with changed counts (1)');
+    expect(
+      screen.getByRole('button', { name: 'Approvals missing from the catalog (0)' }),
+    ).toBeEnabled();
+    expect(reads).toBe(3);
+  });
   it('checks for missing approvals without interpreting rejections as missing lessons', async () => {
     start();
     const calls: string[] = [];

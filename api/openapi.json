@@ -3716,6 +3716,11 @@
             "const": true,
             "description": "Present only during family suspension. Preparation and eligible approvals both count zero."
           },
+          "unlistedApprovals": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Approved jobs absent from the eligible catalog. Returned when pastDecisions exceeds approved, including zero for a gap due only to rejections."
+          },
           "repeatedApprovalSources": {
             "type": "integer",
             "minimum": 1,

@@ -140,6 +140,7 @@ export interface ReviewSummary {
   readyToPrepare: number;
   myCancellationOnly: number;
   repeatedApprovalSources: number;
+  unlistedApprovals?: number;
   needsReview: number;
   stoppedConversions: number;
   pastDecisions: number;
@@ -594,7 +595,13 @@ export function createReviewApiClient(opts: ClientOptions): ReviewApiClient {
         Object.keys(summary).length !==
           (summary.suspended === true ? 8 : 7) +
             Number('myCancellationOnly' in summary) +
+            Number('unlistedApprovals' in summary) +
             Number('repeatedApprovalSources' in summary) ||
+        ('unlistedApprovals' in summary &&
+          (typeof summary.unlistedApprovals !== 'number' ||
+            !Number.isSafeInteger(summary.unlistedApprovals) ||
+            summary.unlistedApprovals < 0 ||
+            summary.unlistedApprovals > summary.pastDecisions - summary.approved)) ||
         ('repeatedApprovalSources' in summary &&
           (!Number.isSafeInteger(summary.repeatedApprovalSources) ||
             summary.repeatedApprovalSources < 1 ||
@@ -618,6 +625,12 @@ export function createReviewApiClient(opts: ClientOptions): ReviewApiClient {
         readyToPrepare,
         myCancellationOnly: summary.myCancellationOnly ?? 0,
         repeatedApprovalSources: summary.repeatedApprovalSources ?? 0,
+        // Older summaries cannot distinguish rejections from missing approvals in a gap.
+        ...(pastDecisions === approved
+          ? { unlistedApprovals: 0 }
+          : summary.unlistedApprovals !== undefined && {
+              unlistedApprovals: summary.unlistedApprovals,
+            }),
         needsReview,
         stoppedConversions,
         pastDecisions,

@@ -308,8 +308,10 @@ export function createRouter(
         let needsReview = 0;
         let stoppedConversions = 0;
         let pastDecisions = 0;
+        let historicalApprovals = 0;
         for (const job of store.listJobs(ctx.familyId)) {
           if (isPastDecision(job)) pastDecisions++;
+          if (job.status === 'approved') historicalApprovals++;
           if (isStoppedConversion(job)) stoppedConversions++;
           if (job.status === 'needs_review') needsReview++;
           if (job.status === 'queued') {
@@ -336,6 +338,9 @@ export function createRouter(
           stoppedConversions,
           pastDecisions,
           approved: eligible.size,
+          ...(pastDecisions > eligible.size && {
+            unlistedApprovals: historicalApprovals - eligible.size,
+          }),
           ...(repeatedApprovalSources > 0 && { repeatedApprovalSources }),
           media: 'not_served',
         });
