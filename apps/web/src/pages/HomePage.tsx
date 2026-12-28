@@ -34,7 +34,12 @@ const progressLists = [
   ['stoppedConversions', 'home.stopped', 'stopped'],
 ] as const;
 
-type Progress = { current: ReviewSummary; previous?: ReviewSummary; received: Date };
+type Progress = {
+  changedOnly?: boolean;
+  current: ReviewSummary;
+  previous?: ReviewSummary;
+  received: Date;
+};
 
 function FamilyProgress() {
   const { t, locale } = useI18n();
@@ -149,19 +154,36 @@ function FamilyProgress() {
             </time>
           </p>
           <p className="muted">{t('home.progressHint')}</p>
+          {changes && changes.length > 0 && (
+            <button
+              type="button"
+              aria-pressed={state.changedOnly ?? false}
+              onClick={() =>
+                setState((current) =>
+                  typeof current === 'object' && current === state
+                    ? { ...current, changedOnly: !current.changedOnly }
+                    : current,
+                )
+              }
+            >
+              {t('home.changedLists', { count: changes.length })}
+            </button>
+          )}
+          {state.changedOnly && <p className="muted">{t('home.changedListsHint')}</p>}
           <div className="row" aria-live={changes ? 'off' : 'polite'}>
             {progressLists
-              .filter(
-                ([key]) =>
-                  (key !== 'myCancellationOnly' && key !== 'repeatedApprovalSources') ||
-                  state.current[key] > 0,
+              .filter(([key]) =>
+                state.changedOnly
+                  ? state.previous?.[key] !== state.current[key]
+                  : (key !== 'myCancellationOnly' && key !== 'repeatedApprovalSources') ||
+                    state.current[key] > 0,
               )
               .map(([key, label, list]) => (
                 <button key={key} type="button" onClick={() => navigation.openList(list)}>
                   {t(label, { count: state.current[key] })}
                 </button>
               ))}
-            {state.current.pastDecisions > state.current.approved && (
+            {!state.changedOnly && state.current.pastDecisions > state.current.approved && (
               <button type="button" onClick={() => navigation.openList('absent')}>
                 {t('home.checkAbsent')}
               </button>

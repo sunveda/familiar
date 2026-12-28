@@ -31,6 +31,8 @@ Repo: https://github.com/sunveda/familiar
 
 ## Current status (2026-12-28)
 
+- After [#216](https://github.com/sunveda/familiar/pull/216), [Home progress](web-client.md#check-family-review-progress) can show just the lists with changed counts, including decreases to zero. Filtering is local and resets with the next check.
+
 - After [#215](https://github.com/sunveda/familiar/pull/215), [demo receipt warnings](web-client.md#start-a-pending-demo-enrollment) identify the previous policy or grant time and distinguish added and missing purposes for starts and sample activations.
 
 - After [#214](https://github.com/sunveda/familiar/pull/214), [demo enrollment](web-client.md#start-a-pending-demo-enrollment) rechecks the selected grant before confirming the link. A change keeps removal available and pauses new starts and sample activation until refresh.

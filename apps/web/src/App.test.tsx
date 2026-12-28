@@ -275,6 +275,72 @@ describe('family progress', () => {
     expect(status).not.toHaveTextContent('decreased');
     expect(reads).toBe(3);
   });
+  it('filters to changed counts including newly empty lists and resets on refresh', async () => {
+    start();
+    let reads = 0;
+    setup(async () =>
+      Response.json(
+        ++reads === 1
+          ? { ...summary, myCancellationOnly: 1, repeatedApprovalSources: 1 }
+          : { ...summary, needsReview: 32 },
+      ),
+    );
+    await choose('Check family progress');
+    expect(screen.queryByRole('button', { name: /Show only lists/ })).toBeNull();
+    await choose('Refresh');
+    const toggle = await screen.findByRole('button', {
+      name: 'Show only lists with changed counts (3)',
+    });
+    expect(toggle).toHaveAttribute('aria-pressed', 'false');
+    await userEvent.click(toggle);
+    expect(toggle).toHaveAttribute('aria-pressed', 'true');
+    for (const name of [
+      'Awaiting review (32)',
+      'My lessons with cancellation only (0)',
+      'Sources approved more than once (0)',
+    ])
+      expect(screen.getByRole('button', { name })).toBeEnabled();
+    expect(
+      screen.queryByRole('button', { name: /Past decisions|missing from the catalog/ }),
+    ).toBeNull();
+    await userEvent.selectOptions(screen.getByLabelText('Language'), 'ja');
+    expect(
+      screen.getByRole('button', { name: '件数が変わった一覧のみ表示（3件）' }),
+    ).toHaveAttribute('aria-pressed', 'true');
+    await userEvent.selectOptions(screen.getByRole('combobox'), 'en');
+    await userEvent.click(toggle);
+    expect(screen.getByRole('button', { name: 'Past decisions (5)' })).toBeEnabled();
+    expect(screen.queryByRole('button', { name: /cancellation only/ })).toBeNull();
+    await userEvent.click(toggle);
+    expect(reads).toBe(2);
+    await choose('Refresh');
+    await screen.findByText(/All counts are unchanged/);
+    expect(screen.queryByRole('button', { name: /Show only lists/ })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Past decisions (5)' })).toBeEnabled();
+    expect(reads).toBe(3);
+  });
+  it('keeps the suspension warning and discards the filtered view on departure', async () => {
+    start();
+    let reads = 0;
+    setup(async () =>
+      Response.json(
+        ++reads === 1 ? summary : { ...summary, approved: 0, readyToPrepare: 0, suspended: true },
+      ),
+    );
+    await choose('Check family progress');
+    await choose('Refresh');
+    await choose('Show only lists with changed counts (2)');
+    expect(screen.getByRole('status')).toHaveTextContent('Family activity is suspended');
+    expect(screen.queryByRole('button', { name: 'Awaiting review (31)' })).toBeNull();
+    act(() => {
+      window.dispatchEvent(new Event('pagehide'));
+      window.dispatchEvent(new Event('pageshow'));
+    });
+    expect(screen.queryByRole('button', { name: /Show only lists/ })).toBeNull();
+    await choose('Check family progress');
+    expect(await screen.findByRole('button', { name: 'Awaiting review (31)' })).toBeEnabled();
+    expect(screen.queryByRole('button', { name: /Show only lists/ })).toBeNull();
+  });
   it('explains suspension even when the counts stay unchanged and clears it with the summary', async () => {
     start();
     let reads = 0;
