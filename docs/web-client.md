@@ -86,6 +86,10 @@ History requires HTTP 200. A withdrawal before the grant invalidates the entire 
 
 When the receipt list is open, hiding the tab or suspending the page clears the displayed receipts and dates. Returning checks the same page with the same status filter. If the read fails, the list stays empty. Choose **Refresh** to retry or use the page controls to return to newer receipts. This check does not open a receipt, request linked enrollments or change consent.
 
+#### Review linked enrollment warnings
+
+Choose **Show all enrollments with warnings** to inspect unknown types, unverified statuses and conflicting dates in one list. The count covers the entire receipt and counts each enrollment once. The type and deletion filters pause until you clear the checkbox. If a refreshed list resolves the last warning, clear the checkbox to return to the filtered list. The control never changes permissions or sends a request. Withdrawing consent still affects the entire receipt.
+
 Each linked enrollment shows its recorded type alongside its ID and status. Check the same type in the confirmation before activating a sample, revoking an enrollment or deleting one. **Unknown** means the response omitted the type or returned an unsupported value. The list does not infer a type from the receipt’s permissions. The label describes the enrollment and cannot establish whether a sample was stored.
 
 When a linked enrollment includes a valid creation time, the list, confirmation and cleanup retry show the recorded timestamp with its original offset. Check it when several enrollments have the same type. A confirmation or follow-up list must match the selected ID and any known creation time, including fractional seconds. Equivalent time zones are accepted. An inconsistent response leaves the outcome unknown. If only the follow-up list conflicts, the confirmation remains visible and you can refresh without resubmitting. Older list entries without a usable creation time remain accessible.

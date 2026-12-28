@@ -69,6 +69,10 @@ function unverifiedStatus(item: EnrollmentView) {
   );
 }
 
+function hasEnrollmentWarning(item: EnrollmentView) {
+  return unverifiedStatus(item) || enrollmentDatesConflict(item) || matchesType(item, 'unknown');
+}
+
 function enrollmentOperations(
   item: EnrollmentView,
   consent: ConsentRecordView,
@@ -336,6 +340,7 @@ function ReceiptResults({
   const [operation, setOperation] = useState<EnrollmentOperation | null>(null);
   const [starting, setStarting] = useState(false);
   const [startedId, setStartedId] = useState<string | null>(null);
+  const [warningsOnly, setWarningsOnly] = useState(false);
   const [typeFilter, setTypeFilter] = useState('all');
   const [deletionFilter, setDeletionFilter] = useState('all');
   const restoreWithdrawFocus = useRef(false);
@@ -389,6 +394,7 @@ function ReceiptResults({
     }
     // The service has confirmed withdrawal. Show its receipt even if the second read fails.
     setTypeFilter('all');
+    setWarningsOnly(false);
     setCompleted(null);
     // Compare the two counts that the service actually confirms. A preview
     // never establishes the outcome of this request or a lesson count.
@@ -457,7 +463,10 @@ function ReceiptResults({
       : deletionFilter === 'remaining'
         ? remaining
         : enrollments?.filter((item) => item.status === 'deleted');
-  const visible = byDeletion?.filter((item) => matchesType(item, typeFilter));
+  const warnings = enrollments?.filter(hasEnrollmentWarning);
+  const visible = warningsOnly
+    ? warnings
+    : byDeletion?.filter((item) => matchesType(item, typeFilter));
   if (operation)
     return (
       <EnrollmentAction
@@ -510,6 +519,7 @@ function ReceiptResults({
         complete={(details, enrollmentId) => {
           setResult(details);
           setTypeFilter('all');
+          setWarningsOnly(false);
           setStartedId(enrollmentId);
           setStarting(false);
         }}
@@ -551,12 +561,27 @@ function ReceiptResults({
         </div>
       )}
       <h3>{t('consent.linked')}</h3>
+      {warnings && (warnings.length > 0 || warningsOnly) && (
+        <>
+          <label>
+            <input
+              type="checkbox"
+              checked={warningsOnly}
+              onChange={(event) => setWarningsOnly(event.currentTarget.checked)}
+              aria-describedby="warning-filter-description"
+            />
+            {t('consent.warningsOnly', { count: warnings.length })}
+          </label>
+          <p id="warning-filter-description">{t('consent.warningTypes')}</p>
+        </>
+      )}
       {withdrawn && !!enrollments?.length && remaining && (
         <>
           <p>{t('consent.separateDeletion')}</p>
           <label>
             {t('consent.deletionFilter')}
             <select
+              disabled={warningsOnly}
               value={deletionFilter}
               onChange={(event) => setDeletionFilter(event.currentTarget.value)}
             >
@@ -576,6 +601,7 @@ function ReceiptResults({
           <label>
             {t('consent.typeFilter')}
             <select
+              disabled={warningsOnly}
               value={typeFilter}
               onChange={(event) => setTypeFilter(event.currentTarget.value)}
             >
@@ -587,8 +613,10 @@ function ReceiptResults({
               ))}
             </select>
           </label>
-          {!withdrawn && typeFilter !== 'all' && <p>{t('consent.filterScope')}</p>}
         </>
+      )}
+      {!withdrawn && enrollments && (warningsOnly || typeFilter !== 'all') && (
+        <p>{t('consent.filterScope')}</p>
       )}
       {completed && (
         <p role="status" ref={focusControl} tabIndex={-1}>
@@ -605,6 +633,8 @@ function ReceiptResults({
         <p role="alert">
           {t(withdrawn ? 'consent.linkedUnavailable' : 'consent.linkedReadFailed')}
         </p>
+      ) : warningsOnly && !visible?.length ? (
+        <p role="status">{t('consent.noWarnings')}</p>
       ) : visible?.length ? (
         <ul className="review-list">
           {visible.map((item) => (

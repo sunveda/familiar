@@ -2917,3 +2917,89 @@ describe('enrollment lifecycle date conflicts', () => {
     expect(writes).toBe(1);
   });
 });
+
+describe('receipt-wide enrollment warnings', () => {
+  const complete = {
+    id: 'normal-row',
+    status: 'active',
+    modality: 'voice',
+    revokedAt: null,
+    deletedAt: null,
+    createdAt: '2026-03-04T00:00:00Z',
+  };
+  const rows = [
+    complete,
+    { id: 'two-warnings', status: 'pending' },
+    { ...complete, id: 'legacy-type', modality: undefined },
+    { id: 'missing-status-fields', modality: 'face', status: 'active' },
+    {
+      ...complete,
+      id: 'out-of-order',
+      status: 'deleted',
+      deletedAt: '2026-02-01T00:00:00Z',
+      revokedAt: '2026-01-01T00:00:00Z',
+    },
+  ];
+  it.each(['en', 'ja'] as const)(
+    'counts rows once and temporarily pauses both filters (%s)',
+    async (lang) => {
+      const record = { ...receipt, revokedAt: '2026-04-02T00:00:00Z' };
+      const reads: string[] = [];
+      mount(async (url, init) => {
+        reads.push(init?.method ?? 'GET');
+        if (url.includes('/consents?')) return json({ consents: [record], nextCursor: null });
+        if (url.endsWith('/enrollments')) return json({ enrollments: rows });
+        return json({ consent: record });
+      }, lang);
+      await userEvent.click(await screen.findByRole('button', { name: receipt.id }));
+      const toggle = await screen.findByRole('checkbox', {
+        name:
+          lang === 'en'
+            ? 'Show all enrollments with warnings (4)'
+            : '注意が必要な登録のみを表示（4件）',
+      });
+      const [deletion, type] = screen.getAllByRole('combobox');
+      await userEvent.selectOptions(deletion!, 'remaining');
+      await userEvent.selectOptions(type!, 'voice');
+      expect(screen.getByText('normal-row')).toBeVisible();
+      expect(screen.queryByText('out-of-order')).toBeNull();
+      const before = [...reads];
+      await userEvent.click(toggle);
+      expect(deletion).toBeDisabled();
+      expect(type).toBeDisabled();
+      expect(screen.queryByText('normal-row')).toBeNull();
+      for (const { id } of rows.slice(1)) expect(screen.getByText(id)).toBeVisible();
+      await userEvent.click(toggle);
+      expect(deletion).toHaveValue('remaining');
+      expect(type).toHaveValue('voice');
+      expect(screen.getByText('normal-row')).toBeVisible();
+      expect(screen.queryByText('two-warnings')).toBeNull();
+      expect(reads).toEqual(before);
+      expect(reads.every((r) => r === 'GET')).toBe(true);
+    },
+  );
+  it('leaves withdrawal receipt-wide and reveals all rows after confirmation', async () => {
+    let withdrawn = false;
+    mount(async (url, init) => {
+      if (url.includes('/consents?')) return json({ consents: [receipt], nextCursor: null });
+      if (url.endsWith('/enrollments')) return json({ enrollments: rows.slice(0, 2) });
+      if (init?.method === 'POST') {
+        withdrawn = true;
+        expect(init.body).toBeUndefined();
+        return json({ consent: { ...receipt, revokedAt: '2026-04-02T00:00:00Z' } });
+      }
+      return json({ consent: receipt });
+    });
+    await userEvent.click(await screen.findByRole('button', { name: receipt.id }));
+    await userEvent.click(
+      await screen.findByRole('checkbox', { name: /enrollments with warnings/ }),
+    );
+    expect(screen.queryByText('normal-row')).toBeNull();
+    expect(screen.getByText(/including those hidden by this filter/)).toBeVisible();
+    await userEvent.click(screen.getByRole('button', { name: 'Withdraw consent' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Confirm withdrawal' }));
+    expect(await screen.findByText('normal-row')).toBeVisible();
+    expect(screen.getByRole('checkbox')).not.toBeChecked();
+    expect(withdrawn).toBe(true);
+  });
+});
