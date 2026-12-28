@@ -40,6 +40,9 @@ export const en = {
   'approved.compareJob': 'Compare approvals for the source of {id}',
   'approved.compareHint':
     'Showing every currently listed approval for this exact reference, including dates outside your filters.',
+  'approved.startHere': 'Comparison started here',
+  'approved.startMissing':
+    'The approval you started with is missing or has changed. Check the remaining approvals before hiding a lesson.',
   'approved.backToFilters': 'Back to my filters',
   'approved.compareEmpty': 'No approvals for this reference are currently listed.',
   'approved.noMatch': 'No approved lessons match your search.',
@@ -602,6 +605,9 @@ export const ja: Record<MessageKey, string> = {
   'approved.compareJob': '比較対象はジョブ {id} と同じ参照先の承認',
   'approved.compareHint':
     'この参照先と完全に一致する掲載中の承認済み教材を、検索期間外も含めてすべて表示しています。',
+  'approved.startHere': '比較を始めた承認',
+  'approved.startMissing':
+    '比較を始めた承認は、選択したときと同じ内容では掲載されていません。非表示にする前に、現在の承認内容を確認してください。',
   'approved.backToFilters': '元の絞り込みに戻る',
   'approved.compareEmpty': 'この参照先で現在掲載されている承認済み教材はありません。',
   'approved.noMatch': '検索条件に一致する承認済みの教材はありません。',

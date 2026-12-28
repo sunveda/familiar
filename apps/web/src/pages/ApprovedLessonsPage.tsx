@@ -53,7 +53,7 @@ function Catalog({
   const searching = search !== null;
   const searchInput = useRef<HTMLInputElement>(null);
   const backToFilters = useRef<HTMLButtonElement>(null);
-  const comparison = search?.compareSource;
+  const comparison = search?.compareApproval;
   function updateSearch(fields: Partial<CatalogSearch>) {
     returnToLesson.current = undefined;
     if (search) setSearch({ ...search, ...fields });
@@ -197,7 +197,7 @@ function Catalog({
   const displayedSources = new Set<string>();
   const visible = searching
     ? page?.lessons.filter(({ jobId, sourceRef, approvedAt }) => {
-        if (comparison) return sourceRef === comparison;
+        if (comparison) return sourceRef === comparison.sourceRef;
         if (search.exactSource && sourceRef !== search.exactSource) return false;
         if (search.repeatedOnly && (approvals.get(sourceRef) ?? 0) < 2) return false;
         if (query && !jobId.includes(query) && !sourceRef.includes(query)) return false;
@@ -218,6 +218,12 @@ function Catalog({
         }
       : undefined;
 
+  // A refresh can leave other versions of a source visible after the starting approval disappears.
+  const startingApproval =
+    comparison &&
+    visible?.find(
+      (lesson) => lesson.jobId === comparison.jobId && lesson.approvedAt === comparison.approvedAt,
+    );
   if (selectedLesson) {
     // A single page cannot establish the number of other eligible approvals.
     const otherCount =
@@ -244,7 +250,7 @@ function Catalog({
               if (!searching) setResult(undefined);
               setSearch({
                 ...(search ?? { query: '', from: '', through: '', repeatedOnly: false }),
-                compareSource: selectedLesson.sourceRef,
+                compareApproval: selectedLesson,
               });
             }}
           >
@@ -318,10 +324,13 @@ function Catalog({
       {comparison && (
         <>
           <p>{t('approved.compareHint')}</p>
+          {visible?.length && !startingApproval ? (
+            <p role="status">{t('approved.startMissing')}</p>
+          ) : null}
           <button
             type="button"
             ref={backToFilters}
-            onClick={() => updateSearch({ compareSource: null })}
+            onClick={() => updateSearch({ compareApproval: null })}
           >
             {t('approved.backToFilters')}
           </button>
@@ -454,6 +463,11 @@ function Catalog({
             {visible.map((lesson) => (
               <tr key={lesson.jobId}>
                 <td>
+                  {lesson === startingApproval && (
+                    <div>
+                      <strong>{t('approved.startHere')}</strong>
+                    </div>
+                  )}
                   <span>{lesson.sourceRef}</span>
                   {searching && !comparison && (approvals.get(lesson.sourceRef) ?? 0) > 1 && (
                     <>
@@ -461,7 +475,7 @@ function Catalog({
                       <button
                         type="button"
                         aria-label={t('approved.compareJob', { id: lesson.jobId })}
-                        onClick={() => updateSearch({ compareSource: lesson.sourceRef })}
+                        onClick={() => updateSearch({ compareApproval: lesson })}
                       >
                         {t('approved.compare')}
                       </button>

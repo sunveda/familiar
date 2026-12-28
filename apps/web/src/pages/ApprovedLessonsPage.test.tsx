@@ -1065,7 +1065,9 @@ it('compares an exact source outside search dates and restores the local filters
   expect(screen.getByText('older')).toBeVisible();
   expect(screen.queryByText(near.sourceRef)).toBeNull();
   await userEvent.selectOptions(screen.getByLabelText('Language'), 'ja');
+  expect(screen.getByText('比較を始めた承認').closest('tr')).toHaveTextContent('recent');
   await clickButton('元の絞り込みに戻る');
+  expect(screen.queryByText('比較を始めた承認')).toBeNull();
   expect(screen.getByRole('searchbox')).toHaveFocus();
   expect(screen.getByRole('searchbox')).toHaveValue('recent');
   expect(screen.getByRole('checkbox')).toBeChecked();
@@ -1092,6 +1094,7 @@ it('refreshes comparison on decision return and removes the reference when no lo
   await clickButton('View review decision for older');
   await clickButton('Back to approved lessons');
   await screen.findByText('recent');
+  expect(screen.getByText('Comparison started here').closest('tr')).toHaveTextContent('recent');
   expect(screen.getByRole('button', { name: 'Back to my filters' })).toHaveFocus();
   expect(screen.queryByText('older')).toBeNull();
   hide(true);
@@ -1103,6 +1106,35 @@ it('refreshes comparison on decision return and removes the reference when no lo
   await clickButton('Back to my filters');
   expect(within(screen.getByRole('table')).getByText(earlier.sourceRef)).toBeVisible();
   expect(reads).toBe(3);
+});
+
+it('only marks the exact starting approval and drops the marker on a changed approval time', async () => {
+  const hide = visibility();
+  const other = { ...earlier, sourceRef: newest.sourceRef };
+  let reads = 0;
+  mount(async (url) => {
+    if (url === endpoint(familyId)) return response(familyId, [newest]);
+    if (url === allLessons)
+      return catalog([
+        newest,
+        reads++ === 0 ? other : { ...other, approvedAt: '2026-11-01T01:02:03Z' },
+      ]);
+    throw Error(url);
+  });
+  await clickButton('Approved lessons');
+  await clickButton('Search all approved lessons');
+  await clickButton('Hide lesson older');
+  await clickButton('Keep listed and check this source');
+  expect(screen.getByText('Comparison started here').closest('tr')).toHaveTextContent('older');
+  hide(true);
+  expect(screen.queryByText('Comparison started here')).toBeNull();
+  expect(screen.queryByText(/The approval you started with/)).toBeNull();
+  hide(false);
+  await screen.findByText(/The approval you started with/);
+  expect(screen.getByText('older')).toBeVisible();
+  expect(screen.queryByText('Comparison started here')).toBeNull();
+  await clickButton('Back to my filters');
+  expect(screen.queryByText(/The approval you started with/)).toBeNull();
 });
 
 it('cancels a pending hide and checks the source across pages without writing', async () => {
@@ -1119,6 +1151,8 @@ it('cancels a pending hide and checks the source across pages without writing', 
   await clickButton('Keep listed and check this source');
   await screen.findByText('older');
   expect(screen.queryByText('recent')).toBeNull();
+  expect(screen.getByText(/The approval you started with/)).toBeVisible();
+  expect(screen.queryByText('Comparison started here')).toBeNull();
   expect(screen.getByRole('button', { name: 'Back to my filters' })).toHaveFocus();
   await clickButton('Hide lesson older');
   expect(screen.getByText(/Other approvals .* 0$/)).toBeVisible();

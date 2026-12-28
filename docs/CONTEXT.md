@@ -31,6 +31,8 @@ Repo: https://github.com/sunveda/familiar
 
 ## Current status (2026-12-28)
 
+- After [#195](https://github.com/sunveda/familiar/pull/195), the [family catalog comparison](web-client.md#hide-one-lesson) identifies the original approval by job, source and timestamp. A refresh can leave other approvals visible without relabeling one of them as the original.
+
 - After [#194](https://github.com/sunveda/familiar/pull/194), guardians can [check other approvals](web-client.md#hide-one-lesson) for the exact source before hiding a lesson. Opening that check cancels the pending action.
 
 - After [#193](https://github.com/sunveda/familiar/pull/193), [Home progress](web-client.md#check-family-review-progress) counts repeated eligible sources in OpenAPI 1.24. The shortcut opens a fresh catalog with one row per repeated reference.
