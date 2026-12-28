@@ -2294,3 +2294,116 @@ it.each(['pending', 'queued', 'decided', 'stopped'] as const)(
     }
   },
 );
+
+describe('rechecking review lists on return', () => {
+  const hide = () => fireEvent(window, new Event('pagehide'));
+  const show = () => fireEvent(window, new Event('pageshow'));
+  it('clears pending rows and reloads the same cursor once after both visibility events', async () => {
+    const first = Array.from({ length: 25 }, (_, i) => ({ ...job, id: 'review/' + i }));
+    const cursor = first[24]!.id;
+    const second = pendingPath + '&cursor=review%2F24';
+    const requests: string[] = [];
+    const hidden = vi.spyOn(document, 'hidden', 'get');
+    try {
+      mount(async (url) => {
+        requests.push(url);
+        if (url === pendingPath)
+          return json({ familyId: 'family', jobs: first, nextCursor: cursor });
+        if (url === second)
+          return json({
+            familyId: 'family',
+            jobs: requests.length === 2 ? [job] : [{ ...job, id: 'replacement' }],
+            nextCursor: null,
+          });
+        throw Error(url);
+      });
+      await userEvent.click(await screen.findByRole('button', { name: 'Next reviews' }));
+      await screen.findByRole('button', { name: job.id });
+      hidden.mockReturnValue(true);
+      fireEvent(document, new Event('visibilitychange'));
+      expect(screen.queryByText(job.id)).toBeNull();
+      hide();
+      hidden.mockReturnValue(false);
+      fireEvent(document, new Event('visibilitychange'));
+      expect(requests).toEqual([pendingPath, second]);
+      show();
+      show();
+      await screen.findByRole('button', { name: 'replacement' });
+      expect(screen.queryByText(job.id)).toBeNull();
+      expect(requests).toEqual([pendingPath, second, second]);
+    } finally {
+      hidden.mockRestore();
+    }
+  });
+  it.each(['pending', 'queued', 'decided', 'stopped'] as const)(
+    'keeps the %s filters and ignores older successes and errors',
+    async (view) => {
+      const requests: string[] = [];
+      const base =
+        view === 'pending'
+          ? job
+          : view === 'queued'
+            ? queued
+            : { ...job, status: view === 'decided' ? 'approved' : 'failed', previewReady: false };
+      const full = (id: string) => json({ familyId: 'family', jobs: [{ ...base, id }] });
+      let finish!: (result: Response) => void;
+      let fail!: (result: Response) => void;
+      const older = new Promise<Response>((resolve) => {
+        finish = resolve;
+      });
+      const failed = new Promise<Response>((resolve) => {
+        fail = resolve;
+      });
+      const replies = [
+        full('match-old'),
+        older,
+        failed,
+        full('match-current'),
+        json({ error: 'service_unavailable' }, 503),
+        full('match-after'),
+      ];
+      mount(async (url) => {
+        requests.push(url);
+        if (url === pendingPath) return json({ familyId: 'family', jobs: [], nextCursor: null });
+        if (url === queuePath) return replies.shift()!;
+        throw Error(url);
+      });
+      if (view === 'pending')
+        await userEvent.click(screen.getByRole('button', { name: 'Search all pending reviews' }));
+      else await userEvent.selectOptions(screen.getByLabelText('Show jobs'), view);
+      await screen.findByRole('button', { name: 'match-old' });
+      const order = screen.getByLabelText(/Sort by/);
+      await userEvent.selectOptions(order, 'oldest');
+      const search = screen.getByRole('searchbox');
+      await userEvent.type(search, 'match');
+      hide();
+      expect(screen.queryByText('match-old')).toBeNull();
+      expect(screen.queryByRole('button', { name: /Jump to results/ })).toBeNull();
+      show();
+      hide();
+      show();
+      hide();
+      show();
+      await screen.findByRole('button', { name: 'match-current' });
+      await act(async () => {
+        finish(full('match-stale'));
+        fail(json({}, 503));
+      });
+      expect(screen.queryByText('match-stale')).toBeNull();
+      expect(screen.queryByRole('alert')).toBeNull();
+      expect(screen.getByText('match-current')).toBeVisible();
+      expect(order).toHaveValue('oldest');
+      expect(search).toHaveValue('match');
+      expect(search).toHaveFocus();
+      hide();
+      show();
+      await screen.findByRole('alert');
+      expect(screen.queryByRole('listitem')).toBeNull();
+      hide();
+      show();
+      await screen.findByRole('button', { name: 'match-after' });
+      expect(screen.queryByRole('alert')).toBeNull();
+      expect(requests).toEqual([pendingPath, ...Array(6).fill(queuePath)]);
+    },
+  );
+});
