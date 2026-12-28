@@ -31,6 +31,8 @@ Repo: https://github.com/sunveda/familiar
 
 ## Current status (2026-12-28)
 
+- After [#194](https://github.com/sunveda/familiar/pull/194), guardians can [check other approvals](web-client.md#hide-one-lesson) for the exact source before hiding a lesson. Opening that check cancels the pending action.
+
 - After [#193](https://github.com/sunveda/familiar/pull/193), [Home progress](web-client.md#check-family-review-progress) counts repeated eligible sources in OpenAPI 1.24. The shortcut opens a fresh catalog with one row per repeated reference.
 
 - After [#192](https://github.com/sunveda/familiar/pull/192), [approved lesson search](web-client.md) supports exact source selection and clearing all filters locally. A missing selection stays filtered after a refresh.

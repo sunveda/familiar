@@ -290,6 +290,8 @@ Choose **Compare** under a repeated reference to see all its currently listed ap
 
 In **Approved lessons**, choose **Hide lesson** for the job you want to remove. Check the source reference, job ID and approval time. **Keep listed** cancels without sending anything. Leaving the tab clears an unsubmitted choice.
 
+Before confirming, choose **Keep listed and check this source** to cancel and inspect the exact source. From a single page this reads the full eligible catalog again. **Close search and return to page** reloads your original page. In full search the confirmation shows how many other approvals had the same reference at the last check, including matches outside your filters. If there are other matches, the shortcut opens their comparison locally. **Back to my filters** restores your search. While already comparing, use **Keep listed** to return. A new hide always requires choosing the lesson again.
+
 **Yes, hide this lesson** removes this approval from the family list for the rest of the demo session. Any same-family guardian in this synthetic demo can do this. The catalog refreshes after the request. Check the refreshed list if the service could not confirm the change. Other approvals for the same source remain eligible. You can still find the original decision and removal event under **Past decisions**. This action leaves enrollment and consent unchanged. There is no undo in the demo.
 
 ### Inspect a decision

@@ -27,6 +27,8 @@ export const en = {
   'approved.question': 'Hide this lesson from the family catalog?',
   'approved.note':
     'This removes only this approval from the list. The decision stays in history. Consent and other lessons stay unchanged. You cannot undo this in the demo.',
+  'approved.otherCount': 'Other approvals for this exact source at the last check · {count}',
+  'approved.checkSource': 'Keep listed and check this source',
   'approved.keep': 'Keep listed',
   'approved.confirmHide': 'Yes, hide this lesson',
   'approved.hidden': 'Lesson {id} is hidden from the family catalog.',
@@ -588,6 +590,8 @@ export const ja: Record<MessageKey, string> = {
   'approved.question': 'この教材を家族の一覧から非表示にしますか？',
   'approved.note':
     'この承認分だけが一覧から消え、判断の履歴は残ります。同意や他の教材には影響しません。デモでは元に戻せません。',
+  'approved.otherCount': '前回の確認時に同じ参照先で掲載されていた他の承認分 · {count}件',
+  'approved.checkSource': '一覧に残して同じ参照先を確認',
   'approved.keep': '一覧に残す',
   'approved.confirmHide': 'はい、この教材を非表示にします',
   'approved.hidden': '教材 {id} を家族の一覧から非表示にしました。',
