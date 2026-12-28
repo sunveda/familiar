@@ -294,6 +294,10 @@ Use **Previous match** and **Next match** to change the other approval while kee
 
 Opening a decision and returning checks both approvals again. If either job, reference or approval time changes, the page shows the remaining source matches and explains the missing selection. Use **Clear pair selection** before choosing another. The page never substitutes a different approval. Choosing the pair and jumping to the original row are local actions.
 
+When two approvals are displayed, choose **Compare enrollment and requester** to read both current decisions. The result says whether the same enrollment was used and whether the same guardian requested both conversions. Requester and approver can be different people. Matching enrollment IDs alone cannot establish identical media or current consent. These are separate reads, so each reflects its own check time.
+
+The page withholds both comparisons if either decision is missing, no longer listed, or inconsistent with the selected approval. Use **Check both again** to retry. Refreshing, switching pairs, leaving the tab or beginning a hide confirmation clears the result. The comparison displays no additional IDs and never requests media.
+
 ### Hide one lesson
 
 **Comparison started here** identifies the approval that opened the comparison, even when it is older than the first row. The marker requires the same job ID, exact source and approval time. If a refresh no longer returns that approval but other matches remain, the comparison warns you without repeating the old details. Returning to filters clears the marker.

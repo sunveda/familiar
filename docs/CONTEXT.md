@@ -31,6 +31,8 @@ Repo: https://github.com/sunveda/familiar
 
 ## Current status (2026-12-28)
 
+- After [#198](https://github.com/sunveda/familiar/pull/198), the [two-approval view](web-client.md#compare-two-approvals) can compare current enrollment and requester matches. Both decisions must still match their selected approvals and be listed. No additional identifiers are displayed.
+
 - After [#197](https://github.com/sunveda/familiar/pull/197), guardians can [step through matching approvals](web-client.md#compare-two-approvals) while keeping one fixed. A changed or missing selection stops navigation until the guardian chooses again.
 
 - After [#196](https://github.com/sunveda/familiar/pull/196), [two-approval comparison](web-client.md#compare-two-approvals) keeps exact selections in memory across a decision visit. Refreshing a changed pair shows the full source history still eligible. The starting row has a keyboard jump.

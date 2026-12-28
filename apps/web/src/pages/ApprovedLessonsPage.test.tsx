@@ -1351,3 +1351,105 @@ it('steps around the fixed approval in catalog order without wrapping or reading
   expect(screen.queryByText('first')).toBeNull();
   expect(calls).toEqual([endpoint(familyId), allLessons]);
 });
+
+function comparisonDecision(lesson: typeof newest, changes: Record<string, unknown> = {}) {
+  return Response.json({
+    id: lesson.jobId,
+    familyId,
+    kind: 'convert',
+    status: 'approved',
+    media: 'not_served',
+    requestedByGuardianId: 'private-guardian',
+    targetEnrollmentId: 'private-enrollment',
+    errorCode: null,
+    previewReady: false,
+    sourceRef: lesson.sourceRef,
+    createdAt: '2026-01-01T00:00:00Z',
+    updatedAt: lesson.approvedAt,
+    decisionAuditId: 'private-' + lesson.jobId,
+    catalogStatus: 'listed',
+    ...changes,
+  });
+}
+
+async function openPair(detail: (lesson: typeof newest) => Promise<Response>, multiple = false) {
+  const older = { ...earlier, sourceRef: newest.sourceRef };
+  const first = { ...older, jobId: 'first', approvedAt: '2026-10-10T01:20:00Z' };
+  const calls: string[] = [];
+  mount(async (url, init) => {
+    calls.push((init?.method ?? 'GET') + ' ' + url);
+    if (url === endpoint(familyId)) return response(familyId, [newest]);
+    if (url === allLessons) return catalog(multiple ? [newest, older, first] : [newest, older]);
+    const lesson = [newest, older, first].find((row) => url.endsWith('/jobs/' + row.jobId));
+    if (!lesson) throw Error(url);
+    return detail(lesson);
+  });
+  await clickButton('Approved lessons');
+  await clickButton('Search all approved lessons');
+  await clickButton('Compare approvals for the source of recent');
+  if (multiple) await clickButton('Compare older with the starting approval');
+  expect(calls).toHaveLength(2);
+  await clickButton('Compare enrollment and requester');
+  return calls;
+}
+
+it('compares the current decisions on demand without revealing identifiers or retaining a result on hide', async () => {
+  const hide = visibility();
+  let changes = {};
+  const calls = await openPair(async (lesson) =>
+    comparisonDecision(lesson, lesson === newest ? {} : changes),
+  );
+  await screen.findByText('Same enrollment · Requested by the same guardian');
+  changes = { targetEnrollmentId: 'private-other', requestedByGuardianId: 'private-second' };
+  await clickButton('Check both again');
+  await screen.findByText('Different enrollments · Requested by different guardians');
+  expect(document.body.textContent).not.toContain('private-');
+  expect(calls.slice(2)).toEqual(
+    ['recent', 'older', 'recent', 'older'].map(
+      (id) => 'GET /api/v1/families/family%20%2Ffirst/jobs/' + id,
+    ),
+  );
+  hide(true);
+  expect(screen.queryByText(/Different enrollments/)).toBeNull();
+  hide(false);
+  await screen.findByText('Compare enrollment and requester');
+  expect(calls).toHaveLength(7);
+});
+
+it.each([
+  { sourceRef: 'other' },
+  { updatedAt: earlier.approvedAt },
+  { catalogStatus: 'not_listed' },
+  { catalogStatus: undefined },
+  { familyId: 'other' },
+  { targetEnrollmentId: null },
+  { id: 'another' },
+])('withholds both comparisons for a stale or incomplete approval %j', async (change) => {
+  await openPair(async (lesson) => comparisonDecision(lesson, lesson === newest ? change : {}));
+  await screen.findByText(/Could not verify both approvals/);
+  expect(document.body.textContent).not.toMatch(
+    /private-|Same enrollment|Requested by the same guardian/,
+  );
+});
+
+it('ignores a late decision from the previous pair even when selected again', async () => {
+  let finish!: () => void;
+  const pending = new Promise<void>((resolve) => {
+    finish = resolve;
+  });
+  const calls = await openPair(async (lesson) => {
+    if (lesson === newest) await pending;
+    return comparisonDecision(lesson);
+  }, true);
+  await clickButton('Check both again');
+  expect(calls).toHaveLength(4);
+  await clickButton('Next match');
+  await clickButton('Previous match');
+  await act(async () => finish());
+  expect(screen.queryByText(/Same enrollment/)).toBeNull();
+  await clickButton('Compare enrollment and requester');
+  await screen.findByText(/Same enrollment/);
+  await clickButton('Hide lesson older');
+  await clickButton('Keep listed');
+  expect(screen.queryByText(/Same enrollment/)).toBeNull();
+});

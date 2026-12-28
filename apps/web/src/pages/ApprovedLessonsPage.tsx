@@ -30,6 +30,66 @@ export function ApprovedLessonsPage() {
   );
 }
 
+function CompareDecisions({
+  client,
+  first,
+  second,
+}: {
+  client: ReviewApiClient;
+  first: ApprovedLesson;
+  second: ApprovedLesson;
+}) {
+  const { t } = useI18n();
+  const [result, setResult] = useState<
+    'loading' | 'failed' | { sameEnrollment: boolean; sameRequester: boolean }
+  >();
+  async function read(lesson: ApprovedLesson) {
+    // getJob verifies family, job ID and the metadata-only response shape.
+    const job = await client.getJob(lesson.jobId);
+    if (
+      job.kind !== 'convert' ||
+      job.status !== 'approved' ||
+      job.catalogStatus !== 'listed' ||
+      job.sourceRef !== lesson.sourceRef ||
+      job.updatedAt !== lesson.approvedAt ||
+      !job.targetEnrollmentId?.trim()
+    )
+      throw new Error('Unverified approval');
+    return job;
+  }
+  async function check() {
+    if (document.hidden || result === 'loading') return;
+    setResult('loading');
+    try {
+      const [a, b] = await Promise.all([read(first), read(second)]);
+      if (!document.hidden)
+        setResult({
+          sameEnrollment: a.targetEnrollmentId === b.targetEnrollmentId,
+          sameRequester: a.requestedByGuardianId === b.requestedByGuardianId,
+        });
+    } catch {
+      if (!document.hidden) setResult('failed');
+    }
+  }
+  return (
+    <div className="approval-check">
+      <button type="button" onClick={check} aria-disabled={result === 'loading'}>
+        {t(result ? 'approved.recheckPair' : 'approved.checkPair')}
+      </button>
+      <div role="status">
+        {result === 'loading' && t('approved.readingPair')}
+        {result === 'failed' && t('approved.cannotCompare')}
+        {typeof result === 'object' && (
+          <p>
+            {t(result.sameEnrollment ? 'approved.sameEnrollment' : 'approved.otherEnrollment')} ·{' '}
+            {t(result.sameRequester ? 'approved.sameRequester' : 'approved.otherRequester')}
+          </p>
+        )}
+      </div>
+    </div>
+  );
+}
+
 function Catalog({
   client,
   heading,
@@ -366,6 +426,14 @@ function Catalog({
                 </button>
               </div>
             </>
+          )}
+          {startingApproval && visible?.length === 2 && (!search?.compareWith || paired) && (
+            <CompareDecisions
+              key={JSON.stringify(visible)}
+              client={client}
+              first={visible[0]!}
+              second={visible[1]!}
+            />
           )}
           {visible?.length && !startingApproval ? (
             <p role="status">{t('approved.startMissing')}</p>

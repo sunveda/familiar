@@ -172,6 +172,19 @@ td {
   padding: 0.6rem 0;
   border-bottom: 1px solid #ccc;
 }
+.approval-check {
+  margin-block: 12px;
+  padding: 12px;
+  background: #f1f6fa;
+  border-left: 3px solid #386285;
+}
+.approval-check [role='status']:not(:empty) {
+  margin-block-start: 8px;
+  line-height: 1.45;
+}
+.approval-check p {
+  margin: 0;
+}
 .comparison-start {
   display: block;
   width: fit-content;
