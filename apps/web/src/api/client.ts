@@ -174,7 +174,7 @@ export interface ReviewApiClient {
     selected: ConsentRecordView,
   ): Promise<{ consent: ConsentRecordView; changes?: WithdrawalChanges }>;
   listReceiptEnrollments(id: string): Promise<EnrollmentView[]>;
-  activeEnrollmentIds(): Promise<string[]>;
+  conversionTargets(): Promise<string[]>;
   findConversionReceipt(
     sourceId: string,
     targetEnrollmentId: string,
@@ -763,25 +763,31 @@ export function createReviewApiClient(opts: ClientOptions): ReviewApiClient {
         return { consent: receipt, changes };
       return { consent: receipt };
     },
-    async activeEnrollmentIds() {
-      const { body } = await request('GET', '/v1/enrollments');
-      const rows = (body as { enrollments?: EnrollmentView[] } | null)?.enrollments;
+    async conversionTargets() {
+      const { status, body } = await request('GET', '/v1/conversion-targets');
+      const scoped = body as {
+        familyId?: unknown;
+        guardianId?: unknown;
+        enrollmentIds?: unknown;
+      } | null;
+      const ids = scoped?.enrollmentIds;
       if (
-        !Array.isArray(rows) ||
-        !rows.every(
-          (row) =>
-            row &&
-            typeof row.id === 'string' &&
-            row.id.trim() &&
-            ['active', 'pending', 'revoked', 'deleted'].includes(row.status),
-        )
+        status !== 200 ||
+        scoped?.familyId !== scopedFamilyId ||
+        scoped.guardianId !== guardianId.trim() ||
+        Object.keys(scoped).length !== 3 ||
+        !Array.isArray(ids) ||
+        !ids.every(
+          (id: unknown) =>
+            typeof id === 'string' &&
+            id === id.trim() &&
+            !/[\r\n]/.test(id) &&
+            /[^\p{Z}\p{Cc}\p{Cf}]/u.test(id),
+        ) ||
+        new Set(ids).size !== ids.length
       )
         throw new ApiError(502, 'invalid_enrollment_receipt', null);
-      return rows
-        .filter(
-          (row) => row.status === 'active' && row.revokedAt === null && row.deletedAt === null,
-        )
-        .map((row) => row.id);
+      return ids as string[];
     },
     queueConversion(sourceId, targetEnrollmentId, key, expectedSourceSha256) {
       return conversionReceipt('POST', sourceId, targetEnrollmentId, key, expectedSourceSha256);

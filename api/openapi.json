@@ -506,6 +506,56 @@
         }
       }
     },
+    "/conversion-targets": {
+      "get": {
+        "operationId": "listOwnConversionTargets",
+        "summary": "Suggest only the current guardian’s enrollment IDs that pass the conversion consent check.",
+        "responses": {
+          "200": {
+            "description": "Current suggestions. Queueing still requires an explicit target and a new consent check.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["familyId", "guardianId", "enrollmentIds"],
+                  "properties": {
+                    "familyId": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "guardianId": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "enrollmentIds": {
+                      "type": "array",
+                      "uniqueItems": true,
+                      "items": {
+                        "type": "string",
+                        "minLength": 1
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "description": "Enrollment metadata is private.",
+                "schema": {
+                  "type": "string",
+                  "enum": ["private, no-store"]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/IdentityRequired"
+          }
+        }
+      }
+    },
     "/enrollments": {
       "get": {
         "operationId": "listGuardianEnrollments",

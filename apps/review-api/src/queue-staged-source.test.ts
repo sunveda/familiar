@@ -449,3 +449,65 @@ test('a decision receipt cannot publish a different lesson or a replacement cons
     1,
   );
 });
+
+test('suggestions use current conversion consent, restrict discovery and never authorize a later write', async (t) => {
+  let reads = 0;
+  const { store, base, queue } = await setup(t, async () => {
+    reads++;
+    return source;
+  });
+  async function suggestions(guardianId = consent.guardianId, familyId = consent.familyId) {
+    const response = await fetch(base + '/v1/conversion-targets', {
+      headers: { 'x-family-id': familyId, 'x-guardian-id': guardianId },
+    });
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get('cache-control'), 'private, no-store');
+    return response.json();
+  }
+  const expected = (enrollmentIds: string[]) => ({
+    familyId: consent.familyId,
+    guardianId: consent.guardianId,
+    enrollmentIds,
+  });
+  const denied = await fetch(base + '/v1/conversion-targets');
+  assert.equal(denied.status, 401);
+  assert.equal(denied.headers.get('cache-control'), 'private, no-store');
+  store.putEnrollment({ ...enrollment, id: ' parent ' });
+  store.putEnrollment({ ...enrollment, id: 'bad\nid' });
+  store.putEnrollment({ ...enrollment, id: 'stale', deletedAt: at });
+  store.putEnrollment({ ...enrollment, id: 'revoked', revokedAt: at });
+  store.putEnrollment({ ...enrollment, id: 'pending', status: 'pending' });
+  store.putEnrollment({ ...enrollment, id: 'unbound', consentRecordId: 'missing' });
+  assert.deepEqual(await suggestions(), expected(['parent']));
+  assert.deepEqual(await suggestions('requesting-parent'), {
+    familyId: 'family',
+    guardianId: 'requesting-parent',
+    enrollmentIds: [],
+  });
+  assert.deepEqual(await suggestions(consent.guardianId, 'other'), {
+    familyId: 'other',
+    guardianId: consent.guardianId,
+    enrollmentIds: [],
+  });
+  for (const change of [
+    { scopes: ['face_enrollment', 'voice_enrollment'] },
+    { revokedAt: at },
+    { guardianId: 'other' },
+    { familyId: 'other' },
+    { affirmationMethod: 'unknown' },
+  ]) {
+    store.putConsent({ ...consent, ...change } as ConsentRecord);
+    assert.deepEqual(await suggestions(), expected([]));
+  }
+  assert.equal(reads, 0);
+  assert.deepEqual(store.intendedAudits(), []);
+  assert.equal(store.listJobs('family').length, 0);
+  store.putConsent(consent);
+  assert.deepEqual(await suggestions(), expected(['parent']));
+  store.putConsent({ ...consent, revokedAt: at });
+  const deniedQueue = await queue('after-withdrawal');
+  assert.equal(deniedQueue.status, 403);
+  assert.equal(store.listJobs('family').length, 0);
+  store.putConsent(consent);
+  assert.equal((await queue('explicit-other-parent')).status, 201);
+});

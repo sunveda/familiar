@@ -462,6 +462,12 @@ test('the published guardian API contract describes the running HTTP service', a
       familyId: 'second-family',
       consentRecordId: 'outside-receipt',
     });
+    await check('/conversion-targets', '/conversion-targets', 401, {});
+    assert.deepEqual(await check('/conversion-targets', '/conversion-targets', 200), {
+      familyId: own.familyId,
+      guardianId: own.guardianId,
+      enrollmentIds: [],
+    });
     await check('/enrollments', '/enrollments', 401, {});
     await check('/enrollments/{id}', enrollmentPath, 401, {});
     assert.deepEqual(await check('/enrollments', '/enrollments', 200), { enrollments: [visible] });

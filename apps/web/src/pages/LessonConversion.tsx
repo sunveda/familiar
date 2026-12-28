@@ -166,6 +166,7 @@ function ConversionForm({
   const active = useRef(false);
   const generation = useRef(0);
   const [visit, setVisit] = useState<number | null>(null);
+  const targetField = useRef<HTMLInputElement>(null);
   const [suggestions, setSuggestions] = useState<string[]>();
   const [listFailed, setListFailed] = useState(false);
   const [sending, setSending] = useState(false);
@@ -196,7 +197,7 @@ function ConversionForm({
     setListFailed(false);
     if (visit === null || attempt) return;
     let current = true;
-    client.activeEnrollmentIds().then(
+    client.conversionTargets().then(
       (ids) => {
         if (current && visit === generation.current) setSuggestions(ids);
       },
@@ -317,6 +318,7 @@ function ConversionForm({
             <label>
               {t('sources.target')}
               <input
+                ref={targetField}
                 list={id}
                 value={target}
                 onChange={(e) => {
@@ -336,6 +338,34 @@ function ConversionForm({
             <p id={id + '-hint'}>{t('sources.targetHint')}</p>
             {!!visit && !attempt && !choice && <p role="status">{t('sources.targetExpired')}</p>}
             {listFailed && <p role="status">{t('sources.targetUnavailable')}</p>}
+            {visit !== null &&
+              !attempt &&
+              suggestions &&
+              (suggestions.length ? (
+                <details>
+                  <summary>{t('sources.myTargets', { count: suggestions.length })}</summary>
+                  <ul className="review-list">
+                    {suggestions.map((item) => (
+                      <li key={item}>
+                        <button
+                          type="button"
+                          disabled={disabled || sending}
+                          onClick={() => {
+                            if (!active.current || visit !== generation.current || busy.current)
+                              return;
+                            setChoice(item);
+                            targetField.current?.focus();
+                          }}
+                        >
+                          {t('sources.chooseTarget', { id: item })}
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                </details>
+              ) : (
+                <p role="status">{t('sources.noTargets')}</p>
+              ))}
             {error && <p role="alert">{errorMessage(error.cause, t)}</p>}
             {attempt && !sending && (
               <>
