@@ -62,6 +62,8 @@ If a decision response describes a different job, the browser hides the receipt 
 
 ### Find jobs for one source or enrollment
 
+In a full list, **Jump to results** after **Show jobs** moves focus to the count of matching jobs. The total covers the selected list before filters. Press Tab for the first matching job or Shift+Tab for **Back to filters**. Returning keeps your search, order and filter choices. Neither shortcut opens a job or requests a preview. The paginated pending queue omits these shortcuts because only one page is loaded.
+
 Choose **Exact source reference** in the full pending search, queued lessons or either history list. For example, selecting `library:sample` excludes `library:sample-2` and `library:Sample`. To narrow the list to one parent enrollment as well, set both selectors. **Open next match** uses the same filters. If the last matching row disappears on refresh, choose **All references** to see other sources. Switching queues or closing the pending search resets the selection.
 
 In the full pending search and queued lessons, choose **Oldest first** to start with the earliest request or **Newest first** to check recent requests. **Original order** restores the order received from the service. Past decisions and stopped conversions sort by the last status update and start with the newest. Equal instants use ascending job ID in either direction. Sorting stays local, including for **Open next match**. Returning from a job or clearing filters keeps the selected order. Switching queues or closing pending search restores the default.

@@ -95,6 +95,7 @@ function Queue({
   const navigation = useContext(ReviewNavigation);
   const [error, setError] = useState<{ cause: unknown }>();
   const filter = useRef<HTMLSelectElement>(null);
+  const results = useRef<HTMLHeadingElement>(null);
   const search = useRef<HTMLInputElement>(null);
   const returningJob = useRef<string | null>(null);
   const jobButton = useRef<HTMLButtonElement>(null);
@@ -281,6 +282,10 @@ function Queue({
       </label>
     );
   }
+  const counts =
+    !paged && !error && !range.invalid && visible?.length && candidates
+      ? { count: visible.length, total: candidates.length }
+      : null;
   function emptyLabel() {
     const filtered = query || range.active || enrollment || source || requester;
     if (searchPending && filtered) return 'review.noPendingMatch' as const;
@@ -313,6 +318,11 @@ function Queue({
           <option value="stopped">{t('review.stopped')}</option>
         </select>
       </label>
+      {counts && (
+        <button type="button" onClick={() => results.current?.focus()}>
+          {t('review.jumpResults', counts)}
+        </button>
+      )}
       {readOnly && (
         <label>
           {t(view === 'stopped' ? 'review.outcome' : 'review.decisionOutcome')}
@@ -423,6 +433,16 @@ function Queue({
             {t('review.clearFilters')}
           </button>
         )}
+      {counts && (
+        <div className="review-results">
+          <button type="button" onClick={() => filter.current?.focus()}>
+            {t('review.backFilters')}
+          </button>
+          <h3 ref={results} tabIndex={-1} aria-live="polite" aria-atomic="true">
+            {t('review.showing', counts)}
+          </h3>
+        </div>
+      )}
       {error ? (
         <p className="err" role="alert">
           {errorMessage(error.cause, t)}

@@ -31,6 +31,8 @@ Repo: https://github.com/sunveda/familiar
 
 ## Current status (2026-12-28)
 
+- After [#165](https://github.com/sunveda/familiar/pull/165), [complete review lists](web-client.md#find-jobs-for-one-source-or-enrollment) show how many jobs match and let guardians skip the filters or return to them. These controls operate on the loaded family metadata only.
+
 - After [#164](https://github.com/sunveda/familiar/pull/164), [full review lists](web-client.md#find-jobs-for-one-source-or-enrollment) can show the oldest or newest requests and status updates first. Pending decisions use the next filtered job in the chosen order. The paged queue retains server ordering.
 
 - After [#163](https://github.com/sunveda/familiar/pull/163), guardians can [clear all review filters](web-client.md#review-a-synthetic-job) in one action, including an invalid date range or a previously selected requester who no longer has a matching job. This stays in the current list and makes no network requests.
