@@ -31,6 +31,8 @@ Repo: https://github.com/sunveda/familiar
 
 ## Current status (2026-12-28)
 
+- After [#172](https://github.com/sunveda/familiar/pull/172), guardians can [review linked enrollment warnings](web-client.md#review-linked-enrollment-warnings) across an entire receipt and then resume their previous filters. The view uses existing metadata only.
+
 - After [#171](https://github.com/sunveda/familiar/pull/171), [consent history](web-client.md#inspect-consent-and-linked-enrollments) opens an owned receipt by exact ID from any page. Returning restores the filter, cursor and keyboard focus. Hiding the list clears an unsubmitted ID.
 
 - After [#170](https://github.com/sunveda/familiar/pull/170), guardians can [reload an unavailable policy](web-client.md#grant-consent-in-the-local-demo) before selecting purposes. Pending or partial grant replies keep the original selection and retry key.

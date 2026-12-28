@@ -275,6 +275,10 @@ export const en = {
   'consent.checkRemoval':
     'Revocation or deletion details are missing or inconsistent. Refresh to check this enrollment.',
   'consent.enrollmentDeleted': 'Deleted on',
+  'consent.warningsOnly': 'Show all enrollments with warnings ({count})',
+  'consent.warningTypes':
+    'Includes unknown types, unverified statuses and conflicting dates across this receipt. Other filters pause while this is selected.',
+  'consent.noWarnings': 'No linked enrollments have these warnings.',
   'consent.typeFilter': 'Filter by enrollment type',
   'consent.allTypes': 'All types ({count})',
   'consent.onlyVoice': 'Voice only ({count})',
@@ -778,6 +782,10 @@ export const ja: Record<MessageKey, string> = {
   'consent.checkRemoval':
     '取り消しまたは削除の記録に不足や矛盾があります。「再読み込み」で登録内容を確認してください。',
   'consent.enrollmentDeleted': '削除日時',
+  'consent.warningsOnly': '注意が必要な登録のみを表示（{count}件）',
+  'consent.warningTypes':
+    'この同意記録のうち、種類が不明、状態が未確認、または日付に矛盾がある登録を表示します。選択中は他の絞り込みを一時停止します。',
+  'consent.noWarnings': '該当する注意事項のある登録はありません。',
   'consent.typeFilter': '登録の種類で絞り込む',
   'consent.allTypes': 'すべての種類（{count}件）',
   'consent.onlyVoice': '音声のみ（{count}件）',
