@@ -1365,45 +1365,56 @@ describe('prepare a queued demo for guardian review', () => {
     expect(previews).toBe(1);
   });
 
-  it.each(['lost', 'mismatched', 'refused'])(
-    'recovers the current status after a %s preparation response',
-    async (result) => {
-      let writes = 0;
-      let previews = 0;
-      mount(async (url, init) => {
-        if (url === pendingPath) return json({ familyId: 'family', jobs: [], nextCursor: null });
-        if (url === queuePath) return json({ familyId: 'family', jobs: [queued] });
-        if (init?.method === 'POST') {
-          writes++;
-          if (result === 'lost') throw Error('lost response');
-          if (result === 'mismatched')
-            return json({ job: { ...ready, targetEnrollmentId: 'other' } });
-          return json({ error: 'convert_refused' }, 403);
-        }
-        if (url.endsWith('/preview')) {
-          previews++;
-          throw Error(url);
-        }
-        return json(
-          writes ? { ...queued, status: 'cancelled', canPrepareDemoReview: undefined } : queued,
-        );
-      });
-      await openQueued();
-      await userEvent.click(await screen.findByRole('button', { name: 'Prepare demo for review' }));
-      await screen.findByRole('alert');
-      expect(
-        screen.queryByRole('button', { name: 'Prepare demo for review' }),
-      ).not.toBeInTheDocument();
-      await userEvent.click(screen.getByRole('button', { name: 'Refresh status' }));
-      await screen.findByText('Cancelled');
-      expect(screen.queryByRole('button', { name: 'Approve demo job' })).not.toBeInTheDocument();
-      expect(
-        screen.queryByRole('button', { name: 'Prepare demo for review' }),
-      ).not.toBeInTheDocument();
-      expect(writes).toBe(1);
-      expect(previews).toBe(0);
-    },
-  );
+  it.each([
+    'lost',
+    'mismatched',
+    'requester',
+    'creation',
+    'invalid time',
+    'extra field',
+    'refused',
+  ])('recovers the current status after a preparation error (%s)', async (result) => {
+    let writes = 0;
+    let previews = 0;
+    mount(async (url, init) => {
+      if (url === pendingPath) return json({ familyId: 'family', jobs: [], nextCursor: null });
+      if (url === queuePath) return json({ familyId: 'family', jobs: [queued] });
+      if (init?.method === 'POST') {
+        writes++;
+        if (result === 'lost') throw Error('lost response');
+        if (result === 'mismatched')
+          return json({ job: { ...ready, targetEnrollmentId: 'other' } });
+        if (result === 'requester')
+          return json({ job: { ...ready, requestedByGuardianId: 'other' } });
+        if (result === 'creation')
+          return json({ job: { ...ready, createdAt: '2026-11-28T01:15:00Z' } });
+        if (result === 'invalid time') return json({ job: { ...ready, updatedAt: 'unknown' } });
+        if (result === 'extra field') return json({ job: { ...ready, unexpected: 'other' } });
+        return json({ error: 'convert_refused' }, 403);
+      }
+      if (url.endsWith('/preview')) {
+        previews++;
+        throw Error(url);
+      }
+      return json(
+        writes ? { ...queued, status: 'cancelled', canPrepareDemoReview: undefined } : queued,
+      );
+    });
+    await openQueued();
+    await userEvent.click(await screen.findByRole('button', { name: 'Prepare demo for review' }));
+    await screen.findByRole('alert');
+    expect(
+      screen.queryByRole('button', { name: 'Prepare demo for review' }),
+    ).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Refresh status' }));
+    await screen.findByText('Cancelled');
+    expect(screen.queryByRole('button', { name: 'Approve demo job' })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: 'Prepare demo for review' }),
+    ).not.toBeInTheDocument();
+    expect(writes).toBe(1);
+    expect(previews).toBe(0);
+  });
 });
 
 describe('recorded job activity', () => {

@@ -1,3 +1,4 @@
+import { sameJobIdentity } from '../../../../packages/shared/src/review-selection';
 import { fullFormats } from 'ajv-formats/dist/formats.js';
 import { isExternalSourceRef } from '../../../../packages/shared/src/source-ref';
 import {
@@ -817,20 +818,15 @@ export function createReviewApiClient(opts: ClientOptions): ReviewApiClient {
         'POST',
         '/families/' + enc(familyId.trim()) + '/jobs/' + enc(selected.id) + '/prepare-demo-review',
       );
-      const job = (body as { job?: GuardianJobView } | null)?.job;
+      const code = 'invalid_preparation_receipt';
+      const job = readJob((body as { job?: unknown } | null)?.job, selected.id, code);
       if (
         status !== 200 ||
-        !job ||
-        job.id !== selected.id ||
-        job.familyId !== familyId.trim() ||
         job.kind !== 'convert' ||
         job.status !== 'needs_review' ||
-        job.previewReady !== true ||
-        job.media !== 'not_served' ||
-        job.sourceRef !== selected.sourceRef ||
-        job.targetEnrollmentId !== selected.targetEnrollmentId
+        !sameJobIdentity(selected, job)
       )
-        throw new ApiError(502, 'invalid_preparation_receipt', null);
+        throw new ApiError(502, code, null);
     },
     approveJob(id, key, reviewedSha256) {
       return decideJob(id, 'approve', key, reviewedSha256);

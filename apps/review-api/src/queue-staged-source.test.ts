@@ -328,6 +328,13 @@ test('preparation authenticates, scopes the family, requires an empty body and c
   assert.equal((await post('family', 'legacy')).status, 404);
   store.putJob({ ...queued, sourceRef: 'library:different' });
   assert.equal((await post('family', jobId)).status, 404);
+  const replaced = { ...queued, createdAt: '2001-01-01T00:00:00Z' };
+  store.putJob(replaced);
+  const detail = await fetch(base + '/jobs/' + jobId, { headers });
+  assert.equal(detail.status, 200);
+  assert.equal(Object.hasOwn(await detail.json(), 'canPrepareDemoReview'), false);
+  assert.equal((await post('family', jobId)).status, 404);
+  assert.deepEqual(store.getJob(jobId), replaced);
   store.putJob(queued);
   for (const status of ['running', 'cancelled', 'rejected', 'approved', 'failed'] as const) {
     store.putJob({ ...queued, status });
