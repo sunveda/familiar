@@ -47,6 +47,8 @@ interface LessonBinding {
 export interface ReviewStore {
   readonly artifacts: CleanupAdapter | undefined;
   readonly syntheticSamples: Pick<EnrollmentArtifactStore, 'put'> | undefined;
+  suspendFamily(familyId: FamilyId): void;
+  isFamilySuspended(familyId: FamilyId): boolean;
   listJobs(familyId: FamilyId): Job[];
   getJob(jobId: JobId): Job | undefined;
   watchPreparation(
@@ -92,6 +94,7 @@ export function createMemoryStore(
   const demo = storage && 'syntheticSamples' in storage ? storage : undefined;
   const artifacts = storage && 'syntheticSamples' in storage ? storage.syntheticSamples : storage;
   const auditLog = demo?.auditLog ?? createAuditLog();
+  const suspended = new Set<FamilyId>();
   const jobs = new Map<JobId, Job>();
   const enrollments = new Map<EnrollmentId, Enrollment>();
   const consents = new Map<ConsentRecordId, ConsentRecord>();
@@ -133,6 +136,13 @@ export function createMemoryStore(
     syntheticSamples: demo?.syntheticSamples,
     auditLog,
     conversionReceipts,
+    suspendFamily(familyId) {
+      suspended.add(familyId);
+      for (const watch of [...watches]) {
+        if (jobs.get(watch.jobId)?.familyId === familyId) watch.controller.abort();
+      }
+    },
+    isFamilySuspended: (familyId) => suspended.has(familyId),
     queueRetrySeconds(familyId) {
       const now = nowMs();
       const times = recent(familyId, now);

@@ -31,6 +31,8 @@ Repo: https://github.com/sunveda/familiar
 
 ## Current status (2026-12-28)
 
+- After [#183](https://github.com/sunveda/familiar/pull/183), the review demo has an opt-in [operator suspension exercise](../apps/review-api/README.md#suspend-the-demo-family). Local suspension blocks new work and hides approvals while preserving guardian withdrawal and removal controls.
+
 - After [#182](https://github.com/sunveda/familiar/pull/182), guardians can [check affected lessons](web-client.md#revoke-one-enrollment) before revoking or deleting one enrollment. The read is optional and excludes sibling enrollments.
 
 - After [#181](https://github.com/sunveda/familiar/pull/181), cancelling a queued lesson or withdrawing consent [interrupts active local workers](../apps/review-api/README.md#local-preparation-worker). An interrupted attempt cannot publish even if its records are restored.

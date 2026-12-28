@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Familiar local guardian API",
-    "version": "1.18.0",
+    "version": "1.19.0",
     "description": "Synthetic local review service. The two demo headers are claimed identifiers. Production guardian authentication is pending."
   },
   "servers": [
@@ -208,6 +208,19 @@
           },
           "401": {
             "$ref": "#/components/responses/IdentityRequired"
+          },
+          "403": {
+            "description": "New grants are blocked while the family is suspended.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["error"],
+                  "properties": { "error": { "const": "family_suspended" } },
+                  "additionalProperties": false
+                }
+              }
+            }
           },
           "409": {
             "description": "The key already identifies a different grant.",
@@ -847,7 +860,7 @@
             "$ref": "#/components/responses/IdentityRequired"
           },
           "403": {
-            "description": "The receipt lacks explicit consent for both enrollment scopes.",
+            "description": "The receipt lacks explicit consent for both enrollment scopes. The family may also be suspended.",
             "content": {
               "application/json": {
                 "schema": {
@@ -856,7 +869,7 @@
                   "properties": {
                     "error": {
                       "type": "string",
-                      "enum": ["insufficient_consent"]
+                      "enum": ["insufficient_consent", "family_suspended"]
                     }
                   },
                   "additionalProperties": false
@@ -1361,7 +1374,7 @@
             }
           },
           "403": {
-            "description": "The bound demo consent is missing, mismatched or insufficient.",
+            "description": "The bound demo consent is missing, mismatched or insufficient. The family may also be suspended.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1370,7 +1383,7 @@
                   "properties": {
                     "error": {
                       "type": "string",
-                      "enum": ["insufficient_consent"]
+                      "enum": ["insufficient_consent", "family_suspended"]
                     }
                   },
                   "additionalProperties": false
@@ -1485,7 +1498,7 @@
             "$ref": "#/components/responses/IdentityRequired"
           },
           "403": {
-            "description": "The selected enrollment or its consent does not permit this conversion.",
+            "description": "The selected enrollment or its consent does not permit this conversion. The family may also be suspended.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1494,7 +1507,7 @@
                   "properties": {
                     "error": {
                       "type": "string",
-                      "enum": ["convert_refused"]
+                      "enum": ["convert_refused", "family_suspended"]
                     }
                   },
                   "additionalProperties": false
@@ -1938,7 +1951,7 @@
             "$ref": "#/components/responses/IdentityRequired"
           },
           "403": {
-            "description": "The claimed family differs from the path or the current enrollment and consent cannot authorize preparation.",
+            "description": "The claimed family differs from the path or the current enrollment and consent cannot authorize preparation. The family may also be suspended.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1946,7 +1959,7 @@
                   "properties": {
                     "error": {
                       "type": "string",
-                      "enum": ["wrong_family", "convert_refused"]
+                      "enum": ["wrong_family", "convert_refused", "family_suspended"]
                     }
                   },
                   "required": ["error"],
@@ -2767,7 +2780,7 @@
             "$ref": "#/components/responses/IdentityRequired"
           },
           "403": {
-            "description": "The family path does not match or the approval was refused after a consent change.",
+            "description": "The family path does not match or the approval was refused after a consent change. The family may also be suspended.",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -2782,7 +2795,7 @@
                   "properties": {
                     "error": {
                       "type": "string",
-                      "enum": ["wrong_family", "convert_refused"]
+                      "enum": ["wrong_family", "convert_refused", "family_suspended"]
                     }
                   },
                   "required": ["error"],

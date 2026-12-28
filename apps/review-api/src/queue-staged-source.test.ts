@@ -878,3 +878,111 @@ test('a synchronous worker error releases its watch and allows retry', async (t)
     [false, false],
   );
 });
+
+test('a local suspension interrupts only the affected family and still allows cancellation', async (t) => {
+  const { store, queue, base } = await setup(t, async () => source);
+  const { jobId } = await (await queue('active')).json();
+  let finish!: (success: boolean) => void;
+  let interrupted = false;
+  const prepare = createReviewPreparation(store, (_job, _enrollment, _receipt, _allow, signal) => {
+    signal?.addEventListener('abort', () => {
+      interrupted = true;
+    });
+    return new Promise<boolean>((resolve) => {
+      finish = resolve;
+    });
+  });
+  const pending = prepare(jobId, reviewer);
+  store.suspendFamily('unrelated');
+  assert.equal(interrupted, false);
+  store.suspendFamily('family');
+  store.suspendFamily('family');
+  assert.equal(interrupted, true);
+  finish(true);
+  assert.deepEqual(await pending, { ok: false, status: 403, error: 'family_suspended' });
+  const headers = { 'x-family-id': 'family', 'x-guardian-id': 'requesting-parent' };
+  const response = await fetch(base + '/v1/families/family/review-summary', { headers });
+  assert.equal((await response.json()).readyToPrepare, 0);
+  assert.equal(store.getJob(jobId)?.status, 'queued');
+  assert.equal(
+    (await fetch(base + '/families/family/jobs/' + jobId + '/cancel', { method: 'POST', headers }))
+      .status,
+    200,
+  );
+  assert.equal(store.getJob(jobId)?.status, 'cancelled');
+});
+
+test('a suspension while the source loads prevents queue publication and later lookup', async (t) => {
+  let reads = 0;
+  const { store, queue } = await setup(t, async () => {
+    reads++;
+    store.suspendFamily('family');
+    return source;
+  });
+  for (const key of ['loading', 'again']) {
+    const response = await queue(key);
+    assert.equal(response.status, 403);
+    assert.deepEqual(await response.json(), { error: 'family_suspended' });
+  }
+  assert.equal(reads, 1);
+  assert.equal(store.conversionReceipts.size, 0);
+  assert.equal(store.listJobs('family').length, 0);
+});
+
+test('suspension hides eligible approvals and preserves decisions without replaying approval', async (t) => {
+  const { store, jobId, prepare, approve, catalog } = await stagedReview(t);
+  assert.equal((await prepare()).status, 200);
+  assert.equal((await approve()).status, 200);
+  store.suspendFamily('another');
+  assert.equal((await catalog()).length, 1);
+  const events = store.listAuditsByJob(jobId);
+  store.suspendFamily('family');
+  assert.deepEqual(await catalog(), []);
+  assert.equal((await approve()).status, 403);
+  assert.equal(store.getJob(jobId)?.status, 'approved');
+  assert.deepEqual(store.listAuditsByJob(jobId), events);
+});
+
+test('a suspended family can still refuse work, withdraw and delete without granting or activating', async (t) => {
+  const { store, base, queue } = await setup(t, async () => source);
+  const { jobId } = await (await queue('awaiting')).json();
+  assert.ok((await createReviewPreparation(store)(jobId, reviewer)).ok);
+  const headers = {
+    'x-family-id': 'family',
+    'x-guardian-id': consent.guardianId,
+    'idempotency-key': 'demo-only',
+    'content-type': 'application/json',
+  };
+  function post(path: string, body?: string) {
+    return fetch(base + path, { method: 'POST', headers, body });
+  }
+  const targets = async () =>
+    (await (await fetch(base + '/v1/conversion-targets', { headers })).json()).enrollmentIds;
+  assert.deepEqual(await targets(), [enrollment.id]);
+  store.suspendFamily('family');
+  assert.deepEqual(await targets(), []);
+  const grant = JSON.stringify({
+    affirmed: true,
+    policyVersion: 'demo-only',
+    scopes: ['voice_enrollment'],
+  });
+  for (const path of [
+    '/v1/consents',
+    '/consents',
+    '/v1/consents/consent/enrollments',
+    '/consents/consent/enrollments',
+    '/v1/enrollments/parent/activate-sample',
+    '/v1/families/family/jobs/' + jobId + '/approve',
+    '/jobs/' + jobId + '/approve',
+    '/families/family/jobs/' + jobId + '/prepare-demo-review',
+  ]) {
+    const response = await post(path, path.endsWith('/consents') ? grant : undefined);
+    assert.equal(response.status, 403, path);
+    assert.deepEqual((await response.json()).error, 'family_suspended', path);
+  }
+  assert.equal(store.getJob(jobId)?.status, 'needs_review');
+  assert.equal((await post('/v1/families/family/jobs/' + jobId + '/reject')).status, 200);
+  assert.equal((await post('/v1/consents/consent/revoke')).status, 200);
+  assert.equal((await post('/v1/enrollments/parent/delete')).status, 200);
+  assert.equal(store.getEnrollment('parent')?.status, 'deleted');
+});

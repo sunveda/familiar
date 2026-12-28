@@ -76,7 +76,7 @@ Goal: any Familiar output is identifiable as AI-altered. Proposed: C2PA Content 
 ## 9. Incident and revocation runbook (outline, planned)
 
 1. **Guardian revoke/delete request:** call revoke then delete (`POST /enrollments/:id/revoke`, `/delete`). Verify `convertJobMayRun` is false; cancel queued/running jobs targeting the enrollment; delete artifact bytes and key; record audit event; confirm no worker holds a cache.
-2. **Suspected consent abuse / impersonation:** suspend family (`FamilyStatus: suspended`, enforcement planned), revoke affected enrollments, preserve metadata-only audit evidence, notify guardians per counsel guidance **[placeholder]**.
+2. **Suspected consent abuse / impersonation:** suspend family ([local review exercise](../apps/review-api/README.md#suspend-the-demo-family), production enforcement planned), revoke affected enrollments, preserve metadata-only audit evidence, notify guardians per counsel guidance **[placeholder]**.
 3. **Biometric/secret committed to git** (per [SECURITY.md](../SECURITY.md)): rotate secrets, purge history, delete local copies, record the incident.
 4. **Leaked output:** identify via provenance mark/hash log, revoke signed URLs, notify per counsel **[placeholder]**.
 5. **Post-incident:** add a fail-closed regression test before closing.

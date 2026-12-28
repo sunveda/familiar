@@ -103,6 +103,7 @@ export async function queueStagedSource(
       ? { status: 201, body: prior }
       : failure(409, 'idempotency_conflict');
   }
+  if (store.isFamilySuspended(ctx.familyId)) return failure(403, 'family_suspended');
   const prior = store.conversionReceipts.get(receiptKey);
   if (prior) return replay(prior);
   if (!lookup) return failure(503, 'ingest_unavailable');
@@ -111,6 +112,7 @@ export async function queueStagedSource(
 
   // Source lookup yields to other requests. Check for a winning retry and
   // read consent here so a revocation during that lookup takes effect.
+  if (store.isFamilySuspended(ctx.familyId)) return failure(403, 'family_suspended');
   const concurrent = store.conversionReceipts.get(receiptKey);
   if (concurrent) return replay(concurrent);
   if (source === unavailable) return failure(503, 'ingest_unavailable');

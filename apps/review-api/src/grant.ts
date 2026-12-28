@@ -55,6 +55,8 @@ export async function grantFromRequest(req: IncomingMessage, ctx: AuthContext, s
 
   const selected = new Set(body.scopes);
   const scopes = allowedScopes.filter((scope) => selected.has(scope));
+  if (store.isFamilySuspended(ctx.familyId))
+    return { status: 403, body: { error: 'family_suspended' } };
   const existing = store.getConsent(id);
   if (existing) {
     if (

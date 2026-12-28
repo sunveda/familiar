@@ -531,6 +531,8 @@ export const en = {
     'Consent was withdrawn. Refresh the receipt to see the current enrollment status.',
   'error.generic': 'Something went wrong ({code}).',
   'error.missing_auth_headers': 'Set a family id and guardian id in Dev settings.',
+  'error.family_suspended':
+    'Family activity is suspended. You can still withdraw consent or remove an enrollment.',
   'error.wrong_family': 'That belongs to a different family. Request refused.',
   'error.network_error': 'Cannot reach the API.',
 } as const;
@@ -1063,6 +1065,8 @@ export const ja: Record<MessageKey, string> = {
     '同意は撤回されています。同意記録を更新して登録の状態を確認してください。',
   'error.generic': 'エラーが発生しました（{code}）。',
   'error.missing_auth_headers': '開発設定で家族IDと保護者IDを設定してください。',
+  'error.family_suspended':
+    'この家族の利用は停止中です。同意の撤回や登録の削除は引き続き行えます。',
   'error.wrong_family': '別の家族のデータです。リクエストは拒否されました。',
   'error.network_error': 'APIに接続できません。',
 };

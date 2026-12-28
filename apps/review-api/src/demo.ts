@@ -1,6 +1,7 @@
 /** Local, process-lifetime guardian review demo. All records are synthetic. */
 import { createDemoHistory } from './demo-history';
 import { createServer } from 'node:http';
+import { createInterface } from 'node:readline';
 import {
   createInMemoryArtifactStore,
   type ConsentRecord,
@@ -76,6 +77,16 @@ if (activated.status !== 200) throw new Error('Synthetic enrollment setup failed
 const server = createServer(
   createRouter(store, localIngestLookup(process.env.FAMILIAR_INGEST_PORT)),
 );
+// Local operator exercise only. Never accept this command through the stub HTTP identity.
+if (process.argv.includes('--operator')) {
+  const commands = createInterface({ input: process.stdin, terminal: false });
+  commands.on('line', (line) => {
+    if (line !== 'suspend demo-family') return;
+    store.suspendFamily(consent.familyId);
+    console.log('Demo family suspended until restart.');
+  });
+  server.once('close', () => commands.close());
+}
 server.once('close', close);
 server.listen(Number(process.env.REVIEW_API_PORT ?? 3000), '127.0.0.1', () => {
   const address = server.address();

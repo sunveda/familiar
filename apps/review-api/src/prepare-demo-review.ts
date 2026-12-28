@@ -22,6 +22,7 @@ export function conversionProfile(store: ReviewStore, targetId: string | null) {
 }
 
 export function currentLessonConsent(store: ReviewStore, job: Job): boolean {
+  if (store.isFamilySuspended(job.familyId)) return false;
   const { enrollment, consent } = conversionProfile(store, job.targetEnrollmentId);
   if (!enrollment || !consent || !convertJobMayRun(job, enrollment, consent)) return false;
   const original = store.queuedBinding(job.id);
@@ -97,6 +98,8 @@ function check(store: ReviewStore, jobId: string, ctx: AuthContext): Preparation
     return { ok: false, status: 404, error: 'not_found' };
   if (job.status !== 'queued' && job.status !== 'needs_review')
     return { ok: false, status: 409, error: 'illegal_job_status' };
+  if (store.isFamilySuspended(job.familyId))
+    return { ok: false, status: 403, error: 'family_suspended' };
   if (!currentLessonConsent(store, job)) {
     refuseChangedLesson(store, job, ctx.guardianId, new Date().toISOString());
     return { ok: false, status: 403, error: 'convert_refused' };

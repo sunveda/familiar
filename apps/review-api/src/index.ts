@@ -72,6 +72,7 @@ function statusForFlowError(code: string): number {
       return 404;
     case 'artifact_cleanup_failed':
       return 503;
+    case 'family_suspended':
     case 'convert_refused':
     case 'wrong_family':
       return 403;
@@ -133,6 +134,8 @@ function sendDecision(
   const versioned = route === 'family';
   const fail = (status: number, error: string) =>
     json(res, status, versioned ? { error } : { error, jobId });
+  if (decision === 'approve' && store.isFamilySuspended(ctx.familyId))
+    return fail(403, 'family_suspended');
   let receiptKey: string | undefined;
   const selections = req.headersDistinct['x-reviewed-job-sha256'];
   const expected = selections?.[0];
@@ -226,6 +229,10 @@ export function createRouter(
       // explicit choice, which may also belong to another parent in this family.
       const { familyId, guardianId } = ctx;
       const enrollmentIds: string[] = [];
+      if (store.isFamilySuspended(familyId)) {
+        json(res, 200, { familyId, guardianId, enrollmentIds });
+        return;
+      }
       for (const { id } of store.listGuardianEnrollments(familyId, guardianId)) {
         // A trimmed ID would select a different enrollment on submission.
         if (typeof id !== 'string' || !id || id !== id.trim() || /[\r\n]/.test(id)) continue;
