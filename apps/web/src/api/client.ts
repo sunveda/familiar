@@ -282,16 +282,29 @@ export function createStubRequest(opts: ClientOptions) {
   };
 }
 
-// Withdrawal and activation both rely on the grant selected before the write.
-// The receipt reader has already checked the family and the requesting guardian.
-export function sameConsentGrant(receipt: ConsentRecordView, selected: ConsentRecordView) {
-  return (
+// The receipt reader validates the household, guardian and distinct scopes.
+// Retain only changed fields for the warning, never the entire earlier receipt.
+export function consentGrantChanges(receipt: ConsentRecordView, selected: ConsentRecordView) {
+  const added = receipt.scopes.filter((scope) => !selected.scopes.includes(scope));
+  const removed = selected.scopes.filter((scope) => !receipt.scopes.includes(scope));
+  const policy = receipt.policyVersion === selected.policyVersion ? null : selected.policyVersion;
+  const grantedAt = sameRecordedInstant(receipt.grantedAt, selected.grantedAt)
+    ? null
+    : selected.grantedAt;
+  if (
     receipt.id === selected.id &&
-    sameRecordedInstant(receipt.grantedAt, selected.grantedAt) &&
-    receipt.policyVersion === selected.policyVersion &&
+    policy === null &&
+    grantedAt === null &&
     receipt.scopes.length === selected.scopes.length &&
-    selected.scopes.every((scope) => receipt.scopes.includes(scope))
-  );
+    !added.length &&
+    !removed.length
+  )
+    return null;
+  return { added, removed, policy, grantedAt };
+}
+
+export function sameConsentGrant(receipt: ConsentRecordView, selected: ConsentRecordView) {
+  return consentGrantChanges(receipt, selected) === null;
 }
 
 export function createReviewApiClient(opts: ClientOptions): ReviewApiClient {

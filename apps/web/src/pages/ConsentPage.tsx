@@ -6,7 +6,7 @@ import {
   enrollmentDatesConflict,
   matchesConfirmedTime,
   matchesEnrollment,
-  sameConsentGrant,
+  consentGrantChanges,
   type ReviewApiClient,
   type ReceiptAnchor,
   type WithdrawalChanges,
@@ -290,8 +290,8 @@ type Result =
   | {
       consent: ConsentRecordView;
       enrollments?: EnrollmentView[] | null;
-      activationGrantChanged?: boolean;
-      startGrantChanged?: boolean;
+      activationGrantChanged?: ReturnType<typeof consentGrantChanges>;
+      startGrantChanged?: ReturnType<typeof consentGrantChanges>;
       changes?: WithdrawalChanges;
       estimate?: Pick<WithdrawalPreview, 'enrollments' | 'conversions'>;
     }
@@ -505,6 +505,7 @@ function ReceiptResults({
   const visible = warningsOnly
     ? warnings
     : byDeletion?.filter((item) => matchesType(item, typeFilter));
+  const difference = result.startGrantChanged ?? result.activationGrantChanged;
   if (operation)
     return (
       <EnrollmentAction
@@ -521,7 +522,7 @@ function ReceiptResults({
           if (!details || !item || !matchesEnrollment(operation, item)) return false;
           if (operation.action === 'activate') {
             if (item.status === 'pending' || item.modality !== operation.modality) return false;
-            const activationGrantChanged = !sameConsentGrant(details.consent, consent);
+            const activationGrantChanged = consentGrantChanges(details.consent, consent);
             setResult({ ...details, activationGrantChanged });
             setCompleted(
               !activationGrantChanged &&
@@ -557,7 +558,7 @@ function ReceiptResults({
         setSubmitting={setSubmitting}
         cancel={() => setStarting(false)}
         complete={(details, enrollmentId) => {
-          const startGrantChanged = !sameConsentGrant(details.consent, consent);
+          const startGrantChanged = consentGrantChanges(details.consent, consent);
           setResult({ ...details, startGrantChanged });
           setTypeFilter('all');
           setWarningsOnly(false);
@@ -578,14 +579,39 @@ function ReceiptResults({
         <dt>{t('consent.scopes')}</dt>
         <dd>{consent.scopes.map((scope) => t(`consent.${scope}`)).join(' · ')}</dd>
       </dl>
-      {(result.startGrantChanged || result.activationGrantChanged) && (
-        <p role="alert" tabIndex={-1} ref={focusControl}>
+      {difference && (
+        <div role="alert" tabIndex={-1} ref={focusControl}>
           {t(
             result.startGrantChanged
               ? 'consent.startGrantChanged'
               : 'consent.activationGrantChanged',
           )}
-        </p>
+          <ul>
+            {difference.policy !== null && (
+              <li>
+                {t('consent.priorPolicy')} · {difference.policy}
+              </li>
+            )}
+            {difference.grantedAt !== null && (
+              <li>
+                {t('consent.priorGranted')} ·{' '}
+                <time dateTime={difference.grantedAt}>{difference.grantedAt}</time>
+              </li>
+            )}
+            {difference.added.length > 0 && (
+              <li>
+                {t('consent.addedPurposes')} ·{' '}
+                {difference.added.map((scope) => t(`consent.${scope}`)).join(' · ')}
+              </li>
+            )}
+            {difference.removed.length > 0 && (
+              <li>
+                {t('consent.removedPurposes')} ·{' '}
+                {difference.removed.map((scope) => t(`consent.${scope}`)).join(' · ')}
+              </li>
+            )}
+          </ul>
+        </div>
       )}
       {result.changes && (
         <div role="status" ref={focusControl} tabIndex={-1}>
