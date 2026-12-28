@@ -226,6 +226,9 @@ export const en = {
   'consent.demoPolicy': 'Synthetic consent policy',
   'consent.reviewAgain':
     'Review the current policy again. Leaving this tab cleared any unsubmitted choices.',
+  'consent.retryPolicy': 'Reload consent policy',
+  'error.invalid_consent_policy':
+    'The consent policy could not be verified. Reload it before choosing any purposes.',
   'consent.loadingPolicy': 'Loading the current policy…',
   'consent.chooseScopes': 'Choose the purposes you agree to',
   'consent.affirm': 'I agree to the selected purposes under this policy version.',
@@ -721,6 +724,9 @@ export const ja: Record<MessageKey, string> = {
   'consent.demoPolicy': 'デモ用の同意ポリシー',
   'consent.reviewAgain':
     'タブを離れたため、未送信の選択内容をクリアしました。現在のポリシーをもう一度確認してください。',
+  'consent.retryPolicy': '同意ポリシーを再読み込み',
+  'error.invalid_consent_policy':
+    '同意ポリシーを確認できませんでした。利用目的を選択する前に再読み込みしてください。',
   'consent.loadingPolicy': '現在のポリシーを読み込んでいます…',
   'consent.chooseScopes': '同意する利用目的を選択',
   'consent.affirm': 'この版のポリシーに基づき、選択した利用目的に同意します。',

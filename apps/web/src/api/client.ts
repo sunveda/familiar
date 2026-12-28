@@ -559,9 +559,10 @@ export function createReviewApiClient(opts: ClientOptions): ReviewApiClient {
       return r.body as { ok: boolean; service: string };
     },
     async consentPolicy() {
-      const { body } = await request('GET', '/v1/consent-policy');
+      const { status, body } = await request('GET', '/v1/consent-policy');
       const policy = body as ConsentPolicy | null;
       if (
+        status !== 200 ||
         policy?.synthetic !== true ||
         typeof policy.version !== 'string' ||
         !policy.version.trim() ||
@@ -585,14 +586,17 @@ export function createReviewApiClient(opts: ClientOptions): ReviewApiClient {
         !scopes.every((scope) => consentScopes.includes(scope))
       )
         throw new ApiError(400, 'invalid_grant', null);
-      const { body } = await request('POST', '/v1/consents', {
+      const { status, body } = await request('POST', '/v1/consents', {
         key,
         payload: { policyVersion: version, affirmed: true, scopes },
       });
       const receipt = (body as { consent?: ConsentRecordView } | null)?.consent;
       if (
+        (status !== 200 && status !== 201) ||
         !receipt ||
         !validReceipt(receipt) ||
+        // A replay may return a since-withdrawn grant. Creation cannot.
+        (status === 201 && receipt.revokedAt !== null) ||
         !receipt.id.trim() ||
         receipt.policyVersion !== version ||
         receipt.scopes.length !== scopes.length ||
