@@ -726,7 +726,7 @@ it('retains dates across language, decision return and refresh, then drops them 
   fireEvent.change(input, { target: { value: '2026-11-30' } });
   await userEvent.selectOptions(screen.getByLabelText('Language'), 'ja');
   expect(screen.getByLabelText('承認日（開始・UTC）')).toHaveValue('2026-11-30');
-  await userEvent.selectOptions(screen.getByRole('combobox'), 'en');
+  await userEvent.selectOptions(screen.getByLabelText('言語'), 'en');
   const name = 'View review decision for recent';
   await clickButton(name);
   await clickButton('Back to approved lessons');
@@ -855,7 +855,7 @@ it('keeps search filters through a failed return and retry without restoring sta
   });
   await clickButton('Approved lessons');
   await clickButton('Search all approved lessons');
-  await screen.findByText(newest.sourceRef);
+  expect(within(await screen.findByRole('table')).getByText(newest.sourceRef)).toBeVisible();
   const box = screen.getByRole('searchbox');
   fireEvent.change(box, { target: { value: 'math' } });
   fireEvent.change(screen.getByLabelText('Approved from (UTC)'), {
@@ -889,6 +889,45 @@ it('defers a hidden catalog read and stops checking when the guardian leaves it'
   hide(true);
   hide(false);
   expect(calls).toBe(1);
+});
+
+it('retains an exact filter if its source disappears and resets all filters locally', async () => {
+  const near = { ...earlier, sourceRef: 'library:maths' };
+  const same = { ...newest, jobId: 'another', approvedAt: '2026-11-30T00:00:00Z' };
+  const calls: string[] = [];
+  let reads = 0;
+  mount(async (url) => {
+    calls.push(url);
+    if (url === endpoint(familyId)) return response(familyId, [newest]);
+    if (url === allLessons) return catalog(++reads === 1 ? [newest, same, near] : [near]);
+    throw Error(url);
+  });
+  await clickButton('Approved lessons');
+  await clickButton('Search all approved lessons');
+  const select = () => screen.getByLabelText('Exact source reference');
+  await screen.findByText('Matching lessons: 3 of 3');
+  await userEvent.selectOptions(select(), newest.sourceRef);
+  expect(screen.getByText('Matching lessons: 2 of 3')).toBeVisible();
+  expect(screen.queryByText('older')).toBeNull();
+  await clickButton('Refresh');
+  await screen.findByText('No approved lessons match your search.');
+  expect(select()).toHaveDisplayValue('Selected reference no longer available');
+  expect(screen.queryByRole('table')).toBeNull();
+  await userEvent.type(screen.getByRole('searchbox'), 'recent');
+  await userEvent.click(screen.getByRole('checkbox'));
+  await userEvent.click(screen.getByLabelText('Newest match per source'));
+  fireEvent.change(screen.getByLabelText('Approved from (UTC)'), {
+    target: { value: '2026-11-30' },
+  });
+  await clickButton('Clear all filters');
+  expect(screen.getByRole('searchbox')).toHaveFocus();
+  expect(screen.getByRole('searchbox')).toHaveValue('');
+  expect(select()).toHaveValue('');
+  expect(screen.getByRole('checkbox')).not.toBeChecked();
+  expect(screen.getByLabelText('All matching approvals')).toBeChecked();
+  expect(screen.getByLabelText('Approved from (UTC)')).toHaveValue('');
+  expect(screen.getByText('older')).toBeVisible();
+  expect(calls).toEqual([endpoint(familyId), allLessons, allLessons]);
 });
 
 it('keeps the newest matching approval per exact source after filtering and restores comparison context', async () => {
@@ -1062,7 +1101,7 @@ it('refreshes comparison on decision return and removes the reference when no lo
   expect(screen.queryByRole('table')).toBeNull();
   expect(document.body.textContent).not.toContain(newest.sourceRef);
   await clickButton('Back to my filters');
-  expect(screen.getByText(earlier.sourceRef)).toBeVisible();
+  expect(within(screen.getByRole('table')).getByText(earlier.sourceRef)).toBeVisible();
   expect(reads).toBe(3);
 });
 
