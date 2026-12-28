@@ -31,6 +31,8 @@ Repo: https://github.com/sunveda/familiar
 
 ## Current status (2026-12-28)
 
+- After [#171](https://github.com/sunveda/familiar/pull/171), [consent history](web-client.md#inspect-consent-and-linked-enrollments) opens an owned receipt by exact ID from any page. Returning restores the filter, cursor and keyboard focus. Hiding the list clears an unsubmitted ID.
+
 - After [#170](https://github.com/sunveda/familiar/pull/170), guardians can [reload an unavailable policy](web-client.md#grant-consent-in-the-local-demo) before selecting purposes. Pending or partial grant replies keep the original selection and retry key.
 
 - After [#169](https://github.com/sunveda/familiar/pull/169), [consent history](web-client.md#inspect-consent-and-linked-enrollments) rejects incomplete responses and withdrawal dates before grant. A withdrawal response must confirm the selected grant time, policy and scopes.

@@ -115,6 +115,19 @@ function History({ client }: { client: ReviewApiClient }) {
   const [status, setStatus] = useState<ReceiptStatus>();
   const [granting, setGranting] = useState(false);
   const filter = useRef<HTMLSelectElement>(null);
+  const lookup = useRef<HTMLInputElement>(null);
+  const fromLookup = useRef(false);
+  const [invalidId, setInvalidId] = useState(false);
+  useLayoutEffect(
+    () =>
+      observePageVisibility((active) => {
+        if (!active && lookup.current) {
+          lookup.current.value = '';
+          setInvalidId(false);
+        }
+      }),
+    [],
+  );
   const [anchors, setAnchors] = useState<ReceiptAnchor[]>([]);
   const [id, select] = useState<string | null>(null);
   const view = granting ? 'grant' : id === null ? 'history' : 'receipt';
@@ -123,7 +136,12 @@ function History({ client }: { client: ReviewApiClient }) {
   useLayoutEffect(() => {
     if (previousView.current === view) return;
     previousView.current = view;
-    if (view === 'history') filter.current?.focus();
+    if (view === 'history') {
+      if (fromLookup.current) lookup.current?.focus();
+      else filter.current?.focus();
+      fromLookup.current = false;
+      setInvalidId(false);
+    }
     if (view === 'receipt') backButton.current?.focus();
   }, [view]);
   const [submitting, setSubmitting] = useState(false);
@@ -183,6 +201,41 @@ function History({ client }: { client: ReviewApiClient }) {
             <option value="withdrawn">{t('consent.withdrawnReceipts')}</option>
           </select>
         </label>
+      )}
+      {id === null && (
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+            const value = lookup.current?.value.trim();
+            if (!value || value === '.' || value === '..' || /[\u0000-\u001f\u007f]/.test(value)) {
+              setInvalidId(true);
+              lookup.current?.focus();
+              return;
+            }
+            fromLookup.current = true;
+            select(value);
+          }}
+        >
+          <label>
+            {t('consent.exactId')}
+            <input
+              ref={lookup}
+              autoComplete="off"
+              autoCapitalize="none"
+              spellCheck={false}
+              aria-invalid={invalidId}
+              aria-describedby={invalidId ? 'receipt-lookup-error' : 'receipt-lookup-hint'}
+              onChange={() => setInvalidId(false)}
+            />
+          </label>
+          <p id="receipt-lookup-hint">{t('consent.lookupHint')}</p>
+          {invalidId && (
+            <p id="receipt-lookup-error" role="alert">
+              {t('consent.invalidId')}
+            </p>
+          )}
+          <button type="submit">{t('consent.lookup')}</button>
+        </form>
       )}
       <ReceiptResults
         key={JSON.stringify([status, cursor, id, revision])}

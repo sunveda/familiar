@@ -30,6 +30,94 @@ function mount(fetchImpl: FetchLike, locale: 'en' | 'ja' = 'en') {
 }
 
 describe('guardian consent receipt history', () => {
+  it('opens an exact receipt outside the current status and returns to the same older page', async () => {
+    const urls: string[] = [];
+    const wanted = { ...receipt, id: receipt.id + '?#', revokedAt: '2026-04-02T01:00:00Z' };
+    const path = '/api/v1/consents/' + encodeURIComponent(wanted.id);
+    mount(async (url, init) => {
+      urls.push((init?.method ?? 'GET') + ' ' + url);
+      if (url === path) return json({ consent: wanted });
+      if (url === path + '/enrollments') return json({ enrollments: [] });
+      const params = new URL(url, 'http://localhost').searchParams;
+      const older = params.has('cursor');
+      return json({
+        consents: [
+          {
+            ...receipt,
+            id: older ? 'older' : 'newest',
+            grantedAt: older ? '2025-12-01T00:00:00Z' : receipt.grantedAt,
+          },
+        ],
+        nextCursor: older ? null : 'newest',
+      });
+    });
+    await userEvent.selectOptions(
+      screen.getByRole('combobox', { name: 'Receipt status' }),
+      'active',
+    );
+    await userEvent.click(await screen.findByRole('button', { name: 'Older receipts' }));
+    await screen.findByRole('button', { name: 'older' });
+    const page = urls.at(-1);
+    const input = screen.getByRole('textbox', { name: 'Exact receipt ID' });
+    const before = urls.length;
+    await userEvent.type(input, '  ' + wanted.id + '  ');
+    expect(urls).toHaveLength(before);
+    await userEvent.keyboard('{Enter}');
+    await screen.findByText('Withdrawn');
+    expect(urls.slice(before).sort()).toEqual(['GET ' + path, 'GET ' + path + '/enrollments']);
+    expect(screen.getByRole('button', { name: 'Back to receipts' })).toHaveFocus();
+    await userEvent.click(screen.getByRole('button', { name: 'Back to receipts' }));
+    await screen.findByRole('button', { name: 'older' });
+    expect(screen.getByRole('combobox', { name: 'Receipt status' })).toHaveValue('active');
+    expect(screen.getByRole('textbox')).toHaveValue('');
+    expect(screen.getByRole('textbox')).toHaveFocus();
+    expect(urls.at(-1)).toBe(page);
+  });
+
+  it('clears a private draft while hidden and rejects empty and relative IDs without any detail read', async () => {
+    const calls: string[] = [];
+    mount(async (url) => {
+      calls.push(url);
+      return json({ consents: [], nextCursor: null });
+    }, 'ja');
+    const input = screen.getByRole('textbox', { name: '同意記録ID（完全一致）' });
+    await userEvent.type(input, 'private-draft');
+    fireEvent(window, new Event('pagehide'));
+    expect(input).toHaveValue('');
+    fireEvent(window, new Event('pageshow'));
+    for (const value of ['   ', '.', '..']) {
+      fireEvent.change(input, { target: { value } });
+      await userEvent.click(screen.getByRole('button', { name: 'IDで開く' }));
+      expect(screen.getByRole('alert')).toHaveTextContent('有効な同意記録ID');
+      expect(input).toHaveFocus();
+    }
+    expect(calls.every((url) => url.includes('/consents?'))).toBe(true);
+  });
+
+  it.each(['missing', 'other owner', 'wrong ID'])(
+    'withholds a %s lookup and linked details',
+    async (mismatch) => {
+      mount(async (url) => {
+        if (url.includes('?')) return json({ consents: [], nextCursor: null });
+        if (url.endsWith('/enrollments'))
+          return json({ enrollments: [{ id: 'private-enrollment', status: 'active' }] });
+        if (mismatch === 'missing') return json({ error: 'not_found' }, 404);
+        return json({
+          consent: {
+            ...receipt,
+            id: mismatch === 'wrong ID' ? 'different' : 'requested',
+            guardianId: mismatch === 'other owner' ? 'other' : 'guardian',
+          },
+        });
+      });
+      await userEvent.type(screen.getByRole('textbox'), 'requested');
+      await userEvent.click(screen.getByRole('button', { name: 'Open by ID' }));
+      await screen.findByRole('alert');
+      expect(screen.queryByText('private-enrollment')).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Withdraw consent' })).toBeNull();
+    },
+  );
+
   it.each([202, 206])(
     'rejects HTTP %i history even with a complete-looking page',
     async (status) => {

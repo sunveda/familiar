@@ -80,6 +80,8 @@ The filter stays on this device and applies to **Open next match**. Opening a jo
 
 ## Inspect consent and linked enrollments
 
+If you have a receipt ID, paste it into **Exact receipt ID** and press Enter or select **Open by ID**. This checks your receipt and its linked enrollments directly, including receipts outside the current status filter. No request is sent as you type. The ID is cleared when the list is hidden. **Back to receipts** restores the filtered page and returns focus to the empty lookup field. A missing or inaccessible receipt offers no enrollment or withdrawal controls.
+
 History requires HTTP 200. A withdrawal before the grant invalidates the entire page or receipt, even a difference of one microsecond. Equal instants are allowed across time zones. A successful withdrawal must also return the selected grant instant, policy version and scopes, in any order. If the confirmation conflicts, the outcome stays unknown. Refresh to check the receipt before taking further action. The client never repeats the write automatically.
 
 When the receipt list is open, hiding the tab or suspending the page clears the displayed receipts and dates. Returning checks the same page with the same status filter. If the read fails, the list stays empty. Choose **Refresh** to retry or use the page controls to return to newer receipts. This check does not open a receipt, request linked enrollments or change consent.
