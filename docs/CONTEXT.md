@@ -31,6 +31,8 @@ Repo: https://github.com/sunveda/familiar
 
 ## Current status (2026-12-28)
 
+- After [#174](https://github.com/sunveda/familiar/pull/174), filtered receipts show the visible count against all linked enrollments. Guardians can [clear every enrollment filter](web-client.md#inspect-consent-and-linked-enrollments) locally in one step.
+
 - After [#173](https://github.com/sunveda/familiar/pull/173), an [open receipt](web-client.md#inspect-consent-and-linked-enrollments) clears on departure and rechecks ownership and linked enrollments on return. Confirmation prompts, pending writes and their outcomes retain their own recovery behavior.
 
 - After [#172](https://github.com/sunveda/familiar/pull/172), guardians can [review linked enrollment warnings](web-client.md#review-linked-enrollment-warnings) across an entire receipt and then resume their previous filters. The view uses existing metadata only.

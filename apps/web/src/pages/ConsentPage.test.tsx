@@ -2974,6 +2974,31 @@ describe('receipt-wide enrollment warnings', () => {
       expect(type).toHaveValue('voice');
       expect(screen.getByText('normal-row')).toBeVisible();
       expect(screen.queryByText('two-warnings')).toBeNull();
+      const count = (n: number) =>
+        lang === 'en'
+          ? `Showing ${n} of 5 linked enrollments.`
+          : `紐づく登録は全5件です。${n}件を表示しています。`;
+      expect(screen.getByText(count(1))).toBeVisible();
+      await userEvent.selectOptions(deletion!, 'deleted');
+      await userEvent.selectOptions(type!, 'face');
+      expect(screen.getByText(count(0))).toBeVisible();
+      await userEvent.click(toggle);
+      expect(screen.getByText(count(4))).toBeVisible();
+      const clear = screen.getByRole('button', {
+        name: lang === 'en' ? 'Clear enrollment filters' : '登録の絞り込みを解除',
+      });
+      await userEvent.click(clear);
+      expect(
+        screen.getByRole('heading', {
+          name: lang === 'en' ? 'Linked enrollments' : 'この同意に紐づく登録',
+        }),
+      ).toHaveFocus();
+      expect(clear).not.toBeInTheDocument();
+      expect(screen.queryByText(count(4))).toBeNull();
+      expect(toggle).not.toBeChecked();
+      expect(deletion).toHaveValue('all');
+      expect(type).toHaveValue('all');
+      for (const { id } of rows) expect(screen.getByText(id)).toBeVisible();
       expect(reads).toEqual(before);
       expect(reads.every((r) => r === 'GET')).toBe(true);
     },
@@ -3046,6 +3071,7 @@ describe('returning to a receipt detail', () => {
     show();
     expect(await screen.findByText('fresh-row')).toBeVisible();
     expect(await filter()).toHaveValue('voice');
+    expect(screen.getByText('Showing 1 of 2 linked enrollments.')).toBeVisible();
     expect(screen.queryByText('other-row')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Withdraw consent' })).toBeNull();
     expect(screen.getByText('Withdrawn')).toBeVisible();
