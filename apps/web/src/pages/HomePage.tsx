@@ -26,6 +26,7 @@ export function HomePage() {
 
 const progressLists = [
   ['readyToPrepare', 'home.ready', 'queued'],
+  ['myCancellationOnly', 'home.cancelOnly', 'cancelOnly'],
   ['needsReview', 'home.pending', 'pending'],
   ['approved', 'home.approved', 'approved'],
   ['pastDecisions', 'home.decided', 'decided'],
@@ -148,11 +149,15 @@ function FamilyProgress() {
           </p>
           <p className="muted">{t('home.progressHint')}</p>
           <div className="row" aria-live={changes ? 'off' : 'polite'}>
-            {progressLists.map(([key, label, list]) => (
-              <button key={key} type="button" onClick={() => navigation.openList(list)}>
-                {t(label, { count: state.current[key] })}
-              </button>
-            ))}
+            {progressLists
+              .filter(
+                ([key]) => key !== 'myCancellationOnly' || state.current.myCancellationOnly > 0,
+              )
+              .map(([key, label, list]) => (
+                <button key={key} type="button" onClick={() => navigation.openList(list)}>
+                  {t(label, { count: state.current[key] })}
+                </button>
+              ))}
           </div>
         </>
       )}

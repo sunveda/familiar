@@ -79,11 +79,21 @@ function Queue({
   const { t } = useI18n();
   const { settings } = useSettings();
   const [view, setView] = useState<keyof typeof queueLabels>(
-    initialJob?.from === 'approved' ? 'decided' : initialJob ? 'queued' : initialQueue,
+    initialJob?.from === 'approved'
+      ? 'decided'
+      : initialJob || initialQueue === 'cancelOnly'
+        ? 'queued'
+        : initialQueue,
   );
   const [outcome, setOutcome] = useState<'all' | keyof typeof emptyOutcome>('all');
   const [queueAction, setQueueAction] = useState<'all' | 'ready' | 'cancelOnly'>(
-    initialQueue === 'queued' && !initialJob ? 'ready' : 'all',
+    initialJob
+      ? 'all'
+      : initialQueue === 'cancelOnly'
+        ? 'cancelOnly'
+        : initialQueue === 'queued'
+          ? 'ready'
+          : 'all',
   );
   const [sortOrder, setSortOrder] = useState<'listed' | 'oldest' | 'newest'>('listed');
   const [searchPending, setSearchPending] = useState(false);

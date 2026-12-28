@@ -138,6 +138,7 @@ export type ReceiptAnchor = { id: string; grantedAt: string; ids: readonly strin
 export interface ReviewSummary {
   suspended?: true;
   readyToPrepare: number;
+  myCancellationOnly: number;
   needsReview: number;
   stoppedConversions: number;
   pastDecisions: number;
@@ -564,7 +565,10 @@ export function createReviewApiClient(opts: ClientOptions): ReviewApiClient {
         status !== 200 ||
         summary?.familyId !== scopedFamilyId ||
         summary.media !== 'not_served' ||
-        Object.keys(summary).length !== (summary.suspended === true ? 8 : 7) ||
+        Object.keys(summary).length !==
+          (summary.suspended === true ? 8 : 7) + Number('myCancellationOnly' in summary) ||
+        ('myCancellationOnly' in summary &&
+          (!Number.isSafeInteger(summary.myCancellationOnly) || summary.myCancellationOnly < 1)) ||
         ('suspended' in summary &&
           (summary.suspended !== true || summary.approved !== 0 || summary.readyToPrepare !== 0)) ||
         ![
@@ -580,6 +584,7 @@ export function createReviewApiClient(opts: ClientOptions): ReviewApiClient {
       const { readyToPrepare, needsReview, stoppedConversions, pastDecisions, approved } = summary;
       return {
         readyToPrepare,
+        myCancellationOnly: summary.myCancellationOnly ?? 0,
         needsReview,
         stoppedConversions,
         pastDecisions,

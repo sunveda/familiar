@@ -304,6 +304,7 @@ export function createRouter(
           return;
         }
         let readyToPrepare = 0;
+        let myCancellationOnly = 0;
         let needsReview = 0;
         let stoppedConversions = 0;
         let pastDecisions = 0;
@@ -311,13 +312,18 @@ export function createRouter(
           if (isPastDecision(job)) pastDecisions++;
           if (isStoppedConversion(job)) stoppedConversions++;
           if (job.status === 'needs_review') needsReview++;
-          if (job.status === 'queued' && toJobView(job, store).canPrepareDemoReview)
-            readyToPrepare++;
+          if (job.status === 'queued') {
+            const view = toJobView(job, store);
+            if (view.canPrepareDemoReview) readyToPrepare++;
+            else if (view.requesterCancelOnly && job.requestedByGuardianId === ctx.guardianId)
+              myCancellationOnly++;
+          }
         }
         json(res, 200, {
           familyId: ctx.familyId,
           ...(store.isFamilySuspended(ctx.familyId) && { suspended: true }),
           readyToPrepare,
+          ...(myCancellationOnly > 0 && { myCancellationOnly }),
           needsReview,
           stoppedConversions,
           pastDecisions,

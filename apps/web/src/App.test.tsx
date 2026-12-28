@@ -141,6 +141,33 @@ describe('family progress', () => {
     expect(screen.queryByRole('button', { name: label })).toBeNull();
     expect(screen.getByRole('button', { name: 'Check family progress' })).toBeInTheDocument();
   });
+  it('opens only my cancellation-only lessons and removes the shortcut after a zero refresh', async () => {
+    start();
+    let reads = 0;
+    setup(async (url) => {
+      if (url === path + '/review-summary')
+        return Response.json({
+          ...summary,
+          readyToPrepare: 0,
+          approved: 0,
+          suspended: true,
+          ...(++reads !== 2 && { myCancellationOnly: 1 }),
+        });
+      expect(url).toBe(path + '/jobs');
+      return Response.json({ familyId: summary.familyId, jobs: [] });
+    });
+    await choose('Check family progress');
+    const label = 'My lessons with cancellation only (1)';
+    await screen.findByText(label);
+    await choose('Refresh');
+    await screen.findByText(/My lessons with cancellation only .* decreased by 1/);
+    expect(screen.queryByRole('button', { name: label })).toBeNull();
+    await choose('Refresh');
+    await choose(label);
+    expect(screen.getByLabelText('Show jobs')).toHaveValue('queued');
+    expect(screen.getByLabelText('Available action')).toHaveValue('cancelOnly');
+    await screen.findByText('None of your queued lessons are limited to cancellation.');
+  });
   it('announces only changed counts since the last check and translates without another request', async () => {
     start();
     let reads = 0;
@@ -172,7 +199,7 @@ describe('family progress', () => {
     expect(reads).toBe(2);
     await userEvent.selectOptions(screen.getByRole('combobox'), 'en');
     await choose('Refresh');
-    expect(status).toHaveTextContent('All five counts are unchanged since the last check.');
+    expect(status).toHaveTextContent('All counts are unchanged since the last check.');
     expect(status).not.toHaveTextContent('decreased');
     expect(reads).toBe(3);
   });
@@ -194,7 +221,7 @@ describe('family progress', () => {
     await screen.findByText(/Family activity is suspended/);
     const status = screen.getByRole('status');
     expect(status).toHaveTextContent('withdraw consent');
-    expect(status).toHaveTextContent('All five counts are unchanged');
+    expect(status).toHaveTextContent('All counts are unchanged');
     expect(screen.getByRole('button', { name: 'Awaiting review (31)' })).toBeEnabled();
     await userEvent.selectOptions(screen.getByLabelText('Language'), 'ja');
     expect(status).toHaveTextContent('家族の利用は一時停止中です');
