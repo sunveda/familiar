@@ -361,6 +361,13 @@ export function createReviewApiClient(opts: ClientOptions): ReviewApiClient {
       row.media !== 'not_served' ||
       ('approvalSuspended' in row &&
         (row.approvalSuspended !== true || row.status !== 'needs_review')) ||
+      ('requesterCancelOnly' in row &&
+        (row.requesterCancelOnly !== true ||
+          row.kind !== 'convert' ||
+          row.status !== 'queued' ||
+          'canPrepareDemoReview' in row ||
+          !row.targetEnrollmentId?.trim() ||
+          !row.sourceRef?.trim())) ||
       ('canPrepareDemoReview' in row &&
         (row.canPrepareDemoReview !== true || row.kind !== 'convert' || row.status !== 'queued')) ||
       (hasDecision &&
@@ -378,6 +385,7 @@ export function createReviewApiClient(opts: ClientOptions): ReviewApiClient {
       Object.keys(row).length !==
         12 +
           Number(!!row.canPrepareDemoReview) +
+          Number(!!row.requesterCancelOnly) +
           Number(!!row.approvalSuspended) +
           Number(hasDecision) +
           Number(hasCatalog)
@@ -909,7 +917,8 @@ export function createReviewApiClient(opts: ClientOptions): ReviewApiClient {
       if (
         selected.requestedByGuardianId !== guardianId.trim() ||
         selected.status !== 'queued' ||
-        !selected.canPrepareDemoReview
+        selected.kind !== 'convert' ||
+        (!selected.canPrepareDemoReview && !selected.requesterCancelOnly)
       )
         throw new ApiError(409, 'illegal_job_status', null);
       const { status, body } = await request(
@@ -929,6 +938,7 @@ export function createReviewApiClient(opts: ClientOptions): ReviewApiClient {
       return job;
     },
     async prepareDemoReview(selected) {
+      if (selected.requesterCancelOnly) throw new ApiError(409, 'illegal_job_status', null);
       const { status, body } = await request(
         'POST',
         '/families/' + enc(familyId.trim()) + '/jobs/' + enc(selected.id) + '/prepare-demo-review',

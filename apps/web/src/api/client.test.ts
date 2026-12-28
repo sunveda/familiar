@@ -114,6 +114,27 @@ describe('review-api client', () => {
       },
     ],
     [
+      'cancel only for a running job',
+      { familyId: auth.familyId, jobs: [{ ...queueJob, requesterCancelOnly: true }] },
+    ],
+    [
+      'cancel only and preparation together',
+      {
+        familyId: auth.familyId,
+        jobs: [
+          {
+            ...queueJob,
+            kind: 'convert',
+            status: 'queued',
+            sourceRef: 'source',
+            targetEnrollmentId: 'parent',
+            requesterCancelOnly: true,
+            canPrepareDemoReview: true,
+          },
+        ],
+      },
+    ],
+    [
       'invalid preparation marker',
       { familyId: auth.familyId, jobs: [{ ...queueJob, canPrepareDemoReview: false }] },
     ],

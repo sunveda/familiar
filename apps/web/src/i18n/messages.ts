@@ -383,6 +383,8 @@ export const en = {
   'sources.backToSource': 'Back to lesson source',
   'sources.openReviewJob': 'Open job in Review',
   'review.queued': 'Queued lessons',
+  'review.cancelOnly':
+    'Preparation is unavailable. As the requester, you can still cancel this lesson.',
   'review.noQueued': 'No queued lessons are ready to prepare.',
   'review.searchPending': 'Search all pending reviews',
   'review.exactEnrollment': 'Exact enrollment ID',
@@ -925,6 +927,8 @@ export const ja: Record<MessageKey, string> = {
   'sources.backToSource': '元の教材ソースに戻る',
   'sources.openReviewJob': 'レビューでジョブを開く',
   'review.queued': '変換予約済みの教材',
+  'review.cancelOnly':
+    'この教材は現在準備できません。依頼したご本人は引き続き予約をキャンセルできます。',
   'review.noQueued': 'レビュー用に準備できる予約済みの教材はありません。',
   'review.searchPending': 'レビュー待ちをすべて検索',
   'review.exactEnrollment': '対象の登録ID（完全一致）',

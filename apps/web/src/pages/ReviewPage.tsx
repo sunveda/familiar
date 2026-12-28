@@ -77,6 +77,7 @@ function Queue({
   initialJob: ReviewSelection | null;
 }) {
   const { t } = useI18n();
+  const { settings } = useSettings();
   const [view, setView] = useState<keyof typeof queueLabels>(
     initialJob?.from === 'approved' ? 'decided' : initialJob ? 'queued' : initialQueue,
   );
@@ -167,7 +168,11 @@ function Queue({
   const query = jobSearch.trim();
   const reasonQuery = query.toLowerCase();
   const candidates = ordered?.filter((job) => {
-    if (view === 'queued') return canPrepare(job);
+    if (view === 'queued')
+      return (
+        canPrepare(job) ||
+        (job.requesterCancelOnly && job.requestedByGuardianId === settings.guardianId.trim())
+      );
     return view !== 'pending' || job.status === 'needs_review';
   });
   // Retain an explicit choice after refresh even if its last matching job disappeared.
@@ -712,7 +717,8 @@ function JobReview({
   async function updateQueuedLesson(cancel: boolean) {
     if (cancel !== confirmStop || (cancel && !isRequester)) return;
     const start = visit.current;
-    if (!start || writing.current || readOnly || !job || !canPrepare(job)) return;
+    if (!start || writing.current || readOnly || !job) return;
+    if (!canPrepare(job) && !(cancel && job.requesterCancelOnly)) return;
     writing.current = true;
     setBusy(true);
     try {
@@ -815,7 +821,7 @@ function JobReview({
                 )}
               </div>
             )}
-          {!readOnly && !error && canPrepare(job) && (
+          {!readOnly && !error && (canPrepare(job) || (job.requesterCancelOnly && isRequester)) && (
             <>
               {confirmStop && isRequester ? (
                 <div role="group" aria-label={t('review.stopLesson')}>
@@ -829,10 +835,20 @@ function JobReview({
                 </div>
               ) : (
                 <>
-                  <p>{t('review.prepareNote')}</p>
-                  <button type="button" disabled={busy} onClick={() => updateQueuedLesson(false)}>
-                    {t('review.prepare')}
-                  </button>
+                  {job.requesterCancelOnly ? (
+                    <p className="warn">{t('review.cancelOnly')}</p>
+                  ) : (
+                    <>
+                      <p>{t('review.prepareNote')}</p>
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => updateQueuedLesson(false)}
+                      >
+                        {t('review.prepare')}
+                      </button>
+                    </>
+                  )}
                   {isRequester && (
                     <button type="button" disabled={busy} onClick={() => setConfirmStop(true)}>
                       {t('review.stopLesson')}
