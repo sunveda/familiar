@@ -49,6 +49,14 @@ export interface ReviewStore {
   readonly syntheticSamples: Pick<EnrollmentArtifactStore, 'put'> | undefined;
   listJobs(familyId: FamilyId): Job[];
   getJob(jobId: JobId): Job | undefined;
+  watchPreparation(
+    jobId: JobId,
+    enrollmentId: EnrollmentId,
+    consentId: ConsentRecordId,
+  ): {
+    signal: AbortSignal;
+    release(): void;
+  };
   putJob(job: Job): void;
   getEnrollment(id: EnrollmentId): Enrollment | undefined;
   putEnrollment(enrollment: Enrollment): void;
@@ -95,6 +103,19 @@ export function createMemoryStore(
   function recent(familyId: FamilyId, now: number) {
     return (admissions.get(familyId) ?? []).filter((at) => at > now - 60_000);
   }
+  // Only active attempts are watched. Replacing a record and restoring it
+  // cannot make an old attempt eligible again.
+  const watches = new Set<{
+    jobId: JobId;
+    enrollmentId: EnrollmentId;
+    consentId: ConsentRecordId;
+    controller: AbortController;
+  }>();
+  function interrupt(field: 'jobId' | 'enrollmentId' | 'consentId', id: string) {
+    for (const watch of [...watches]) {
+      if (watch[field] === id) watch.controller.abort();
+    }
+  }
   const originalLessons = new Map<JobId, { job: Job; binding: LessonBinding }>();
 
   for (const job of seed.jobs ?? []) {
@@ -117,10 +138,16 @@ export function createMemoryStore(
       const times = recent(familyId, now);
       return times.length < 10 ? 0 : Math.ceil((times[0]! + 60_000 - now) / 1000);
     },
+    watchPreparation(jobId, enrollmentId, consentId) {
+      const watch = { jobId, enrollmentId, consentId, controller: new AbortController() };
+      watches.add(watch);
+      return { signal: watch.controller.signal, release: () => watches.delete(watch) };
+    },
     recordQueuedLesson(key, receipt, job) {
       const profile = enrollments.get(receipt.targetEnrollmentId);
       if (!profile) throw new Error('Missing enrollment for queued lesson');
       jobs.set(job.id, job);
+      interrupt('jobId', job.id);
       originalLessons.set(job.id, {
         job: { ...job },
         binding: Object.freeze({
@@ -148,12 +175,14 @@ export function createMemoryStore(
     },
     putJob(job: Job): void {
       jobs.set(job.id, job);
+      interrupt('jobId', job.id);
     },
     getEnrollment(id: EnrollmentId): Enrollment | undefined {
       return enrollments.get(id);
     },
     putEnrollment(enrollment: Enrollment): void {
       enrollments.set(enrollment.id, enrollment);
+      interrupt('enrollmentId', enrollment.id);
     },
     listGuardianEnrollments(familyId, guardianId) {
       return [...enrollments.values()].filter(
@@ -173,6 +202,7 @@ export function createMemoryStore(
     },
     putConsent(consent: ConsentRecord): void {
       consents.set(consent.id, consent);
+      interrupt('consentId', consent.id);
     },
     recordIntendedAudit(event: AuditEvent): AuditAppendResult {
       const result = auditLog.append(event);

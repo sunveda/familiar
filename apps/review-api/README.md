@@ -47,7 +47,7 @@ Set `FAMILIAR_DEMO_HISTORY=1` for [local demo history](../../docs/audit.md#local
 
 Preparing a staged lesson requires Python 3.11+ as `python3` on PATH. Start the service as usual. It launches one isolated Python process for the job, using the existing convert runner and mock backend. Only identifiers, eligibility fields and scope names cross the pipe. Lesson references, sample handles and stage results stay out of it. There is no separate worker server to start.
 
-Simultaneous requests for the same queued job share the worker. A router handles up to four workers at once. A missing interpreter, full pool, broken handshake or five-second timeout leaves an otherwise eligible lesson queued and returns HTTP 503. After checking status, retry with the same job ID. Withdrawal or cancellation takes precedence. [Consent checks](../../docs/consent-gate.md#queued-job-identity)
+Simultaneous requests for the same queued job share the worker. A router handles up to four workers at once. A missing interpreter, full pool, broken handshake or five-second timeout leaves an otherwise eligible lesson queued and returns HTTP 503. After checking status, retry with the same job ID. Changing the job, enrollment or consent invalidates that attempt and signals the child to stop. Its slot stays occupied until the process closes. If eligibility was restored, retry the queued job after HTTP 503. Withdrawal or cancellation takes precedence. [Consent checks](../../docs/consent-gate.md#queued-job-identity)
 
 ### Consent at decision time
 
