@@ -283,9 +283,15 @@ function Queue({
     const matches = references
       ? rows.filter((job) => job.sourceRef && references.has(job.sourceRef))
       : rows;
+    const unlistedBySource = new Map<string, number>();
     const otherBySource = new Map<string, number>();
     const visible = matches.filter((job) => {
-      if (checked.has(job.id) === (outcome === 'listed')) return true;
+      if (checked.has(job.id) === (outcome === 'listed')) {
+        if (unlistedOnly && job.sourceRef) {
+          unlistedBySource.set(job.sourceRef, (unlistedBySource.get(job.sourceRef) ?? 0) + 1);
+        }
+        return true;
+      }
       if (job.sourceRef)
         otherBySource.set(job.sourceRef, (otherBySource.get(job.sourceRef) ?? 0) + 1);
       return false;
@@ -295,20 +301,34 @@ function Queue({
       otherCount: matches.length - visible.length,
       bothCount: shared.size,
       unlistedCount: unlisted.size,
+      unlistedBySource,
       otherBySource,
     };
   }
   const guardian = settings.guardianId.trim();
-  const { visible, otherCount, bothCount, unlistedCount, otherBySource } = groupFor(requester);
-  function switchGroup(reference: string) {
+  const { visible, otherCount, bothCount, unlistedCount, unlistedBySource, otherBySource } =
+    groupFor(requester);
+  function focusSource(reference: string) {
     returningJob.current = null;
     setSource(reference);
-    setOutcome(outcome === 'listed' ? 'absent' : 'listed');
     results.current?.focus();
+  }
+  function switchGroup(reference: string) {
+    setOutcome(outcome === 'listed' ? 'absent' : 'listed');
+    focusSource(reference);
   }
   function sourceMatches(job: GuardianJobView) {
     const ref = job.sourceRef;
     if (source || !ref) return null;
+    const matches = unlistedBySource?.get(ref);
+    if (matches && matches > 1) {
+      const label = t('review.compareUnlisted', { count: matches });
+      return (
+        <button type="button" aria-label={label + ' · ' + job.id} onClick={() => focusSource(ref)}>
+          {label}
+        </button>
+      );
+    }
     const count = otherBySource?.get(ref);
     if (!count) return null;
     const label = t(outcome === 'listed' ? 'review.missingForSource' : 'review.listedForSource', {
@@ -669,14 +689,7 @@ function Queue({
       {counts && (
         <div className="review-results">
           {checked && source && (
-            <button
-              type="button"
-              onClick={() => {
-                returningJob.current = null;
-                setSource('');
-                results.current?.focus();
-              }}
-            >
+            <button type="button" onClick={() => focusSource('')}>
               {t('review.clearSource')}
             </button>
           )}

@@ -31,6 +31,7 @@ Repo: https://github.com/sunveda/familiar
 
 ## Current status (2026-12-28)
 
+- After [#211](https://github.com/sunveda/familiar/pull/211), [past decisions](web-client.md#inspect-a-decision) can isolate repeated approvals for a single unlisted source within the active filters. This uses the existing checked snapshot.
 - After [#210](https://github.com/sunveda/familiar/pull/210), [past decisions](web-client.md#inspect-a-decision) can filter missing approvals to sources with no listed lesson anywhere in the last verified family catalog. A listing outside the current filters still counts.
 
 - After [#209](https://github.com/sunveda/familiar/pull/209), the [past decision results](web-client.md#inspect-a-decision) identify the active catalog group and any exact source in the focused heading, even when both groups have the same number of approvals.
