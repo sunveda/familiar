@@ -756,6 +756,7 @@ describe('guardian review', () => {
       const similar = { ...job, id: 'similar', sourceRef: 'library:sample-2' };
       const near = { ...job, id: 'near', targetEnrollmentId: 'enrollment-10' };
       const earlier = { ...job, id: 'earlier', createdAt: '2026-11-27T23:59:59Z' };
+      const differentParent = { ...job, id: 'different', requestedByGuardianId: 'guardian-2' };
       const calls: string[] = [];
       let decided = false;
       mount(async (url, init) => {
@@ -765,8 +766,8 @@ describe('guardian review', () => {
           return json({
             familyId: 'family',
             jobs: decided
-              ? [other, similar, near, earlier, next]
-              : [job, similar, other, near, earlier, next],
+              ? [other, similar, near, earlier, differentParent, next]
+              : [job, similar, other, near, earlier, differentParent, next],
           });
         if (url.endsWith('/job%2Fa')) return json(job);
         if (url.endsWith('/job%2Fa/preview'))
@@ -796,6 +797,10 @@ describe('guardian review', () => {
       const exactLabel = ja ? '対象の登録ID（完全一致）' : 'Exact enrollment ID';
       const sourceLabel = ja ? '参照先の完全一致' : 'Exact source reference';
       expect(await button(similar.id)).toBeVisible();
+      const requester = ja ? '依頼した保護者のID（完全一致）' : 'Exact requesting guardian ID';
+      expect(await button(differentParent.id)).toBeVisible();
+      await userEvent.selectOptions(screen.getByLabelText(requester), job.requestedByGuardianId);
+      expect(screen.queryByRole('button', { name: differentParent.id })).toBeNull();
       await userEvent.selectOptions(screen.getByLabelText(sourceLabel), job.sourceRef);
       expect(screen.queryByRole('button', { name: similar.id })).toBeNull();
       await userEvent.selectOptions(await screen.findByLabelText(exactLabel), 'enrollment-1');
@@ -827,6 +832,9 @@ describe('guardian review', () => {
       expect(await button(next.id)).toHaveFocus();
       expect(screen.getByRole('searchbox')).toHaveValue('library:sample');
       expect(screen.getByLabelText(exactLabel)).toHaveValue('enrollment-1');
+      expect(screen.getByLabelText(requester)).toHaveValue(job.requestedByGuardianId);
+      expect(screen.queryByRole('button', { name: differentParent.id })).toBeNull();
+      expect(calls.some((url) => url.includes('guardian'))).toBe(false);
       expect(screen.getByLabelText(sourceLabel)).toHaveValue(job.sourceRef);
       expect(screen.queryByRole('button', { name: similar.id })).toBeNull();
       expect(screen.queryByRole('button', { name: other.id })).toBeNull();
@@ -2099,3 +2107,52 @@ describe('returning to a guardian decision', () => {
     expect(reads).toBe(3);
   });
 });
+
+it.each(['queued', 'decided', 'stopped'] as const)(
+  'keeps an exact requester in the %s list until explicitly cleared or switching queues',
+  async (view) => {
+    const base =
+      view === 'queued'
+        ? queued
+        : {
+            ...job,
+            status: view === 'decided' ? 'approved' : 'cancelled',
+            previewReady: false,
+          };
+    const other = { ...base, id: 'other-job', requestedByGuardianId: 'Guardian' };
+    const requests: string[] = [];
+    let reads = 0;
+    mount(async (url, init) => {
+      requests.push((init?.method ?? 'GET') + ' ' + url);
+      if (url === pendingPath) return json({ familyId: 'family', jobs: [], nextCursor: null });
+      if (url === queuePath)
+        return json({ familyId: 'family', jobs: ++reads === 1 ? [base, other] : [other] });
+      if (url === queuePath + '/job%2Fa')
+        return json({ ...base, requestedByGuardianId: 'Guardian' });
+      throw Error(url);
+    });
+    const label = 'Exact requesting guardian ID';
+    const switchTo = (value: string) =>
+      userEvent.selectOptions(screen.getByLabelText('Show jobs'), value);
+    await switchTo(view);
+    const requester = await screen.findByLabelText(label);
+    await userEvent.selectOptions(requester, 'guardian');
+    expect(screen.queryByRole('button', { name: other.id })).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: job.id }));
+    await screen.findByRole('alert');
+    await userEvent.click(
+      screen.getByRole('button', { name: /Back to (queue|past decisions|stopped conversions)/ }),
+    );
+    await screen.findByRole('option', { name: 'Guardian' });
+    expect(screen.getByLabelText(label)).toHaveValue('guardian');
+    expect(screen.queryByRole('listitem')).toBeNull();
+    await userEvent.selectOptions(screen.getByLabelText(label), '');
+    expect(await screen.findByRole('button', { name: other.id })).toBeVisible();
+    await userEvent.selectOptions(screen.getByLabelText(label), 'Guardian');
+    await switchTo('pending');
+    expect(screen.queryByLabelText(label)).toBeNull();
+    await switchTo(view);
+    expect(await screen.findByLabelText(label)).toHaveValue('');
+    expect(requests.every((r) => r.startsWith('GET ') && !/guardian|preview/i.test(r))).toBe(true);
+  },
+);
