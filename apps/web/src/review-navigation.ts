@@ -1,4 +1,5 @@
 import { createContext } from 'react';
+import type { ApprovedLesson } from './api/types';
 import type { IngestJob } from './api/ingest';
 import type { RecordedPosition } from '../../../packages/shared/src/recorded-position';
 
@@ -15,7 +16,7 @@ export type CatalogSearch = {
   repeatedOnly: boolean;
   latestOnly?: boolean;
   exactSource?: string;
-  compareSource?: string | null;
+  compareApproval?: ApprovedLesson | null;
 };
 
 export interface SourceAnchor {

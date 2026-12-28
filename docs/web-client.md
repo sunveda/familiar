@@ -288,6 +288,8 @@ Choose **Compare** under a repeated reference to see all its currently listed ap
 
 ### Hide one lesson
 
+**Comparison started here** identifies the approval that opened the comparison, even when it is older than the first row. The marker requires the same job ID, exact source and approval time. If a refresh no longer returns that approval but other matches remain, the comparison warns you without repeating the old details. Returning to filters clears the marker.
+
 In **Approved lessons**, choose **Hide lesson** for the job you want to remove. Check the source reference, job ID and approval time. **Keep listed** cancels without sending anything. Leaving the tab clears an unsubmitted choice.
 
 Before confirming, choose **Keep listed and check this source** to cancel and inspect the exact source. From a single page this reads the full eligible catalog again. **Close search and return to page** reloads your original page. In full search the confirmation shows how many other approvals had the same reference at the last check, including matches outside your filters. If there are other matches, the shortcut opens their comparison locally. **Back to my filters** restores your search. While already comparing, use **Keep listed** to return. A new hide always requires choosing the lesson again.
