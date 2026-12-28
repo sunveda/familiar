@@ -242,7 +242,7 @@ Under **Review → Queued lessons**, search by part of the job ID, source refere
 
 Choose **Back to lesson source** to reopen the same page of family sources. The app reads that page again and focuses the original source. If the source has moved or its reference has changed, focus goes to the family sources heading. Use **Back to queue** to see the other queued lessons. After leaving the page or reloading the app, open **Review**, choose **Queued lessons**, and select a job to resume.
 
-After an interrupted request, choose **Refresh status**. If the lesson is awaiting review, continue with the existing demo approval or rejection controls. If it is still queued and preparation is available, try again. Withdrawing consent or revoking the enrollment cancels unfinished lessons. The original job ID lets the guardian follow the change without queuing a second conversion.
+For a worker error, check that the review service can run `python3` (3.11 or later). After an interrupted request or worker error, choose **Refresh status**. If the lesson is awaiting review, continue with the existing demo approval or rejection controls. If it is still queued and preparation is available, try again. Withdrawing consent or revoking the enrollment cancels unfinished lessons. The original job ID lets the guardian follow the change without queuing a second conversion.
 
 ### Check family review progress
 

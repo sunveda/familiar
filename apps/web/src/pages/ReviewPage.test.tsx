@@ -1387,6 +1387,7 @@ describe('prepare a queued demo for guardian review', () => {
     'invalid time',
     'extra field',
     'refused',
+    'worker offline',
   ])('recovers the current status after a preparation error (%s)', async (result) => {
     let writes = 0;
     let previews = 0;
@@ -1402,6 +1403,7 @@ describe('prepare a queued demo for guardian review', () => {
           return json({ job: { ...ready, requestedByGuardianId: 'other' } });
         if (result === 'creation')
           return json({ job: { ...ready, createdAt: '2026-11-28T01:15:00Z' } });
+        if (result === 'worker offline') return json({ error: 'worker_unavailable' }, 503);
         if (result === 'invalid time') return json({ job: { ...ready, updatedAt: 'unknown' } });
         if (result === 'extra field') return json({ job: { ...ready, unexpected: 'other' } });
         return json({ error: 'convert_refused' }, 403);
@@ -1416,7 +1418,9 @@ describe('prepare a queued demo for guardian review', () => {
     });
     await openQueued();
     await userEvent.click(await screen.findByRole('button', { name: 'Prepare demo for review' }));
-    await screen.findByRole('alert');
+    const alert = await screen.findByRole('alert');
+    if (result === 'worker offline')
+      expect(alert).toHaveTextContent('The demo worker is unavailable');
     expect(
       screen.queryByRole('button', { name: 'Prepare demo for review' }),
     ).not.toBeInTheDocument();

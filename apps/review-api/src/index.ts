@@ -35,7 +35,7 @@ import {
 } from './flow';
 import { requestResourceId } from './request-id';
 import { queueStagedSource, type IngestLookup } from './queue-staged-source';
-import { conversionProfile, prepareDemoReview } from './prepare-demo-review';
+import { conversionProfile, createReviewPreparation } from './prepare-demo-review';
 import { jobActivity } from './job-activity';
 import { eligibleLessons, readApprovedLessons } from './approved-lessons';
 import { consentHistory } from './consent-history';
@@ -180,6 +180,7 @@ export function createRouter(
   store: ReviewStore,
   lookupIngest?: IngestLookup,
 ): (req: IncomingMessage, res: ServerResponse) => void {
+  const prepareDemoReview = createReviewPreparation(store);
   return function router(req: IncomingMessage, res: ServerResponse): void {
     const url = pathname(req.url ?? '/');
     const method = req.method ?? 'GET';
@@ -358,9 +359,13 @@ export function createRouter(
       req.once('data', () => json(res, 400, { error: 'unexpected_body' }));
       req.once('end', () => {
         if (res.writableEnded) return;
-        const result = prepareDemoReview(store, jobId, ctx, nowIso());
-        if (result.ok) json(res, 200, { job: toJobView(result.job) });
-        else json(res, result.status, { error: result.error });
+        void prepareDemoReview(jobId, ctx).then(
+          (result) => {
+            if (result.ok) json(res, 200, { job: toJobView(result.job) });
+            else json(res, result.status, { error: result.error });
+          },
+          () => json(res, 503, { error: 'worker_unavailable' }),
+        );
       });
       return;
     }

@@ -403,6 +403,8 @@ export const en = {
   'activity.empty': 'No activity recorded for this job.',
   'activity.retry': 'Retry activity',
   'activity.unavailable': 'Recorded activity is unavailable for this job.',
+  'error.worker_unavailable':
+    'The demo worker is unavailable. Refresh the status before trying again.',
   'error.activity_unavailable': 'The service could not load the activity. Try again.',
   'activity.convert_queued': 'Conversion queued',
   'activity.convert_refused': 'Conversion refused',
@@ -912,6 +914,8 @@ export const ja: Record<MessageKey, string> = {
   'activity.empty': 'このジョブの履歴はまだありません。',
   'activity.retry': '履歴を再取得',
   'activity.unavailable': 'このサービスでは、このジョブの履歴を取得できません。',
+  'error.worker_unavailable':
+    'デモの処理を開始できませんでした。状態を更新してからもう一度お試しください。',
   'error.activity_unavailable': '履歴を取得できませんでした。もう一度お試しください。',
   'activity.convert_queued': '変換受付',
   'activity.convert_refused': '変換拒否',

@@ -1,3 +1,4 @@
+import { runLessonWorker, type LessonWorker } from './lesson-worker';
 import {
   completeConvertJob,
   convertJobMayRun,
@@ -50,30 +51,60 @@ export function refuseChangedLesson(
   );
 }
 
-export function prepareDemoReview(
-  store: ReviewStore,
-  jobId: string,
-  ctx: AuthContext,
-  at: string,
-): { ok: true; job: Job } | { ok: false; status: number; error: string } {
+type Preparation = { ok: true; job: Job } | { ok: false; status: number; error: string };
+const unavailable = { ok: false, status: 503, error: 'worker_unavailable' } as const;
+
+function check(store: ReviewStore, jobId: string, ctx: AuthContext): Preparation {
   const job = store.getJob(jobId);
   if (!job || job.familyId !== ctx.familyId || !store.isQueuedLesson(job))
     return { ok: false, status: 404, error: 'not_found' };
   if (job.status !== 'queued' && job.status !== 'needs_review')
     return { ok: false, status: 409, error: 'illegal_job_status' };
-
   if (!currentLessonConsent(store, job)) {
-    refuseChangedLesson(store, job, ctx.guardianId, at);
+    refuseChangedLesson(store, job, ctx.guardianId, new Date().toISOString());
     return { ok: false, status: 403, error: 'convert_refused' };
   }
-  if (job.status === 'needs_review') return { ok: true, job };
+  return { ok: true, job };
+}
 
-  // Metadata only. Both transitions finish synchronously against the current
-  // consent and the final job becomes visible to the existing review queue.
-  const running = startConvertJob(job, at, ctx.familyId);
-  if (!running.ok) return { ok: false, status: 409, error: running.errorCode };
-  const ready = completeConvertJob(running.job, at, ctx.familyId);
-  if (!ready.ok) return { ok: false, status: 409, error: ready.errorCode };
-  store.putJob(ready.job);
-  return ready;
+export function createReviewPreparation(store: ReviewStore, run: LessonWorker = runLessonWorker) {
+  const preparing = new Map<string, Promise<boolean>>();
+  return async (jobId: string, ctx: AuthContext): Promise<Preparation> => {
+    const initial = check(store, jobId, ctx);
+    if (!initial.ok || initial.job.status === 'needs_review') return initial;
+    let attempt = preparing.get(jobId);
+    if (!attempt) {
+      if (preparing.size >= 4) return unavailable;
+      const { enrollment, consent } = conversionProfile(store, initial.job.targetEnrollmentId);
+      if (!enrollment || !consent) return unavailable;
+      // The local job stays queued while the isolated worker runs. Each grant
+      // re-reads the original selection so a withdrawal can stop the next stage.
+      attempt = run(initial.job, enrollment, consent, () => {
+        const latest = store.getJob(jobId);
+        return (
+          !!latest &&
+          latest.familyId === ctx.familyId &&
+          latest.status === 'queued' &&
+          store.isQueuedLesson(latest) &&
+          currentLessonConsent(store, latest)
+        );
+      })
+        .catch(() => false)
+        .finally(() => preparing.delete(jobId));
+      preparing.set(jobId, attempt);
+    }
+    const success = await attempt;
+    // Read consent again after the final stage and publish synchronously.
+    // A concurrent withdrawal or an earlier successful retry wins.
+    const current = check(store, jobId, ctx);
+    if (!current.ok || current.job.status === 'needs_review') return current;
+    if (!success) return unavailable;
+    const at = new Date().toISOString();
+    const running = startConvertJob(current.job, at, ctx.familyId);
+    if (!running.ok) return { ok: false, status: 409, error: running.errorCode };
+    const ready = completeConvertJob(running.job, at, ctx.familyId);
+    if (!ready.ok) return { ok: false, status: 409, error: ready.errorCode };
+    store.putJob(ready.job);
+    return ready;
+  };
 }

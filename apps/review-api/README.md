@@ -40,6 +40,12 @@ Stub headers (**not production auth** — production auth is blocked): **both** 
 
 In-memory store only. `AuditEvent`s append to the shared in-memory `AuditLog` (process lifetime, family-isolated `listByFamily`). Not durable; never log biometrics. See [docs/audit.md](../../docs/audit.md).
 
+### Local preparation worker
+
+Preparing a staged lesson requires Python 3.11+ as `python3` on PATH. Start the service as usual. It launches one isolated Python process for the job, using the existing convert runner and mock backend. Only identifiers, eligibility fields and scope names cross the pipe. Lesson references, sample handles and stage results stay out of it. There is no separate worker server to start.
+
+Simultaneous requests for the same queued job share the worker. A router handles up to four workers at once. A missing interpreter, full pool, broken handshake or five-second timeout leaves an otherwise eligible lesson queued and returns HTTP 503. After checking status, retry with the same job ID. Withdrawal or cancellation takes precedence. [Consent checks](../../docs/consent-gate.md#queued-job-identity)
+
 ### Consent at decision time
 
 When a staged source enters this local queue, the store remembers the selected enrollment's guardian and consent receipt alongside the original job. Preparing and approving that lesson require the same source, family, requester, target, signer and receipt, plus current conversion permission. Another guardian in the family can still review the lesson.
