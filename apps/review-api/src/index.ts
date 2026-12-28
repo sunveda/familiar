@@ -41,7 +41,8 @@ import {
   createReviewPreparation,
 } from './prepare-demo-review';
 import { jobActivity } from './job-activity';
-import { eligibleLessons, readApprovedLessons } from './approved-lessons';
+import { readJsonBody } from './json-body';
+import { eligibleLessons, hideApprovedLesson, readApprovedLessons } from './approved-lessons';
 import { consentHistory } from './consent-history';
 import { demoConsentPolicy, grantFromRequest } from './grant';
 import { activateSyntheticEnrollment } from './synthetic-activation';
@@ -208,9 +209,11 @@ export function createRouter(
     const decision =
       method === 'POST' &&
       /^\/v1\/families\/([^/]+)\/jobs\/([^/]+)\/(approve|reject)\/?$/.exec(url);
+    const hide =
+      method === 'POST' && /^\/v1\/families\/([^/]+)\/approved-lessons\/hide\/?$/.exec(url);
     const targets =
       method === 'GET' && (url === '/v1/conversion-targets' || url === '/v1/conversion-targets/');
-    if (targets || familyRead || queueRead || decision)
+    if (targets || familyRead || queueRead || decision || hide)
       res.setHeader('Cache-Control', 'private, no-store');
     const ctx = requireStubAuth(req, res);
     if (!ctx) {
@@ -239,7 +242,7 @@ export function createRouter(
       return;
     }
 
-    const familyRoute = familyRead || decision;
+    const familyRoute = familyRead || decision || hide;
     if (familyRoute) {
       let familyId: string;
       let jobId: string | undefined;
@@ -252,6 +255,25 @@ export function createRouter(
       }
       if (!assertSameFamily(ctx, familyId).ok) {
         json(res, 403, { error: 'wrong_family' });
+        return;
+      }
+      if (hide) {
+        if (
+          new URLSearchParams(req.url?.slice(url.length)).size ||
+          req.headers['content-type']?.split(';')[0]?.trim().toLowerCase() !== 'application/json'
+        ) {
+          json(res, 400, { error: 'invalid_lesson_selection' });
+          return;
+        }
+        void readJsonBody(req)
+          .then(
+            (value) => {
+              const result = hideApprovedLesson(store, familyId, ctx.guardianId, value);
+              json(res, result.status, result.body);
+            },
+            () => json(res, 400, { error: 'invalid_lesson_selection' }),
+          )
+          .catch(() => json(res, 503, { error: 'catalog_unavailable' }));
         return;
       }
       if (decision) {

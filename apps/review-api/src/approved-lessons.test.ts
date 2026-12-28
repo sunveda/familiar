@@ -542,3 +542,69 @@ test('summary covers all pages, ignores other families and excludes unverified a
     approved: 0,
   });
 });
+
+test('a family guardian can hide one exact approval without changing consent, decision or another listing', async (t) => {
+  const store = fixture();
+  for (const id of ['one', 'two']) {
+    store.putJob(review(id, { sourceRef: 'library:same' }));
+    approveJob(store, id, latest, owner, family);
+  }
+  const base = await serve(t, store);
+  const root = base + '/v1/families/' + encodeURIComponent(family);
+  const url = root + '/approved-lessons/hide';
+  const headers = {
+    'x-family-id': family,
+    'x-guardian-id': 'another-guardian',
+    'content-type': 'application/json',
+  };
+  const selected = { jobId: 'one', sourceRef: 'library:same', approvedAt: latest };
+  const send = (body: object, extra = {}, suffix = '') =>
+    fetch(url + suffix, {
+      method: 'POST',
+      headers: { ...headers, ...extra },
+      body: JSON.stringify(body),
+    });
+  assert.equal((await fetch(url, { method: 'POST' })).status, 401);
+  assert.equal((await send(selected, { 'x-family-id': 'elsewhere' })).status, 403);
+  assert.equal((await send(selected, {}, '?any=1')).status, 400);
+  assert.equal((await send({ ...selected, extra: true })).status, 400);
+  assert.equal((await send({ ...selected, sourceRef: 'library:other' })).status, 409);
+  assert.equal((await send({ ...selected, approvedAt: before })).status, 409);
+  store.putJob(review('other', { familyId: 'other' }));
+  assert.equal((await send({ ...selected, jobId: 'other' })).status, 404);
+  const original = store.getJob('one');
+  assert.equal(approvedLessons(store, family).lessons.length, 2);
+  const record = store.recordIntendedAudit;
+  store.recordIntendedAudit = () => ({ ok: false, errorCode: 'invalid_kind' });
+  assert.equal((await send(selected)).status, 503);
+  assert.equal(approvedLessons(store, family).lessons.length, 2);
+  store.recordIntendedAudit = record;
+  for (let i = 0; i < 2; i++) {
+    const response = await send(selected);
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get('cache-control'), 'private, no-store');
+    assert.deepEqual(await response.json(), {
+      familyId: family,
+      jobId: 'one',
+      approvedAt: latest,
+      catalogStatus: 'not_listed',
+    });
+  }
+  assert.deepEqual(
+    approvedLessons(store, family).lessons.map((l) => l.jobId),
+    ['two'],
+  );
+  const read = async (path: string) => (await fetch(root + path, { headers })).json();
+  assert.equal((await read('/review-summary')).approved, 1);
+  const detail = await read('/jobs/one');
+  assert.equal(detail.catalogStatus, 'not_listed');
+  assert.equal(detail.decisionAuditId, store.listAuditsByJob('one')[0]?.id);
+  assert.deepEqual(
+    (await read('/jobs/one/activity')).events.map((e: AuditEvent) => e.kind),
+    ['review_approved', 'lesson_hidden'],
+  );
+  assert.equal(store.listAuditsByJob('one')[1]?.actorGuardianId, 'another-guardian');
+  assert.deepEqual(store.getJob('one'), original);
+  assert.deepEqual(store.getEnrollment(enrollment.id), enrollment);
+  assert.deepEqual(store.getConsent(consent.id), consent);
+});

@@ -8,6 +8,7 @@ const jobEvents = new Set<AuditEventKind>([
   'convert_cancelled',
   'review_approved',
   'review_rejected',
+  'lesson_hidden',
 ]);
 
 export function jobActivity(store: ReviewStore, familyId: string, jobId: string) {

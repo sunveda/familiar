@@ -28,6 +28,7 @@ export const AUDIT_EVENT_KINDS: readonly AuditEventKind[] = [
   'convert_queued',
   'review_approved',
   'review_rejected',
+  'lesson_hidden',
 ];
 
 /**

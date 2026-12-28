@@ -36,6 +36,7 @@ Nested objects in `metadata` are also refused. Do not log voice/face samples, em
 | `convert_cancelled` | Local review service, once per conversion cancelled by its requester |
 | `convert_queued` / `convert_refused` | Shared convert queue + ingest handoff; Python convert/ingest stores |
 | `review_approved` / `review_rejected` | review-api approve/reject |
+| `lesson_hidden` | One catalog removal per approved job, with its original decision ID. The activity view exposes only event ID, kind and time. |
 
 Convert still fail-closes via `convertJobMayRun` / `queue_convert_job` **before** any audit append. A missing audit write does not allow a refused job.
 

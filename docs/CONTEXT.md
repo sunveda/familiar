@@ -31,6 +31,8 @@ Repo: https://github.com/sunveda/familiar
 
 ## Current status (2026-12-28)
 
+- After [#180](https://github.com/sunveda/familiar/pull/180), guardians can [hide one approved lesson](web-client.md#hide-one-lesson) in the local catalog. The original decision and consent remain intact.
+
 - After [#179](https://github.com/sunveda/familiar/pull/179), the review demo can keep a [private event sequence](audit.md#local-demo-history) across restarts. It never restores a decision or consent.
 
 - After [#178](https://github.com/sunveda/familiar/pull/178), the [local queue](api-contracts.md#queue-a-conversion-from-a-staged-source) admits ten new lessons per family per rolling minute. The service checks consent first, preserves existing receipts and gives a retry delay. The limit resets on restart.
