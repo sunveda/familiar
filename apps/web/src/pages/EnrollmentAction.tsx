@@ -4,6 +4,7 @@ import {
   ApiError,
   enrollmentDatesConflict,
   isReceiptTime,
+  type EnrollmentImpact,
   type EnrollmentSelection,
   type ReviewApiClient,
 } from '../api/client';
@@ -78,6 +79,48 @@ type Result =
 
 export function focusControl(element: HTMLElement | null) {
   element?.focus();
+}
+
+// This read is advisory. A slow or unavailable preview must never delay removal.
+function AffectedLessons({ client, id }: { client: ReviewApiClient; id: string }) {
+  const { t } = useI18n();
+  const [impact, setImpact] = useState<EnrollmentImpact | 'loading' | 'failed'>();
+  async function check() {
+    if (impact === 'loading') return;
+    setImpact('loading');
+    try {
+      setImpact(await client.previewEnrollmentImpact(id));
+    } catch {
+      setImpact('failed');
+    }
+  }
+  return (
+    <>
+      <button type="button" onClick={check} aria-disabled={impact === 'loading'}>
+        {t(
+          !impact
+            ? 'consent.checkLessons'
+            : impact === 'loading'
+              ? 'consent.checkingImpact'
+              : 'consent.refreshImpact',
+        )}
+      </button>
+      <div role="status" aria-atomic="true">
+        {impact === 'failed' && <p>{t('consent.lessonCheckFailed')}</p>}
+        {typeof impact === 'object' && (
+          <>
+            <dl className="withdrawal-impact">
+              <dt>{t('consent.impactConversions')}</dt>
+              <dd>{impact.conversions}</dd>
+              <dt>{t('consent.impactLessons')}</dt>
+              <dd>{impact.approvedLessons}</dd>
+            </dl>
+            <p>{t('consent.impactSnapshot')}</p>
+          </>
+        )}
+      </div>
+    </>
+  );
 }
 
 export function EnrollmentAction({
@@ -206,6 +249,7 @@ export function EnrollmentAction({
       <legend>{t(copy.prompt, { id })}</legend>
       {description}
       <p>{t(copy.effect)}</p>
+      {action !== 'activate' && <AffectedLessons key={id} client={client} id={id} />}
       <button type="button" ref={focusControl} onClick={cancel}>
         {t('review.cancel')}
       </button>{' '}

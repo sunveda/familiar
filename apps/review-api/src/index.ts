@@ -30,6 +30,7 @@ import {
   mediaNotServedBody,
   rejectJob,
   previewConsentWithdrawal,
+  previewEnrollmentImpact,
   revokeConsentInStore,
   revokeEnrollmentInStore,
 } from './flow';
@@ -414,7 +415,7 @@ export function createRouter(
       /^\/(families|jobs|enrollments|consents)\/([^/]+)(?:\/([^/]+))?\/?$/.exec(url) ??
       /^\/v1\/(ingest-jobs)\/([^/]+)\/(conversions)\/?$/.exec(url) ??
       /^\/v1\/(consents)\/([^/]+)(?:\/(revoke|enrollments|withdrawal-preview))?\/?$/.exec(url) ??
-      /^\/v1\/(enrollments)\/([^/]+)(?:\/(revoke|delete|activate-sample))?\/?$/.exec(url);
+      /^\/v1\/(enrollments)\/([^/]+)(?:\/(revoke|delete|activate-sample|impact))?\/?$/.exec(url);
     if (!resource) {
       json(res, 404, { error: 'not_found' });
       return;
@@ -462,7 +463,7 @@ export function createRouter(
     if (
       collection === 'enrollments' &&
       url.startsWith('/v1/') &&
-      ((method === 'GET' && !action) || enrollmentMutation)
+      ((method === 'GET' && (!action || action === 'impact')) || enrollmentMutation)
     ) {
       res.setHeader('Cache-Control', 'private, no-store');
       const enrollment = store.getEnrollment(id);
@@ -472,6 +473,10 @@ export function createRouter(
         enrollment.guardianId !== ctx.guardianId
       ) {
         json(res, 404, { error: 'not_found' });
+        return;
+      }
+      if (action === 'impact') {
+        json(res, 200, previewEnrollmentImpact(store, enrollment));
         return;
       }
       if (!enrollmentMutation) {
