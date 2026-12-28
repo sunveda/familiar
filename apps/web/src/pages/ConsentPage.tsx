@@ -1,3 +1,4 @@
+import { observePageVisibility } from './pageVisibility';
 import { WithdrawalImpact } from './WithdrawalImpact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
@@ -287,21 +288,32 @@ function ReceiptResults({
   const restoreWithdrawFocus = useRef(false);
   const [withdrawal, setWithdrawal] = useState<'idle' | 'confirm' | 'sending'>('idle');
   useEffect(() => {
-    let current = true;
-    const read =
-      id === null
-        ? client.listReceipts(anchors, status).then((page) => ({ page }))
-        : readHistoryReceipt(client, id);
-    read.then(
-      (data) => {
-        if (current) setResult(data);
-      },
-      (error) => {
-        if (current) setResult({ error });
-      },
-    );
+    let visit = 0;
+    function read(visible: boolean) {
+      const current = ++visit;
+      if (!visible) {
+        setResult(undefined);
+        return;
+      }
+      const request =
+        id === null
+          ? client.listReceipts(anchors, status).then((page) => ({ page }))
+          : readHistoryReceipt(client, id);
+      request.then(
+        (data) => {
+          if (current === visit) setResult(data);
+        },
+        (error) => {
+          if (current === visit) setResult({ error });
+        },
+      );
+    }
+    // Only refresh the list. Detail controls own their confirmation and write lifecycles.
+    const stop = id === null ? observePageVisibility(read) : undefined;
+    if (id !== null) read(true);
     return () => {
-      current = false;
+      visit++;
+      stop?.();
     };
   }, [client, anchors, id, status]);
 

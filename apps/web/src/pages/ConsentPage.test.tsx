@@ -53,6 +53,78 @@ describe('guardian consent receipt history', () => {
     expect(historical.getByText(revokedAt)).toHaveAttribute('datetime', revokedAt);
   });
 
+  it('clears an older receipt page while hidden and rechecks the same status and cursor once', async () => {
+    const calls: string[] = [];
+    let attempts = 0;
+    mount(async (url, init) => {
+      calls.push(init?.method + ' ' + url);
+      const query = new URL(url, 'http://localhost').searchParams;
+      if (!query.has('cursor')) return json({ consents: [receipt], nextCursor: receipt.id });
+      if (++attempts === 2) return json({}, 503);
+      return json({
+        consents: [
+          { ...receipt, id: attempts === 1 ? 'old' : 'fresh', grantedAt: '2025-12-01T00:00:00Z' },
+        ],
+        nextCursor: null,
+      });
+    });
+    const filter = screen.getByRole('combobox', { name: 'Receipt status' });
+    await userEvent.selectOptions(filter, 'active');
+    await userEvent.click(await screen.findByRole('button', { name: 'Older receipts' }));
+    await screen.findByRole('button', { name: 'old' });
+    const before = calls.length;
+    fireEvent(window, new Event('pagehide'));
+    expect(screen.queryByRole('list')).toBeNull();
+    expect(screen.queryByText('2025-12-01T00:00:00Z')).toBeNull();
+    fireEvent(window, new Event('pageshow'));
+    fireEvent(window, new Event('pageshow'));
+    await screen.findByRole('alert');
+    expect(screen.queryByRole('list')).toBeNull();
+    expect(filter).toHaveValue('active');
+    await userEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+    await screen.findByRole('button', { name: 'fresh' });
+    const page = calls[before - 1];
+    expect(page).toContain('GET /api/v1/consents?');
+    expect(page).toContain('cursor=' + encodeURIComponent(receipt.id));
+    expect(page).toContain('status=active');
+    expect(calls.slice(before)).toEqual([page, page]);
+  });
+
+  it.each([200, 503])(
+    'ignores an earlier receipt read after a second visit (%s)',
+    async (status) => {
+      const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
+      let reads = 0;
+      let finish!: (response: Response) => void;
+      try {
+        mount(
+          async () =>
+            ++reads === 1
+              ? new Promise<Response>((resolve) => {
+                  finish = resolve;
+                })
+              : json({ consents: [{ ...receipt, id: 'current' }], nextCursor: null }),
+          'ja',
+        );
+        expect(reads).toBe(0);
+        for (const value of [false, true, false]) {
+          hidden.mockReturnValue(value);
+          fireEvent(document, new Event('visibilitychange'));
+        }
+        await screen.findByRole('button', { name: 'current' });
+        await act(async () => {
+          finish(json({ consents: [receipt], nextCursor: null }, status));
+        });
+        expect(screen.queryByRole('alert')).toBeNull();
+        expect(screen.getByRole('button', { name: 'current' })).toBeVisible();
+        expect(screen.queryByRole('button', { name: receipt.id })).toBeNull();
+        expect(reads).toBe(2);
+      } finally {
+        hidden.mockRestore();
+      }
+    },
+  );
+
   it('returns directly to newly granted receipts without losing the active filter', async () => {
     let newGrant = false;
     const requests: (string | null)[] = [];
