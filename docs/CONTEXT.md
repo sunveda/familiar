@@ -31,6 +31,8 @@ Repo: https://github.com/sunveda/familiar
 
 ## Current status (2026-12-28)
 
+- After [#203](https://github.com/sunveda/familiar/pull/203), [job activity](web-client.md#inspect-recorded-job-activity) can distinguish a later recorded hide from an ambiguous sequence after an approval. Uses the existing read only. No actor or current eligibility is inferred.
+
 - After [#202](https://github.com/sunveda/familiar/pull/202), opening a [filtered approval](web-client.md#inspect-a-decision) highlights a listing change since the full catalog check. An unavailable status stays unknown. A different decision invalidates the comparison. No extra requests or writes.
 
 - After [#201](https://github.com/sunveda/familiar/pull/201), [past decisions](web-client.md#inspect-a-decision) can filter approval history against the complete family catalog. Contradictory records withhold the filtered results. No new write or media requests.

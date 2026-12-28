@@ -1588,6 +1588,63 @@ describe('recorded job activity', () => {
     },
   );
 
+  it.each(['en', 'ja'] as const)(
+    'distinguishes a recorded hide from ambiguous or absent history in %s',
+    async (locale) => {
+      const ja = locale === 'ja';
+      const decided = { ...job, status: 'approved', previewReady: false };
+      const approval = { id: 'approval', kind: 'review_approved', at: job.updatedAt };
+      const hide = {
+        id: 'hidden',
+        kind: 'lesson_hidden',
+        at: '2026-11-28T11:00:00.000000001+09:00',
+      };
+      const history = [
+        [approval],
+        [hide, approval],
+        [approval, { ...hide, at: '2026-11-28T11:00:00.000+09:00' }],
+        [approval, { ...hide, at: '2026-11-28T10:59:59+09:00' }],
+        [approval, hide, { ...hide, id: 'twice' }],
+        [{ ...audit, id: hide.id }, approval, hide],
+        [approval, hide, { ...approval, id: 'second', at: '2026-11-29T00:00:00Z' }],
+        [approval, hide],
+      ];
+      const calls: string[] = [];
+      mount(async (url, init) => {
+        calls.push(init?.method + ' ' + url);
+        if (url === pendingPath) return json({ familyId: 'family', jobs: [], nextCursor: null });
+        if (url === queuePath) return json({ familyId: 'family', jobs: [decided] });
+        if (url.endsWith('/job%2Fa'))
+          return json({ ...decided, decisionAuditId: approval.id, catalogStatus: 'not_listed' });
+        if (url === activityPath) return receipt(history.shift()!);
+        throw Error(url);
+      }, locale);
+      await userEvent.selectOptions(
+        screen.getByLabelText(ja ? '表示するジョブ' : 'Show jobs'),
+        'decided',
+      );
+      const click = async (name: string) =>
+        userEvent.click(await screen.findByRole('button', { name }));
+      await click(job.id);
+      const show = ja ? 'ジョブの履歴を表示' : 'Show job activity';
+      await click(show);
+      await screen.findByText(ja ? /非表示の記録がありません/ : /contains no hide event/);
+      await click(ja ? 'ジョブの履歴を閉じる' : 'Hide job activity');
+      await click(show);
+      const label = ja ? 'この承認後に非表示の操作を記録' : 'Hide recorded after this approval';
+      for (let i = 0; i < 6; i++) {
+        expect(await screen.findByRole('alert')).toHaveTextContent(
+          ja ? /履歴から確認できません/ : /does not establish/,
+        );
+        expect(screen.queryByText(label)).toBeNull();
+        await click(ja ? '履歴を再取得' : 'Retry activity');
+      }
+      expect((await screen.findByText(label)).closest('li')).toHaveTextContent('hidden');
+      expect(calls.slice(3)).toEqual(Array(8).fill('GET ' + activityPath));
+      expect(calls.every((call) => call.startsWith('GET '))).toBe(true);
+    },
+  );
+
   it('loads historical activity on demand, tolerates an unavailable endpoint and retries only the activity read', async () => {
     const actions: string[] = [];
     let attempts = 0;
