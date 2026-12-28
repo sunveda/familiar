@@ -504,6 +504,10 @@ export const en = {
   'review.approvedListed': 'Approved and listed',
   'review.approvedAbsent': 'Approved but absent from catalog',
   'review.bothGroups': 'Only sources with both listed and missing approvals ({count})',
+  'review.unlistedOnly': 'Only sources with no lesson in the full catalog ({count})',
+  'review.unlistedGroup': 'Sources with no listed lesson',
+  'review.noUnlistedSources':
+    'No matching sources are missing from the full catalog. Clear the source group or adjust the filters.',
   'review.listedForSource': 'Listed for this source ({count})',
   'review.missingForSource': 'Missing for this source ({count})',
   'review.clearSource': 'Clear source filter',
@@ -1116,6 +1120,10 @@ export const ja: Record<MessageKey, string> = {
   'review.approvedListed': '承認済み・一覧に掲載中',
   'review.approvedAbsent': '承認済み・一覧に未掲載',
   'review.bothGroups': '掲載中と未掲載の承認済み教材が両方ある参照元のみ（{count}件）',
+  'review.unlistedOnly': '一覧全体に掲載中の教材がない参照元のみ（{count}件）',
+  'review.unlistedGroup': '掲載中の教材がない参照元',
+  'review.noUnlistedSources':
+    '条件に一致する参照元で、一覧全体に掲載中の教材がないものはありません。チェックを外すか、条件を変更してください。',
   'review.listedForSource': 'この参照元の掲載中の教材（{count}件）',
   'review.missingForSource': 'この参照元の未掲載の教材（{count}件）',
   'review.clearSource': '参照元の絞り込みを解除',
