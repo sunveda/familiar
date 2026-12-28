@@ -272,11 +272,42 @@ function Queue({
     const matches = bothOnly
       ? rows.filter((job) => job.sourceRef && shared.has(job.sourceRef))
       : rows;
-    const visible = matches.filter((job) => checked.has(job.id) === (outcome === 'listed'));
-    return { visible, otherCount: matches.length - visible.length, bothCount: shared.size };
+    const otherBySource = new Map<string, number>();
+    const visible = matches.filter((job) => {
+      if (checked.has(job.id) === (outcome === 'listed')) return true;
+      if (job.sourceRef)
+        otherBySource.set(job.sourceRef, (otherBySource.get(job.sourceRef) ?? 0) + 1);
+      return false;
+    });
+    return {
+      visible,
+      otherCount: matches.length - visible.length,
+      bothCount: shared.size,
+      otherBySource,
+    };
   }
   const guardian = settings.guardianId.trim();
-  const { visible, otherCount, bothCount } = groupFor(requester);
+  const { visible, otherCount, bothCount, otherBySource } = groupFor(requester);
+  function switchGroup(reference: string) {
+    returningJob.current = null;
+    setSource(reference);
+    setOutcome(outcome === 'listed' ? 'absent' : 'listed');
+    results.current?.focus();
+  }
+  function sourceMatches(job: GuardianJobView) {
+    const ref = job.sourceRef;
+    if (source || !ref) return null;
+    const count = otherBySource?.get(ref);
+    if (!count) return null;
+    const label = t(outcome === 'listed' ? 'review.missingForSource' : 'review.listedForSource', {
+      count,
+    });
+    return (
+      <button type="button" aria-label={label + ' · ' + job.id} onClick={() => switchGroup(ref)}>
+        {label}
+      </button>
+    );
+  }
   const mine = guardian === requester ? visible : groupFor(guardian).visible;
   if (selected !== null) {
     // Keep follow-up navigation inside the visible page or filtered queue.
@@ -603,15 +634,20 @@ function Queue({
         )}
       {counts && (
         <div className="review-results">
-          {otherCount > 0 && (
+          {checked && source && (
             <button
               type="button"
               onClick={() => {
                 returningJob.current = null;
-                setOutcome(outcome === 'listed' ? 'absent' : 'listed');
+                setSource('');
                 results.current?.focus();
               }}
             >
+              {t('review.clearSource')}
+            </button>
+          )}
+          {otherCount > 0 && (
+            <button type="button" onClick={() => switchGroup(source)}>
               {t(outcome === 'listed' ? 'review.showAbsent' : 'review.showListed', {
                 count: otherCount,
               })}
@@ -674,6 +710,7 @@ function Queue({
               <span>
                 {t('review.enrollment')} · {job.targetEnrollmentId ?? '—'}
               </span>
+              {sourceMatches(job)}
             </li>
           ))}
         </ul>
