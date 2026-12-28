@@ -286,6 +286,12 @@ Choose **Only sources approved more than once** in the full search to compare de
 
 Choose **Compare** under a repeated reference to see all its currently listed approvals regardless of the active job text or dates. Related job IDs and similar reference prefixes do not qualify. Opening a decision and returning keeps the comparison and rechecks eligibility. Use **Back to my filters** to restore the original search on that refreshed list. Comparing uses the loaded metadata and never opens media.
 
+### Compare two approvals
+
+In a source comparison, **Go to starting approval** moves keyboard focus to the marked row. The position counts only the rows currently shown, newest first. With three or more matches, choose **Compare these two** on another row to keep just it and the starting approval. The order stays the same. **Return to source comparison** shows all approvals for the reference. **Back to my filters** restores your previous search.
+
+Opening a decision and returning checks both approvals again. If either job, reference or approval time changes, the page shows the remaining source matches and explains the missing selection. Use **Clear pair selection** before choosing another. The page never substitutes a different approval. Choosing the pair and jumping to the original row are local actions.
+
 ### Hide one lesson
 
 **Comparison started here** identifies the approval that opened the comparison, even when it is older than the first row. The marker requires the same job ID, exact source and approval time. If a refresh no longer returns that approval but other matches remain, the comparison warns you without repeating the old details. Returning to filters clears the marker.
