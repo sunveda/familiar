@@ -141,6 +141,39 @@ describe('family progress', () => {
     expect(screen.queryByRole('button', { name: label })).toBeNull();
     expect(screen.getByRole('button', { name: 'Check family progress' })).toBeInTheDocument();
   });
+  it('checks for missing approvals without interpreting rejections as missing lessons', async () => {
+    start();
+    const calls: string[] = [];
+    const label = 'Check for approvals missing from the catalog';
+    let decisions = summary.approved;
+    setup(async (url, init) => {
+      calls.push(init?.method + ' ' + url);
+      if (url === path + '/review-summary')
+        return Response.json({ ...summary, pastDecisions: decisions });
+      if (url === path + '/jobs') return Response.json({ familyId: summary.familyId, jobs: [] });
+      if (url === path + '/approved-lessons')
+        return Response.json({ familyId: summary.familyId, media: 'not_served', lessons: [] });
+      throw Error(url);
+    });
+    await choose('Check family progress');
+    await screen.findByRole('button', { name: 'Past decisions (4)' });
+    expect(screen.queryByRole('button', { name: label })).toBeNull();
+    decisions++;
+    await choose('Refresh');
+    await screen.findByRole('button', { name: label });
+    await choose('Hide summary');
+    expect(screen.queryByRole('button', { name: label })).toBeNull();
+    await choose('Check family progress');
+    expect(calls).toEqual(Array(3).fill('GET ' + path + '/review-summary'));
+    await choose(label);
+    await screen.findByText('No approved lessons were missing from the last catalog check.');
+    expect(screen.getByLabelText('Review decision')).toHaveValue('absent');
+    expect(calls.slice(3)).toEqual(['GET ' + path + '/jobs', 'GET ' + path + '/approved-lessons']);
+    await choose('Home');
+    expect(screen.queryByRole('button', { name: label })).toBeNull();
+    await choose('Review');
+    expect(screen.getByLabelText('Show jobs')).toHaveValue('pending');
+  });
   it('opens one match per repeated reference based on fresh eligibility, with local comparison', async () => {
     start();
     const calls: string[] = [];

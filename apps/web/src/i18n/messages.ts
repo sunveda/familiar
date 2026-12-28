@@ -413,6 +413,7 @@ export const en = {
   'home.ready': 'Ready to prepare ({count})',
   'home.pending': 'Awaiting review ({count})',
   'home.approved': 'Eligible approved lessons ({count})',
+  'home.checkAbsent': 'Check for approvals missing from the catalog',
   'home.decided': 'Past decisions ({count})',
   'home.stopped': 'Stopped conversions ({count})',
   'home.progressHint':
@@ -1014,6 +1015,7 @@ export const ja: Record<MessageKey, string> = {
   'home.more': '{label}は{amount}件増えました。',
   'home.fewer': '{label}は{amount}件減りました。',
   'home.unchanged': '前回の確認から、すべての件数に変化はありません。',
+  'home.checkAbsent': '一覧にない承認済み教材を確認',
   'home.repeated': '複数回承認された参照先（{count}件）',
   'home.cancelOnly': '自分の予約で取り消しのみ可能（{count}件）',
   'home.ready': 'レビューの準備が可能（{count}件）',

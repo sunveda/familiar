@@ -31,6 +31,8 @@ Repo: https://github.com/sunveda/familiar
 
 ## Current status (2026-12-28)
 
+- After [#204](https://github.com/sunveda/familiar/pull/204), [Home progress](web-client.md#check-family-review-progress) can open a fresh comparison of past approvals with the catalog. Rejections also count as decisions, so the shortcut shows no inferred total. Local metadata only.
+
 - After [#203](https://github.com/sunveda/familiar/pull/203), [job activity](web-client.md#inspect-recorded-job-activity) can distinguish a later recorded hide from an ambiguous sequence after an approval. Uses the existing read only. No actor or current eligibility is inferred.
 
 - After [#202](https://github.com/sunveda/familiar/pull/202), opening a [filtered approval](web-client.md#inspect-a-decision) highlights a listing change since the full catalog check. An unavailable status stays unknown. A different decision invalidates the comparison. No extra requests or writes.

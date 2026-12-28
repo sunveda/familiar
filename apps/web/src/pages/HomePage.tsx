@@ -161,6 +161,11 @@ function FamilyProgress() {
                   {t(label, { count: state.current[key] })}
                 </button>
               ))}
+            {state.current.pastDecisions > state.current.approved && (
+              <button type="button" onClick={() => navigation.openList('absent')}>
+                {t('home.checkAbsent')}
+              </button>
+            )}
           </div>
         </>
       )}

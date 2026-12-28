@@ -80,14 +80,14 @@ function Queue({
 }) {
   const { t } = useI18n();
   const { settings } = useSettings();
-  const [view, setView] = useState<keyof typeof queueLabels>(
-    initialJob?.from === 'approved'
-      ? 'decided'
-      : initialJob || initialQueue === 'cancelOnly'
-        ? 'queued'
-        : initialQueue,
+  const [view, setView] = useState<keyof typeof queueLabels>(() => {
+    if (initialJob) return initialJob.from === 'approved' ? 'decided' : 'queued';
+    if (initialQueue === 'absent') return 'decided';
+    return initialQueue === 'cancelOnly' ? 'queued' : initialQueue;
+  });
+  const [outcome, setOutcome] = useState<'all' | keyof typeof emptyOutcome>(
+    !initialJob && initialQueue === 'absent' ? 'absent' : 'all',
   );
-  const [outcome, setOutcome] = useState<'all' | keyof typeof emptyOutcome>('all');
   const [queueAction, setQueueAction] = useState<'all' | 'ready' | 'cancelOnly'>(
     initialJob
       ? 'all'
