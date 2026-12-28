@@ -31,6 +31,8 @@ Repo: https://github.com/sunveda/familiar
 
 ## Current status (2026-12-28)
 
+- After [#215](https://github.com/sunveda/familiar/pull/215), [demo receipt warnings](web-client.md#start-a-pending-demo-enrollment) identify the previous policy or grant time and distinguish added and missing purposes for starts and sample activations.
+
 - After [#214](https://github.com/sunveda/familiar/pull/214), [demo enrollment](web-client.md#start-a-pending-demo-enrollment) rechecks the selected grant before confirming the link. A change keeps removal available and pauses new starts and sample activation until refresh.
 
 - After [#213](https://github.com/sunveda/familiar/pull/213), [sample activation](web-client.md#activate-a-synthetic-sample) checks that the latest receipt still matches the selected grant before showing success. A changed grant prompts review without another write.

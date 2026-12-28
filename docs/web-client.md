@@ -168,6 +168,8 @@ In **Consent & enrollment**, open an active receipt that includes both voice and
 
 Leaving the tab before confirming dismisses the unsent request. Choose **Refresh** to reload the receipt and linked enrollments. A withdrawn receipt no longer offers a start. Switching tabs never submits or retries a request.
 
+For both demo enrollment and sample activation, the current receipt appears above the warning. The warning lists only the changed fields. Compare any previous policy version or grant time with the current values. Newly listed and missing purposes are shown separately. Reordered purposes and equivalent timestamps do not count as changes. This comparison describes the two receipts and cannot tell you who made the change.
+
 The follow-up read checks the original grant time, policy version and set of scopes. When these differ, a warning replaces the confirmation. Review the latest receipt and linked enrollments before making another request. You can still revoke or delete a record. Refresh the receipt before another start or sample activation. A changed grant never triggers an automatic retry.
 
 Once the service confirms a creation, the linked row must match its ID, modality and creation instant, including fractional seconds. Equivalent time zone offsets are accepted. A later state is allowed if its recorded revocation and deletion times are consistent. A conflicting row leaves the result unconfirmed. This check applies to the new enrollment and leaves removal available for older records.

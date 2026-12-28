@@ -1618,6 +1618,11 @@ describe('starting a pending enrollment from its consent receipt', () => {
 
   it.each([
     { policyVersion: 'revised' },
+    {
+      policyVersion: 'revised',
+      grantedAt: '2026-01-01T09:00:00+09:00',
+      scopes: ['face_enrollment', 'voice_enrollment'],
+    },
     { grantedAt: '2026-01-01T00:00:00.000001Z' },
     { scopes: [...eligible.scopes, 'guardian_preview'] },
     { scopes: ['voice_enrollment'] },
@@ -1636,7 +1641,16 @@ describe('starting a pending enrollment from its consent receipt', () => {
     await selectReceipt();
     await userEvent.click(screen.getByRole('button', { name: 'Start demo enrollment' }));
     await userEvent.click(screen.getByRole('button', { name: 'Create pending enrollment' }));
-    expect(await screen.findByText(/The consent details changed after/)).toHaveFocus();
+    const warning = await screen.findByText(/The consent details changed after/);
+    expect(warning).toHaveFocus();
+    if ('policyVersion' in change) {
+      expect(warning).toHaveTextContent('Previous policy version · demo-only');
+      expect(warning).not.toHaveTextContent(/Previous grant time|purposes/i);
+    } else if ('grantedAt' in change) {
+      expect(warning).toHaveTextContent('Previous grant time · 2026-01-01T00:00:00Z');
+    } else if (change.scopes.includes('guardian_preview')) {
+      expect(warning).toHaveTextContent('Newly listed purposes · Guardian preview');
+    } else expect(warning).toHaveTextContent('Purposes no longer listed · Face enrollment');
     expect(screen.queryByText(/Enrollment linked/)).toBeNull();
     expect(
       screen.queryByRole('button', {
@@ -2541,7 +2555,13 @@ describe('activate a synthetic enrollment from its receipt', () => {
     });
     await open();
     await confirm();
-    expect(await screen.findByText(/The consent details changed/)).toHaveFocus();
+    const warning = await screen.findByText(/The consent details changed/);
+    expect(warning).toHaveFocus();
+    if (changed.scopes?.includes('guardian_preview')) {
+      expect(warning).toHaveTextContent('Newly listed purposes · Guardian preview');
+      expect(warning).toHaveTextContent('Purposes no longer listed · Face enrollment');
+      expect(warning).not.toHaveTextContent('Previous policy version');
+    }
     expect(screen.queryByText(/confirmed activation/)).toBeNull();
     expect(screen.getByRole('button', { name: 'Revoke enrollment ' + target })).toBeEnabled();
     expect(writes).toBe(1);
