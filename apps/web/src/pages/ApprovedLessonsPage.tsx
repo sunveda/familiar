@@ -189,12 +189,18 @@ function Catalog({
       approvals.set(sourceRef, (approvals.get(sourceRef) ?? 0) + 1);
     }
   }
+  // The client verifies newest-first order before accepting the complete list.
+  const displayedSources = new Set<string>();
   const visible = searching
     ? page?.lessons.filter(({ jobId, sourceRef, approvedAt }) => {
         if (comparison) return sourceRef === comparison;
         if (search.repeatedOnly && (approvals.get(sourceRef) ?? 0) < 2) return false;
         if (query && !jobId.includes(query) && !sourceRef.includes(query)) return false;
-        return range.includes(jobId, approvedAt);
+        if (!range.includes(jobId, approvedAt)) return false;
+        if (!search.latestOnly) return true;
+        if (displayedSources.has(sourceRef)) return false;
+        displayedSources.add(sourceRef);
+        return true;
       })
     : page?.lessons;
   const last = page?.lessons.at(-1);
@@ -316,6 +322,27 @@ function Catalog({
             {t('approved.repeatedOnly')}
           </label>
           <p id="approval-count-help">{t('approved.countHint')}</p>
+          <fieldset>
+            <legend>{t('approved.groupView')}</legend>
+            <label className="approval-filter">
+              <input
+                type="radio"
+                name="approval-view"
+                checked={!search.latestOnly}
+                onChange={() => updateSearch({ latestOnly: false })}
+              />
+              {t('approved.allMatches')}
+            </label>
+            <label className="approval-filter">
+              <input
+                type="radio"
+                name="approval-view"
+                checked={!!search.latestOnly}
+                onChange={() => updateSearch({ latestOnly: true })}
+              />
+              {t('approved.latestMatch')}
+            </label>
+          </fieldset>
           <DateFields
             kind="approved"
             dates={search}

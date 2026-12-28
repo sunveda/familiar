@@ -13,6 +13,7 @@ export type CatalogSearch = {
   from: string;
   through: string;
   repeatedOnly: boolean;
+  latestOnly?: boolean;
   compareSource?: string | null;
 };
 

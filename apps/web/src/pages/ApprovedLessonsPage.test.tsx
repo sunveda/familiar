@@ -891,6 +891,51 @@ it('defers a hidden catalog read and stops checking when the guardian leaves it'
   expect(calls).toBe(1);
 });
 
+it('keeps the newest matching approval per exact source after filtering and restores comparison context', async () => {
+  const same = { ...earlier, sourceRef: newest.sourceRef };
+  const near = {
+    ...earlier,
+    jobId: 'similar',
+    sourceRef: 'library:Math',
+    approvedAt: '2026-11-28T08:00:00Z',
+  };
+  const calls: string[] = [];
+  mount(async (url) => {
+    calls.push(url);
+    if (url === endpoint(familyId)) return response(familyId, [newest]);
+    if (url === allLessons) return catalog([newest, same, near]);
+    throw Error(url);
+  });
+  await clickButton('Approved lessons');
+  await clickButton('Search all approved lessons');
+  await screen.findByText('Matching lessons: 3 of 3');
+  const latest = () => screen.getByRole('radio', { name: 'Newest match per source' });
+  await userEvent.click(latest());
+  expect(screen.getByText('Matching lessons: 2 of 3')).toBeVisible();
+  expect(screen.getByText('similar')).toBeVisible();
+  expect(screen.queryByText('older')).toBeNull();
+  await userEvent.click(screen.getByRole('checkbox'));
+  expect(screen.getByText('Matching lessons: 1 of 3')).toBeVisible();
+  const through = () => screen.getByLabelText('Approved through (UTC)');
+  fireEvent.change(through(), { target: { value: '2026-11-29' } });
+  expect(screen.getByText('older')).toBeVisible();
+  expect(screen.queryByText('recent')).toBeNull();
+  await clickButton('Compare approvals for the source of older');
+  expect(screen.getByText('recent')).toBeVisible();
+  expect(screen.getByText('older')).toBeVisible();
+  expect(screen.queryByText('similar')).toBeNull();
+  await clickButton('Back to my filters');
+  expect(latest()).toBeChecked();
+  expect(through()).toHaveValue('2026-11-29');
+  await clickButton('Clear dates');
+  await userEvent.type(screen.getByRole('searchbox'), 'older');
+  expect(screen.getByText('older')).toBeVisible();
+  await userEvent.clear(screen.getByRole('searchbox'));
+  await userEvent.click(screen.getByRole('radio', { name: 'All matching approvals' }));
+  expect(screen.getByText('Matching lessons: 2 of 3')).toBeVisible();
+  expect(calls).toEqual([endpoint(familyId), allLessons]);
+});
+
 it('counts exact eligible references before filtering by job and day, without another read', async () => {
   const same = { ...earlier, sourceRef: newest.sourceRef };
   const different = {
