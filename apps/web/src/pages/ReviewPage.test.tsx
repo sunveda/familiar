@@ -2859,6 +2859,48 @@ describe('past approvals against the full catalog', () => {
     expect(calls).toHaveLength(3);
   });
 
+  it('isolates repeated approvals for one unlisted source within the active filters', async () => {
+    const first = { ...approved, id: 'first', sourceRef: 'library:Sample' };
+    const other = { ...first, id: 'other-owner', requestedByGuardianId: 'other' };
+    const calls = await history(async () => catalog([lesson]), undefined, [
+      approved,
+      first,
+      { ...first, id: 'second' },
+      other,
+      omitted,
+      rejected,
+    ]);
+    await select('absent');
+    await button(first.id);
+    const action = 'Show approvals for this source';
+    expect(screen.queryByRole('button', { name: /Show approvals for this source/ })).toBeNull();
+    const only = screen.getByRole('checkbox', { name: /Only sources with no lesson/ });
+    await userEvent.click(only);
+    await button(action + ' (3) · first');
+    const requester = screen.getByLabelText('Exact requesting guardian ID');
+    await userEvent.selectOptions(requester, 'guardian');
+    expect(screen.getAllByRole('button', { name: /Show approvals for this source/ })).toHaveLength(
+      2,
+    );
+    await userEvent.click(await button(action + ' (2) · second'));
+    const heading = screen.getByRole('heading', {
+      name: 'Sources with no listed lesson · library:Sample · Showing 2 of 6 jobs',
+    });
+    expect(heading).toHaveFocus();
+    await button(first.id);
+    await button('second');
+    expect(screen.queryByRole('button', { name: omitted.id })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Show approvals for this source/ })).toBeNull();
+    await userEvent.click(await button('Clear source filter'));
+    expect(heading).toHaveFocus();
+    expect(only).toBeChecked();
+    expect(requester).toHaveValue('guardian');
+    await button(omitted.id);
+    await userEvent.type(screen.getByRole('searchbox'), 'first');
+    expect(screen.queryByRole('button', { name: /Show approvals for this source/ })).toBeNull();
+    expect(calls).toHaveLength(3);
+  });
+
   it('announces the new group even if the total and source stay the same', async () => {
     const same = { ...approved, id: 'same' };
     const calls = await history(async () => catalog([lesson]), undefined, [
