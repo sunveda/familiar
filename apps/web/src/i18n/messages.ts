@@ -324,6 +324,8 @@ export const en = {
   'consent.withdrawPrompt': 'Withdraw consent for receipt {id}?',
   'consent.withdrawEffect':
     'This revokes the enrollments linked to this receipt and cancels their unfinished conversions in the local review service.',
+  'consent.checkLessons': 'Check affected lessons',
+  'consent.lessonCheckFailed': 'The counts could not be verified. You can still confirm or cancel.',
   'consent.previewImpact': 'Check what would change',
   'consent.refreshImpact': 'Check again',
   'consent.checkingImpact': 'Checking linked work…',
@@ -858,6 +860,9 @@ export const ja: Record<MessageKey, string> = {
   'consent.withdrawPrompt': '同意記録 {id} の同意を撤回しますか？',
   'consent.withdrawEffect':
     'この同意に紐づく登録が無効になり、ローカルのレビューサービスで未完了の変換が取り消されます。',
+  'consent.checkLessons': '影響を受けるレッスンを確認',
+  'consent.lessonCheckFailed':
+    '件数を確認できませんでした。このまま操作を確定するか、キャンセルできます。',
   'consent.previewImpact': '撤回の影響を確認',
   'consent.refreshImpact': 'もう一度確認',
   'consent.checkingImpact': '関連する処理を確認中…',

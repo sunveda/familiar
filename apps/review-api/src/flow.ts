@@ -217,15 +217,30 @@ export function previewConsentWithdrawal(store: ReviewStore, consent: ConsentRec
     boundIds.add(item.id);
     if (item.status === 'active' || item.status === 'pending') enrollments++;
   }
-  const eligible = eligibleLessons(store, consent.familyId);
+  return {
+    receiptId: consent.id,
+    enrollments,
+    ...affectedLessons(store, consent.familyId, boundIds),
+  };
+}
+
+export function previewEnrollmentImpact(store: ReviewStore, enrollment: Enrollment) {
+  return {
+    enrollmentId: enrollment.id,
+    ...affectedLessons(store, enrollment.familyId, new Set([enrollment.id])),
+  };
+}
+
+function affectedLessons(store: ReviewStore, familyId: FamilyId, boundIds: ReadonlySet<string>) {
+  const eligible = eligibleLessons(store, familyId);
   let conversions = 0;
   let approvedLessons = 0;
-  for (const job of store.listJobs(consent.familyId)) {
+  for (const job of store.listJobs(familyId)) {
     if (wouldCancel(job, boundIds)) conversions++;
     if (job.targetEnrollmentId && boundIds.has(job.targetEnrollmentId) && eligible.has(job.id))
       approvedLessons++;
   }
-  return { receiptId: consent.id, enrollments, conversions, approvedLessons };
+  return { conversions, approvedLessons };
 }
 
 function cancelEnrollmentJobs(

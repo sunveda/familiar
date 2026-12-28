@@ -31,6 +31,8 @@ Repo: https://github.com/sunveda/familiar
 
 ## Current status (2026-12-28)
 
+- After [#182](https://github.com/sunveda/familiar/pull/182), guardians can [check affected lessons](web-client.md#revoke-one-enrollment) before revoking or deleting one enrollment. The read is optional and excludes sibling enrollments.
+
 - After [#181](https://github.com/sunveda/familiar/pull/181), cancelling a queued lesson or withdrawing consent [interrupts active local workers](../apps/review-api/README.md#local-preparation-worker). An interrupted attempt cannot publish even if its records are restored.
 
 - After [#180](https://github.com/sunveda/familiar/pull/180), guardians can [hide one approved lesson](web-client.md#hide-one-lesson) in the local catalog. The original decision and consent remain intact.

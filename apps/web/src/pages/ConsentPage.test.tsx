@@ -1957,6 +1957,55 @@ describe('revoke one linked enrollment', () => {
   const confirm = () =>
     userEvent.click(screen.getByRole('button', { name: 'Confirm enrollment revocation' }));
 
+  it.each(['Revoke', 'Delete'])(
+    'checks one enrollment before %s and clears the counts on refresh or cancellation',
+    async (action) => {
+      const reads: string[] = [];
+      let writes = 0;
+      let finish!: (response: Response) => void;
+      mount(async (url, init) => {
+        if (init?.method === 'POST') writes++;
+        if (url.includes('?')) return json({ consents: [receipt], nextCursor: null });
+        if (url.endsWith('/enrollments')) return json({ enrollments: [enrollment, sibling] });
+        if (url.endsWith('/impact')) {
+          reads.push(url);
+          if (reads.length === 1)
+            return json({ enrollmentId: target, conversions: 3, approvedLessons: 0 });
+          if (reads.length === 2)
+            return json({ enrollmentId: 'sibling', conversions: 8, approvedLessons: 9 });
+          return new Promise<Response>((resolve) => {
+            finish = resolve;
+          });
+        }
+        return json({ consent: receipt });
+      });
+      await userEvent.click(await screen.findByRole('button', { name: receipt.id }));
+      const start = () =>
+        userEvent.click(screen.getByRole('button', { name: action + ' enrollment ' + target }));
+      await start();
+      expect(reads).toEqual([]);
+      await userEvent.click(screen.getByRole('button', { name: 'Check affected lessons' }));
+      expect(await screen.findByText('Unfinished conversions to cancel')).toBeVisible();
+      expect(screen.getByText('Approved lessons to hide')).toBeVisible();
+      expect(screen.getAllByRole('definition').map((dd) => dd.textContent)).toEqual(['3', '0']);
+      expect(reads).toEqual(['/api/v1/enrollments/' + encodeURIComponent(target) + '/impact']);
+      const again = () => userEvent.click(screen.getByRole('button', { name: 'Check again' }));
+      await again();
+      expect(await screen.findByText(/counts could not be verified/)).toBeVisible();
+      expect(screen.queryByText('Approved lessons to hide')).toBeNull();
+      await again();
+      expect(screen.getByRole('button', { name: /Confirm enrollment/ })).toBeEnabled();
+      await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+      await start();
+      await act(async () =>
+        finish(json({ enrollmentId: target, conversions: 2, approvedLessons: 4 })),
+      );
+      expect(screen.getByRole('button', { name: 'Check affected lessons' })).toBeVisible();
+      expect(screen.queryByText('Approved lessons to hide')).toBeNull();
+      expect(writes).toBe(0);
+    },
+  );
+
   it('cancels without writing, confirms the selected ID, and leaves its sibling available', async () => {
     let writes = 0;
     mount(async (url, init) => {

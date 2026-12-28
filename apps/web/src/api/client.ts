@@ -148,6 +148,12 @@ export interface WithdrawalChanges {
   conversionsCancelled: number;
 }
 
+export interface EnrollmentImpact {
+  enrollmentId: string;
+  conversions: number;
+  approvedLessons: number;
+}
+
 export interface WithdrawalPreview {
   receiptId: string;
   enrollments: number;
@@ -156,6 +162,7 @@ export interface WithdrawalPreview {
 }
 
 export interface ReviewApiClient {
+  previewEnrollmentImpact(id: string): Promise<EnrollmentImpact>;
   previewWithdrawal(id: string): Promise<WithdrawalPreview>;
   reviewSummary(): Promise<ReviewSummary>;
   health(): Promise<{ ok: boolean; service: string }>;
@@ -721,6 +728,21 @@ export function createReviewApiClient(opts: ClientOptions): ReviewApiClient {
       )
         throw new ApiError(502, 'invalid_revocation_receipt', null);
       return item.revokedAt;
+    },
+    async previewEnrollmentImpact(id) {
+      const { status, body } = await request('GET', '/v1/enrollments/' + enc(id) + '/impact');
+      const counts = body as EnrollmentImpact | null;
+      if (
+        status !== 200 ||
+        !counts ||
+        counts.enrollmentId !== id ||
+        Object.keys(counts).length !== 3 ||
+        ![counts.conversions, counts.approvedLessons].every(
+          (n) => Number.isSafeInteger(n) && n >= 0,
+        )
+      )
+        throw new ApiError(502, 'invalid_enrollment_impact', null);
+      return counts;
     },
     async previewWithdrawal(id) {
       const { status, body } = await request(

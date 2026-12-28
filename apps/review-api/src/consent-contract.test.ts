@@ -469,6 +469,17 @@ test('the published guardian API contract describes the running HTTP service', a
       enrollmentIds: [],
     });
     await check('/enrollments', '/enrollments', 401, {});
+    const impactPath = '/enrollments/{id}/impact';
+    const impactUrl = enrollmentPath + '/impact';
+    await check(impactPath, impactUrl, 401, {});
+    await check(impactPath, impactUrl, 404, { ...owner, 'x-guardian-id': 'other' });
+    await check(impactPath, impactUrl, 404, { ...owner, 'x-family-id': 'other' });
+    await check(impactPath, '/enrollments/%zz/impact', 400);
+    assert.deepEqual(await check(impactPath, impactUrl, 200), {
+      enrollmentId: bound.id,
+      conversions: 0,
+      approvedLessons: 0,
+    });
     await check('/enrollments/{id}', enrollmentPath, 401, {});
     assert.deepEqual(await check('/enrollments', '/enrollments', 200), { enrollments: [visible] });
     assert.deepEqual(

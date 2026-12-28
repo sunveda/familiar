@@ -12,7 +12,12 @@ import {
   type Job,
 } from '../../../packages/shared/src/index';
 
-import { approveJob, previewConsentWithdrawal, revokeConsentInStore } from './flow';
+import {
+  approveJob,
+  previewConsentWithdrawal,
+  previewEnrollmentImpact,
+  revokeConsentInStore,
+} from './flow';
 import { createMemoryStore } from './store';
 
 const at = '2026-01-01T00:00:00.000Z';
@@ -239,6 +244,16 @@ describe('preview a receipt withdrawal', () => {
       store.intendedAudits(),
       store.getConsent(receipt.id),
     ]);
+    assert.deepEqual(previewEnrollmentImpact(store, store.getEnrollment('enr_1')!), {
+      enrollmentId: 'enr_1',
+      conversions: 3,
+      approvedLessons: 1,
+    });
+    assert.deepEqual(previewEnrollmentImpact(store, store.getEnrollment('prior')!), {
+      enrollmentId: 'prior',
+      conversions: 1,
+      approvedLessons: 0,
+    });
     assert.deepEqual(previewConsentWithdrawal(store, receipt), {
       receiptId: receipt.id,
       enrollments: 2,
