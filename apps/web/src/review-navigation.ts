@@ -14,6 +14,7 @@ export type CatalogSearch = {
   through: string;
   repeatedOnly: boolean;
   latestOnly?: boolean;
+  exactSource?: string;
   compareSource?: string | null;
 };
 

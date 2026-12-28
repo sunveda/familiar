@@ -146,6 +146,7 @@ export const en = {
   'sources.showStaged': 'Show staged family matches',
   'sources.matchMode': 'Match by',
   'sources.partial': 'Part of a reference or job ID',
+  'approved.missingSource': 'Selected reference no longer available',
   'sources.exact': 'Exact source reference',
   'sources.register': 'Register source',
   'sources.registrationRetry':
@@ -703,6 +704,7 @@ export const ja: Record<MessageKey, string> = {
   'sources.showStaged': '家族の登録から準備完了の教材を表示',
   'sources.matchMode': '検索方法',
   'sources.partial': '参照先またはジョブIDの一部',
+  'approved.missingSource': '選択した参照先は現在利用できません',
   'sources.exact': '参照先の完全一致',
   'sources.register': '参照先を登録する',
   'sources.registrationRetry':

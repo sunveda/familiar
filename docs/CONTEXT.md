@@ -31,6 +31,8 @@ Repo: https://github.com/sunveda/familiar
 
 ## Current status (2026-12-28)
 
+- After [#192](https://github.com/sunveda/familiar/pull/192), [approved lesson search](web-client.md) supports exact source selection and clearing all filters locally. A missing selection stays filtered after a refresh.
+
 - After [#191](https://github.com/sunveda/familiar/pull/191), [approved lesson search](web-client.md) can show the newest matching approval per exact source. Comparison still shows all eligible approvals and keeps the selected view on return.
 
 - After [#190](https://github.com/sunveda/familiar/pull/190), the [review lists](web-client.md) show a local count and shortcut for the current guardian’s own requests. The count respects the other filters and uses the existing exact requester selection.

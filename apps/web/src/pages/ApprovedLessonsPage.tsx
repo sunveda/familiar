@@ -194,6 +194,7 @@ function Catalog({
   const visible = searching
     ? page?.lessons.filter(({ jobId, sourceRef, approvedAt }) => {
         if (comparison) return sourceRef === comparison;
+        if (search.exactSource && sourceRef !== search.exactSource) return false;
         if (search.repeatedOnly && (approvals.get(sourceRef) ?? 0) < 2) return false;
         if (query && !jobId.includes(query) && !sourceRef.includes(query)) return false;
         if (!range.includes(jobId, approvedAt)) return false;
@@ -312,6 +313,27 @@ function Catalog({
               onChange={(event) => updateSearch({ query: event.target.value })}
             />
           </label>
+          {page && (approvals.size > 0 || search.exactSource) && (
+            <label>
+              {t('sources.exact')}
+              <select
+                value={search.exactSource ?? ''}
+                onChange={(event) => updateSearch({ exactSource: event.target.value })}
+              >
+                <option value="">{t('sources.allRefs')}</option>
+                {search.exactSource && !approvals.has(search.exactSource) && (
+                  <option value={search.exactSource} disabled>
+                    {t('approved.missingSource')}
+                  </option>
+                )}
+                {[...approvals.keys()].sort().map((source) => (
+                  <option key={source} value={source}>
+                    {source}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
           <label className="approval-filter">
             <input
               type="checkbox"
@@ -349,6 +371,29 @@ function Catalog({
             invalidRange={invalidRange}
             update={updateSearch}
           />
+          {(search.query ||
+            search.from ||
+            search.through ||
+            search.exactSource ||
+            search.repeatedOnly ||
+            search.latestOnly) && (
+            <button
+              type="button"
+              onClick={() => {
+                updateSearch({
+                  query: '',
+                  from: '',
+                  through: '',
+                  exactSource: '',
+                  repeatedOnly: false,
+                  latestOnly: false,
+                });
+                searchInput.current?.focus();
+              }}
+            >
+              {t('review.clearFilters')}
+            </button>
+          )}
         </>
       )}
       {searching && page && !!visible?.length && (
