@@ -16,11 +16,24 @@ export function recordedPosition(id: string, timestamp: string) {
 
 export type RecordedPosition = ReturnType<typeof recordedPosition>;
 
-export function compareNewestFirst(a: RecordedPosition, b: RecordedPosition): number {
+function newestInstant(a: RecordedPosition, b: RecordedPosition): number {
   const time = b.utcMinute - a.utcMinute || b.second - a.second;
   if (time !== 0) return time;
   if (a.fraction !== b.fraction) return a.fraction > b.fraction ? -1 : 1;
+  return 0;
+}
+
+// A change of time direction never reverses the job ID tie-break.
+function compareId(a: RecordedPosition, b: RecordedPosition) {
   return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
+}
+
+export function compareNewestFirst(a: RecordedPosition, b: RecordedPosition): number {
+  return newestInstant(a, b) || compareId(a, b);
+}
+
+export function compareOldestFirst(a: RecordedPosition, b: RecordedPosition): number {
+  return newestInstant(b, a) || compareId(a, b);
 }
 
 /** Both timestamps must have passed clock and date validation. */

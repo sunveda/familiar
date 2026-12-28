@@ -1,9 +1,10 @@
 import { reviewSelection, sameJobIdentity } from '../../../../packages/shared/src/review-selection';
 import { observePageVisibility } from './pageVisibility';
 import { DateFields, RecordedTime, utcWindow, type DateRange } from './DateFields';
-import { useContext, useEffect, useId, useRef, useState } from 'react';
+import { useContext, useEffect, useId, useMemo, useRef, useState } from 'react';
 import {
   compareNewestFirst,
+  compareOldestFirst,
   recordedPosition,
 } from '../../../../packages/shared/src/recorded-position';
 import {
@@ -61,11 +62,9 @@ const emptyOutcome = {
 } as const;
 
 function historyJobs(jobs: GuardianJobView[], view: 'decided' | 'stopped') {
-  return jobs
-    .filter((job) => (view === 'stopped' ? isStoppedConversion(job) : isPastDecision(job)))
-    .map((job) => ({ job, position: recordedPosition(job.id, job.updatedAt) }))
-    .sort((a, b) => compareNewestFirst(a.position, b.position))
-    .map(({ job }) => job);
+  return jobs.filter((job) =>
+    view === 'stopped' ? isStoppedConversion(job) : isPastDecision(job),
+  );
 }
 
 function Queue({
@@ -82,6 +81,7 @@ function Queue({
     initialJob?.from === 'approved' ? 'decided' : initialJob ? 'queued' : initialQueue,
   );
   const [outcome, setOutcome] = useState<'all' | keyof typeof emptyOutcome>('all');
+  const [sortOrder, setSortOrder] = useState<'listed' | 'oldest' | 'newest'>('listed');
   const [searchPending, setSearchPending] = useState(false);
   const paged = view === 'pending' && !searchPending;
   const [dates, setDates] = useState<DateRange>({ from: '', through: '' });
@@ -145,10 +145,21 @@ function Queue({
 
   const readOnly = view === 'decided' || view === 'stopped';
   const range = utcWindow(paged ? null : dates);
-  const timestamp = (job: GuardianJobView) => (readOnly ? job.updatedAt : job.createdAt);
+  const timeField = readOnly ? 'updatedAt' : 'createdAt';
+  const timestamp = (job: GuardianJobView) => job[timeField];
+  const order = readOnly && sortOrder === 'listed' ? 'newest' : sortOrder;
+  // Preserve the server's cursor order. Only complete lists can be reordered locally.
+  const ordered = useMemo(() => {
+    if (!page || paged || order === 'listed') return page?.jobs;
+    const compare = order === 'oldest' ? compareOldestFirst : compareNewestFirst;
+    return page.jobs
+      .map((job) => ({ job, position: recordedPosition(job.id, job[timeField]) }))
+      .sort((a, b) => compare(a.position, b.position))
+      .map(({ job }) => job);
+  }, [page, paged, order, timeField]);
   const query = jobSearch.trim();
   const reasonQuery = query.toLowerCase();
-  const candidates = page?.jobs.filter((job) => {
+  const candidates = ordered?.filter((job) => {
     if (view === 'queued') return canPrepare(job);
     return view !== 'pending' || job.status === 'needs_review';
   });
@@ -291,6 +302,7 @@ function Queue({
             setPage(undefined);
             setError(undefined);
             setAnchors([]);
+            setSortOrder('listed');
             setSearchPending(false);
             setView(event.target.value as typeof view);
           }}
@@ -330,11 +342,28 @@ function Queue({
             resetFilters();
             setPage(undefined);
             setError(undefined);
+            setSortOrder('listed');
             setSearchPending(!searchPending);
           }}
         >
           {t(searchPending ? 'review.closeSearch' : 'review.searchPending')}
         </button>
+      )}
+      {!paged && (
+        <label>
+          {t(readOnly ? 'review.sortUpdated' : 'review.sortRequested')}
+          <select
+            value={order}
+            onChange={(event) => {
+              returningJob.current = null;
+              setSortOrder(event.target.value as typeof sortOrder);
+            }}
+          >
+            {!readOnly && <option value="listed">{t('review.asListed')}</option>}
+            <option value="oldest">{t('review.oldest')}</option>
+            <option value="newest">{t('review.newest')}</option>
+          </select>
+        </label>
       )}
       {!paged && (
         <label>

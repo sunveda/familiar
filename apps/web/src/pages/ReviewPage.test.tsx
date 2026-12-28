@@ -751,7 +751,7 @@ describe('guardian review', () => {
     'opens the next search match only after an explicit decision and a new read in %s',
     async (locale) => {
       const ja = locale === 'ja';
-      const next = { ...job, id: 'lesson/next' };
+      const next = { ...job, id: 'lesson/next', createdAt: '2026-11-28T01:00:00.000001Z' };
       const other = { ...job, id: 'other', sourceRef: 'library:other' };
       const similar = { ...job, id: 'similar', sourceRef: 'library:sample-2' };
       const near = { ...job, id: 'near', targetEnrollmentId: 'enrollment-10' };
@@ -767,7 +767,7 @@ describe('guardian review', () => {
             familyId: 'family',
             jobs: decided
               ? [other, similar, near, earlier, differentParent, next]
-              : [job, similar, other, near, earlier, differentParent, next],
+              : [next, similar, other, near, earlier, differentParent, job],
           });
         if (url.endsWith('/job%2Fa')) return json(job);
         if (url.endsWith('/job%2Fa/preview'))
@@ -789,6 +789,7 @@ describe('guardian review', () => {
         throw Error('unexpected read');
       }, locale);
       const button = (name: string) => screen.findByRole('button', { name });
+      const orderLabel = ja ? '依頼日時で並べ替え' : 'Sort by request time';
       const advance = ja ? '次の検索結果を開く（lesson/next）' : 'Open next match (lesson/next)';
       await userEvent.click(
         await button(ja ? 'レビュー待ちをすべて検索' : 'Search all pending reviews'),
@@ -809,6 +810,7 @@ describe('guardian review', () => {
         target: { value: '2026-11-28' },
       });
       expect(screen.queryByRole('button', { name: earlier.id })).toBeNull();
+      await userEvent.selectOptions(screen.getByLabelText(orderLabel), 'oldest');
       await userEvent.click(await button(job.id));
       await userEvent.click(await button(ja ? 'デモジョブを却下' : 'Reject demo job'));
       expect(screen.queryByRole('button', { name: advance })).toBeNull();
@@ -830,6 +832,7 @@ describe('guardian review', () => {
       ]);
       await userEvent.click(await button(ja ? '一覧に戻る' : 'Back to queue'));
       expect(await button(next.id)).toHaveFocus();
+      expect(screen.getByLabelText(orderLabel)).toHaveValue('oldest');
       expect(screen.getByRole('searchbox')).toHaveValue('library:sample');
       expect(screen.getByLabelText(exactLabel)).toHaveValue('enrollment-1');
       expect(screen.getByLabelText(requester)).toHaveValue(job.requestedByGuardianId);
@@ -2210,5 +2213,66 @@ it.each(['pending', 'queued', 'decided', 'stopped'] as const)(
     expect(screen.getByRole('button', { name: base.id })).toBeVisible();
     expect(clear()).toBeNull();
     expect(requests).toEqual(before);
+  },
+);
+
+it.each(['pending', 'queued', 'decided', 'stopped'] as const)(
+  'orders %s locally by exact recorded instants, keeping job IDs in order on ties',
+  async (view) => {
+    const history = view === 'decided' || view === 'stopped';
+    const base =
+      view === 'pending'
+        ? job
+        : view === 'queued'
+          ? queued
+          : { ...job, status: view === 'decided' ? 'approved' : 'failed', previewReady: false };
+    const row = (id: string, at: string) => ({
+      ...base,
+      id,
+      createdAt: history ? '2016-01-01T00:00:00Z' : at,
+      updatedAt: history ? at : '2017-01-02T00:00:00Z',
+    });
+    const jobs = [
+      row('z', '2017-01-01T09:00:00.000001+09:00'),
+      row('last', '2017-01-01T00:00:00.000002Z'),
+      row('a', '2017-01-01T00:00:00.0000010Z'),
+      row('leap', '2016-12-31T23:59:60Z'),
+    ];
+    const requests: string[] = [];
+    mount(async (url) => {
+      requests.push(url);
+      if (url === pendingPath) return json({ familyId: 'family', jobs: [], nextCursor: null });
+      if (url === queuePath) return json({ familyId: 'family', jobs });
+      throw Error(url);
+    });
+    const label = history ? 'Sort by last status update' : 'Sort by request time';
+    expect(screen.queryByLabelText(label)).toBeNull();
+    if (view === 'pending')
+      await userEvent.click(screen.getByRole('button', { name: 'Search all pending reviews' }));
+    else await userEvent.selectOptions(screen.getByLabelText('Show jobs'), view);
+    await screen.findByRole('button', { name: 'last' });
+    const calls = [...requests];
+    const list = () =>
+      screen.getAllByRole('listitem').map((item) => within(item).getByRole('button').textContent);
+    const order = screen.getByLabelText(label);
+    expect(list()).toEqual(history ? ['last', 'a', 'z', 'leap'] : ['z', 'last', 'a', 'leap']);
+    await userEvent.selectOptions(order, 'oldest');
+    expect(list()).toEqual(['leap', 'a', 'z', 'last']);
+    await userEvent.type(screen.getByRole('searchbox'), 'last');
+    expect(list()).toEqual(['last']);
+    await userEvent.click(screen.getByRole('button', { name: 'Clear all filters' }));
+    expect(order).toHaveValue('oldest');
+    expect(list()).toEqual(['leap', 'a', 'z', 'last']);
+    await userEvent.selectOptions(order, 'newest');
+    expect(list()).toEqual(['last', 'a', 'z', 'leap']);
+    expect(requests).toEqual(calls);
+    if (view === 'pending') {
+      await userEvent.click(
+        screen.getByRole('button', { name: 'Close search and return to page' }),
+      );
+      expect(screen.queryByLabelText(label)).toBeNull();
+      await userEvent.click(screen.getByRole('button', { name: 'Search all pending reviews' }));
+      expect(await screen.findByLabelText(label)).toHaveValue('listed');
+    }
   },
 );
