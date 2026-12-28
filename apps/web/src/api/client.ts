@@ -37,6 +37,10 @@ export type EnrollmentSelection = Pick<
 
 // The order is non-strict. Revocation and deletion can be one operation.
 // Compare recorded instants without discarding offsets or fractional seconds.
+function precedes(time: string, previous: string) {
+  return compareNewestFirst(recordedPosition('', previous), recordedPosition('', time)) < 0;
+}
+
 export function enrollmentDatesConflict(
   record: Pick<EnrollmentView, 'createdAt' | 'revokedAt'> &
     Partial<Pick<EnrollmentView, 'deletedAt'>>,
@@ -44,10 +48,7 @@ export function enrollmentDatesConflict(
   const times = [record.createdAt, record.revokedAt, record.deletedAt].filter(isReceiptTime);
   return times.some((time, index) => {
     const previous = times[index - 1];
-    return (
-      previous !== undefined &&
-      compareNewestFirst(recordedPosition('', previous), recordedPosition('', time)) < 0
-    );
+    return previous !== undefined && precedes(time, previous);
   });
 }
 
@@ -169,7 +170,9 @@ export interface ReviewApiClient {
   deleteLinkedEnrollment(selected: EnrollmentSelection): Promise<string>;
   revokeLinkedEnrollment(selected: EnrollmentSelection): Promise<string>;
   startEnrollment(consentId: string, key: string): Promise<EnrollmentView>;
-  withdrawReceipt(id: string): Promise<{ consent: ConsentRecordView; changes?: WithdrawalChanges }>;
+  withdrawReceipt(
+    selected: ConsentRecordView,
+  ): Promise<{ consent: ConsentRecordView; changes?: WithdrawalChanges }>;
   listReceiptEnrollments(id: string): Promise<EnrollmentView[]>;
   activeEnrollmentIds(): Promise<string[]>;
   findConversionReceipt(
@@ -280,8 +283,12 @@ export function createReviewApiClient(opts: ClientOptions): ReviewApiClient {
       receipt.affirmationMethod === 'explicit_ui' &&
       isReceiptTime(receipt.grantedAt) &&
       typeof receipt.policyVersion === 'string' &&
-      (receipt.revokedAt === null || isReceiptTime(receipt.revokedAt)) &&
+      !!receipt.policyVersion.trim() &&
+      (receipt.revokedAt === null ||
+        (isReceiptTime(receipt.revokedAt) && !precedes(receipt.revokedAt, receipt.grantedAt))) &&
       Array.isArray(receipt.scopes) &&
+      receipt.scopes.length > 0 &&
+      new Set(receipt.scopes).size === receipt.scopes.length &&
       receipt.scopes.every((scope) => consentScopes.includes(scope))
     );
   }
@@ -602,7 +609,11 @@ export function createReviewApiClient(opts: ClientOptions): ReviewApiClient {
       if (cursor !== null) params.set('cursor', cursor);
       const r = await request('GET', '/v1/consents?' + params.toString());
       const page = r.body as ConsentPage | null;
-      if (!Array.isArray(page?.consents) || page.consents.length > receiptPageSize)
+      if (
+        r.status !== 200 ||
+        !Array.isArray(page?.consents) ||
+        page.consents.length > receiptPageSize
+      )
         throw new ApiError(502, 'invalid_receipt_list', null);
 
       const ids = new Set(anchors.flatMap((anchor) => anchor.ids));
@@ -723,11 +734,19 @@ export function createReviewApiClient(opts: ClientOptions): ReviewApiClient {
         throw new ApiError(502, 'invalid_withdrawal_preview', null);
       return counts;
     },
-    async withdrawReceipt(id) {
+    async withdrawReceipt(selected) {
+      const { id } = selected;
       const record = await request('POST', '/v1/consents/' + enc(id) + '/revoke?include=changes');
       if (record.status !== 200) throw new ApiError(502, 'invalid_withdrawal_receipt', null);
       const receipt = readReceipt(record.body, id);
-      if (receipt.revokedAt === null) throw new ApiError(502, 'invalid_withdrawal_receipt', null);
+      if (
+        receipt.revokedAt === null ||
+        !sameRecordedInstant(receipt.grantedAt, selected.grantedAt) ||
+        receipt.policyVersion !== selected.policyVersion ||
+        receipt.scopes.length !== selected.scopes.length ||
+        !selected.scopes.every((scope) => receipt.scopes.includes(scope))
+      )
+        throw new ApiError(502, 'invalid_withdrawal_receipt', null);
       // A confirmed receipt is authoritative even if the optional counts are unavailable.
       const changes = (record.body as { changes?: WithdrawalChanges }).changes;
       if (

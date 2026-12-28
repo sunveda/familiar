@@ -30,6 +30,45 @@ function mount(fetchImpl: FetchLike, locale: 'en' | 'ja' = 'en') {
 }
 
 describe('guardian consent receipt history', () => {
+  it.each([202, 206])(
+    'rejects HTTP %i history even with a complete-looking page',
+    async (status) => {
+      mount(async () => json({ consents: [receipt], nextCursor: null }, status));
+      expect(await screen.findByRole('alert')).toHaveTextContent(
+        'receipt history could not be verified',
+      );
+      expect(screen.queryByText(receipt.id)).toBeNull();
+    },
+  );
+
+  it.each([
+    { scopes: [] },
+    { scopes: ['guardian_preview', 'guardian_preview'] },
+    { policyVersion: ' ' },
+  ])('rejects incomplete consent metadata %j', async (mismatch) => {
+    mount(async () => json({ consents: [{ ...receipt, ...mismatch }], nextCursor: null }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'receipt history could not be verified',
+    );
+    expect(screen.queryByText(receipt.id)).toBeNull();
+  });
+
+  it('compares withdrawal to grant across offsets without rounding fractional seconds', async () => {
+    const row = {
+      ...receipt,
+      grantedAt: '2026-01-01T09:00:00.000002+09:00',
+      revokedAt: '2026-01-01T00:00:00.000001Z',
+    };
+    mount(async () => json({ consents: [row], nextCursor: null }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'receipt history could not be verified',
+    );
+    expect(screen.queryByText(receipt.id)).toBeNull();
+    row.revokedAt = '2026-01-01T00:00:00.0000020Z';
+    await userEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+    expect(await screen.findByRole('button', { name: receipt.id })).toBeVisible();
+  });
+
   it.each([
     ['en', 'Granted', 'Withdrawn on'],
     ['ja', '同意日時', '撤回日時'],
@@ -909,6 +948,51 @@ describe('withdraw an owned consent receipt', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Confirm withdrawal' }));
     expect(await screen.findByText('Withdrawn')).toBeVisible();
     expect(writes).toBe(2);
+  });
+
+  it.each([
+    { grantedAt: '2026-01-01T00:00:00.000001Z' },
+    { policyVersion: 'another' },
+    { scopes: ['voice_enrollment'] },
+    { scopes: ['guardian_preview', 'guardian_preview'] },
+    { revokedAt: '2026-01-01T08:59:59.999999+09:00' },
+  ])('leaves a mismatched withdrawal unconfirmed for %j', async (mismatch) => {
+    let writes = 0;
+    mount(async (url, init) => {
+      if (init?.method === 'POST') {
+        writes++;
+        return json({ consent: { ...receipt, revokedAt: withdrawnAt, ...mismatch } });
+      }
+      if (url.includes('?')) return json({ consents: [receipt], nextCursor: null });
+      if (url.endsWith('/enrollments')) return json({ enrollments: [] });
+      return json({ consent: receipt });
+    });
+    await open();
+    await userEvent.click(screen.getByRole('button', { name: 'Confirm withdrawal' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('outcome is unknown');
+    expect(screen.queryByRole('button', { name: 'Confirm withdrawal' })).toBeNull();
+    expect(writes).toBe(1);
+  });
+
+  it('accepts equivalent grant offsets and reordered scopes after withdrawal', async () => {
+    const owned = { ...receipt, scopes: ['guardian_preview', 'face_enrollment'] };
+    mount(async (url, init) => {
+      if (init?.method === 'POST')
+        return json({
+          consent: {
+            ...owned,
+            grantedAt: '2026-01-01T09:00:00+09:00',
+            scopes: [...owned.scopes].reverse(),
+            revokedAt: withdrawnAt,
+          },
+        });
+      if (url.includes('?')) return json({ consents: [owned], nextCursor: null });
+      if (url.endsWith('/enrollments')) return json({ enrollments: [] });
+      return json({ consent: owned });
+    });
+    await open();
+    await userEvent.click(screen.getByRole('button', { name: 'Confirm withdrawal' }));
+    expect(await screen.findByText('Withdrawn')).toBeVisible();
   });
 
   it('refuses a date-only withdrawal time on confirmation and on the subsequent refresh', async () => {
