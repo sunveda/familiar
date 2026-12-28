@@ -961,8 +961,19 @@ test('a suspended family can still refuse work, withdraw and delete without gran
   }
   const targets = async () =>
     (await (await fetch(base + '/v1/conversion-targets', { headers })).json()).enrollmentIds;
+  const detail = async () =>
+    await (await fetch(base + '/v1/families/family/jobs/' + jobId, { headers })).json();
   assert.deepEqual(await targets(), [enrollment.id]);
+  assert.equal((await detail()).approvalSuspended, undefined);
   store.suspendFamily('family');
+  assert.equal((await detail()).approvalSuspended, true);
+  const pending = await (
+    await fetch(base + '/v1/families/family/jobs?status=needs_review&limit=25', { headers })
+  ).json();
+  assert.equal(
+    pending.jobs.find((entry: { id: string }) => entry.id === jobId)?.approvalSuspended,
+    true,
+  );
   assert.deepEqual(await targets(), []);
   const grant = JSON.stringify({
     affirmed: true,
@@ -985,6 +996,7 @@ test('a suspended family can still refuse work, withdraw and delete without gran
   }
   assert.equal(store.getJob(jobId)?.status, 'needs_review');
   assert.equal((await post('/v1/families/family/jobs/' + jobId + '/reject')).status, 200);
+  assert.equal((await detail()).approvalSuspended, undefined);
   assert.equal((await post('/v1/consents/consent/revoke')).status, 200);
   assert.equal((await post('/v1/enrollments/parent/delete')).status, 200);
   assert.equal(store.getEnrollment('parent')?.status, 'deleted');

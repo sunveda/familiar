@@ -408,7 +408,7 @@ export function createRouter(
         }
         void prepareDemoReview(jobId, ctx).then(
           (result) => {
-            if (result.ok) json(res, 200, { job: toJobView(result.job) });
+            if (result.ok) json(res, 200, { job: toJobView(result.job, store) });
             else json(res, result.status, { error: result.error });
           },
           () => json(res, 503, { error: 'worker_unavailable' }),

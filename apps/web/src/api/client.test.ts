@@ -101,6 +101,19 @@ describe('review-api client', () => {
       { familyId: auth.familyId, jobs: [{ ...queueJob, canPrepareDemoReview: true }] },
     ],
     [
+      'suspension on a running job',
+      { familyId: auth.familyId, jobs: [{ ...queueJob, approvalSuspended: true }] },
+    ],
+    [
+      'invalid approval suspension marker',
+      {
+        familyId: auth.familyId,
+        jobs: [
+          { ...queueJob, status: 'needs_review', previewReady: true, approvalSuspended: false },
+        ],
+      },
+    ],
+    [
       'invalid preparation marker',
       { familyId: auth.familyId, jobs: [{ ...queueJob, canPrepareDemoReview: false }] },
     ],

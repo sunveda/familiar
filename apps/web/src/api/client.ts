@@ -359,6 +359,8 @@ export function createReviewApiClient(opts: ClientOptions): ReviewApiClient {
       !isReceiptTime(row.updatedAt) ||
       row.previewReady !== (row.status === 'needs_review') ||
       row.media !== 'not_served' ||
+      ('approvalSuspended' in row &&
+        (row.approvalSuspended !== true || row.status !== 'needs_review')) ||
       ('canPrepareDemoReview' in row &&
         (row.canPrepareDemoReview !== true || row.kind !== 'convert' || row.status !== 'queued')) ||
       (hasDecision &&
@@ -374,7 +376,11 @@ export function createReviewApiClient(opts: ClientOptions): ReviewApiClient {
           (row.catalogStatus !== 'listed' && row.catalogStatus !== 'not_listed') ||
           (row.catalogStatus === 'listed' && (!hasDecision || !row.sourceRef?.trim())))) ||
       Object.keys(row).length !==
-        12 + Number(!!row.canPrepareDemoReview) + Number(hasDecision) + Number(hasCatalog)
+        12 +
+          Number(!!row.canPrepareDemoReview) +
+          Number(!!row.approvalSuspended) +
+          Number(hasDecision) +
+          Number(hasCatalog)
     )
       throw new ApiError(502, errorCode, null);
     return row as GuardianJobView;

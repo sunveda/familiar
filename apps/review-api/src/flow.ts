@@ -30,6 +30,7 @@ export type GuardianJobView = Job & {
   decisionAuditId?: string;
   catalogStatus?: 'listed' | 'not_listed';
   canPrepareDemoReview?: true;
+  approvalSuspended?: true;
 };
 
 export type FlowErrorCode =
@@ -52,6 +53,9 @@ export function toJobView(job: Job, store?: ReviewStore): GuardianJobView {
   return {
     ...job,
     previewReady: job.status === 'needs_review',
+    ...(job.status === 'needs_review' && store?.isFamilySuspended(job.familyId)
+      ? { approvalSuspended: true as const }
+      : {}),
     ...(job.status === 'queued' && store?.isQueuedLesson(job) && currentLessonConsent(store, job)
       ? { canPrepareDemoReview: true as const }
       : {}),

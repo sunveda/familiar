@@ -212,6 +212,8 @@ A registration ID can occur only once as you page through the list. If an older 
 
 **Refresh** retries the page you were reading. If the ingest service restarted and no longer recognizes that page, choose **Back to newest sources** to load the current history. The newer ingest service supplies ten rows per request. With an older service, the client reads the family list and displays it locally in the same newest-first pages. [Ingest paging API in PR #69](https://github.com/sunveda/familiar/pull/69).
 
+During [family suspension](../apps/review-api/README.md#suspend-the-demo-family), reopening a pending review shows why approval is unavailable. The guardian can still inspect the job and confirm rejection after the usual preview checks. If suspension starts while a review is already open, the service refuses approval. Refresh the detail to see the current actions.
+
 ### Recheck a changed review
 
 When you confirm a demo approval or rejection, the web client sends a fingerprint of the job you reviewed. If the service reports a different version, return to the queue, open the job and check the lesson and enrollment again. A changed job does not receive the earlier choice. This check compares synthetic metadata only.
