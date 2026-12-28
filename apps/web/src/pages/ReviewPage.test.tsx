@@ -2691,7 +2691,7 @@ describe('past approvals against the full catalog', () => {
   };
   const catalog = (lessons: (typeof lesson)[]) =>
     json({ familyId: 'family', media: 'not_served', lessons });
-  async function history(read: () => Promise<Response>) {
+  async function history(read: () => Promise<Response>, detail?: () => object) {
     const calls: string[] = [];
     mount(async (url, init) => {
       calls.push((init?.method ?? 'GET') + ' ' + url);
@@ -2699,6 +2699,8 @@ describe('past approvals against the full catalog', () => {
       if (url === queuePath)
         return json({ familyId: 'family', jobs: [approved, omitted, rejected] });
       if (url === '/api/v1/families/family/approved-lessons') return read();
+      if (detail && (url === queuePath + '/approved-b' || url === queuePath + '/approved-a'))
+        return json(detail());
       if (url === queuePath + '/approved-b')
         return json({ ...omitted, decisionAuditId: 'audit', catalogStatus: 'not_listed' });
       throw Error(url);
@@ -2774,6 +2776,50 @@ describe('past approvals against the full catalog', () => {
     expect(screen.queryByRole('button', { name: approved.id })).toBeNull();
     expect(calls).toHaveLength(5);
   });
+
+  it.each(['absent', 'listed'])(
+    'compares the latest listing to the selected %s result without another catalog call',
+    async (mode) => {
+      const row = mode === 'absent' ? omitted : approved;
+      let status: string | undefined = mode === 'absent' ? 'listed' : 'not_listed';
+      const calls = await history(
+        async () => catalog([lesson]),
+        () => ({
+          ...row,
+          decisionAuditId: 'audit',
+          catalogStatus: status,
+        }),
+      );
+      await select(mode);
+      await userEvent.click(await button(row.id));
+      const changed = /listing has changed since/;
+      expect(await screen.findByText(changed)).toBeVisible();
+      status = undefined;
+      await userEvent.click(await button('Check catalog status again'));
+      await screen.findByText(/current catalog listing has not been verified/);
+      expect(screen.queryByText(changed)).toBeNull();
+      status = mode === 'absent' ? 'not_listed' : 'listed';
+      await userEvent.click(await button('Check catalog status'));
+      await button('Check catalog status again');
+      expect(screen.queryByText(changed)).toBeNull();
+      expect(calls.filter((row) => row.endsWith('/approved-lessons'))).toHaveLength(1);
+      expect(calls.every((row) => row.startsWith('GET '))).toBe(true);
+    },
+  );
+
+  it.each([{ updatedAt: '2026-11-29T02:00:00Z' }, { status: 'rejected' }])(
+    'withholds another decision for a catalog match %o',
+    async (change) => {
+      await history(
+        async () => catalog([lesson]),
+        () => ({ ...approved, ...change, decisionAuditId: 'wrong-receipt' }),
+      );
+      await select('listed');
+      await userEvent.click(await button(approved.id));
+      expect(await screen.findByRole('alert')).toHaveTextContent('different job');
+      expect(screen.queryByText(/wrong-receipt|listing has changed since/)).toBeNull();
+    },
+  );
 
   it('rechecks the listing on return from a decision and restores keyboard focus', async () => {
     const calls = await history(async () => catalog([lesson]));

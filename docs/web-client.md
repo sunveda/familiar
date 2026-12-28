@@ -316,6 +316,8 @@ In **Past decisions**, use **Review decision** to choose **Approved and listed**
 
 Each listed lesson must match a historical approval by job ID, source and recorded time. If the catalog cannot be read or a record disagrees, the filtered results stay hidden. **Refresh status** reads both lists again. Returning from a decision or a hidden tab also refreshes both lists. A missing lesson can reflect a consent change or a hide request. The comparison cannot identify the cause or who made the change.
 
+Open a result from either catalog filter to compare its listing with a fresh decision read. If membership differs from the filter, the detail calls out the change and shows the latest observation. Checking again keeps the selected snapshot as the reference until you go back. A response without listing status leaves membership unknown. A different decision or approval time stops the comparison. Returning to the list refreshes the filters and may remove that row.
+
 Select the **Job ID** in an approved lesson’s row to open its decision in **Review**. Review reads the current record for that ID and family, showing the job’s status, target enrollment, source reference and decision audit ID when available. This detail is read-only, including when the job’s status has changed since the catalog loaded. If the read fails, choose **Refresh status** to retry.
 
 An approved conversion shows whether the lesson was listed at the last check. **Check catalog status again** reloads the decision and checks membership without playing media or changing the decision. An absent lesson can still have a recorded approval. Older services that omit this status make no membership claim.
