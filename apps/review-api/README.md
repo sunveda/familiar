@@ -19,6 +19,7 @@ Guardian sequence: [docs/guardian-flow.md](../../docs/guardian-flow.md). Convert
 | `POST` | `/v1/families/:familyId/jobs/:jobId/reject` | Reject a pending review with the same request rules. |
 | `POST` | `/jobs/:id/approve` | `needs_review` → `approved`; appends `review_approved` |
 | `POST` | `/jobs/:id/reject` | `needs_review` → `rejected`; appends `review_rejected` |
+| `GET` | `/v1/conversion-targets` | Suggest only this guardian’s currently consented conversion enrollment IDs. No job is created. |
 | `POST` | `/v1/ingest-jobs/:id/conversions` | Queue a staged source from the local ingest service against an explicitly selected enrollment. Send `targetEnrollmentId` and an `Idempotency-Key`. The web demo includes `expectedSourceSha256` to reject a changed lesson. [Contract and retry behavior](../../docs/api-contracts.md#queue-a-conversion-from-a-staged-source). |
 | `GET` | `/consent-policy` | Show the demo policy version and offered scopes |
 | `GET` | `/consents` | List the current guardian’s receipts, newest first. Filter by `status=active` or `status=withdrawn` and page using `limit` and `cursor`. |

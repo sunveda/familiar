@@ -250,7 +250,7 @@ export function enrollmentAllowsInference(enrollment: Enrollment): boolean {
  * A disabled abuse hook cannot override a false result from this function.
  */
 export function convertJobMayRun(
-  job: Job,
+  job: Pick<Job, 'kind' | 'familyId' | 'requestedByGuardianId' | 'targetEnrollmentId'>,
   enrollment: Enrollment,
   consent: ConsentRecord,
 ): boolean {

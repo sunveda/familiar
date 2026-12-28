@@ -1171,12 +1171,11 @@ function queueServer(write: StubWrite): FetchLike {
   return async (url, init) => {
     if (url === firstPagePath && init?.method === 'GET')
       return json({ familyId: family, jobs: [staged], nextCursor: null });
-    if (url === '/api/v1/enrollments')
+    if (url === '/api/v1/conversion-targets' && init?.method === 'GET')
       return Response.json({
-        enrollments: [
-          { id: 'my-profile', status: 'active', revokedAt: null, deletedAt: null },
-          { id: 'old-profile', status: 'revoked' },
-        ],
+        familyId: family,
+        guardianId: new Headers(init.headers).get('x-guardian-id'),
+        enrollmentIds: ['my-profile'],
       });
     if (url !== queuePath || init?.method !== 'POST') throw new Error(url);
     const body = JSON.parse(String(init.body));
@@ -1404,6 +1403,71 @@ describe('staged lesson conversion', () => {
     expect(keys).toEqual([keys[0], keys[0]]);
   });
 
+  it('lets a parent explicitly use one suggested ID without submitting it', async () => {
+    const writes: string[] = [];
+    mount(
+      queueServer(async (target) => {
+        writes.push(target);
+        return queued(target);
+      }),
+    );
+    const field = await openConversion();
+    await userEvent.click(await screen.findByText('My eligible enrollments (1)'));
+    expect(field).toHaveValue('');
+    await userEvent.click(screen.getByRole('button', { name: 'Use enrollment my-profile' }));
+    expect(field).toHaveValue('my-profile');
+    expect(field).toHaveFocus();
+    expect(writes).toEqual([]);
+    fireEvent(window, new Event('pagehide'));
+    expect(screen.queryByText('Use enrollment my-profile')).toBeNull();
+    expect(field).toHaveValue('');
+    expect(writes).toEqual([]);
+  });
+  it.each([
+    [200, { guardianId: 'other' }],
+    [200, { familyId: 'other' }],
+    [206, {}],
+    [200, { enrollmentIds: ['hidden', 'hidden'] }],
+    [200, { enrollmentIds: ['hidden', ' bad '] }],
+    [200, { enrollmentIds: ['hidden', 'bad\nid'] }],
+    [200, { enrollmentIds: ['hidden', '\u200b'] }],
+    [200, { details: 'private' }],
+  ] as const)(
+    'rejects the entire unverified suggestion response (%s %j)',
+    async (status, change) => {
+      const base = queueServer(async () => {
+        throw Error('unexpected write');
+      });
+      mount(async (url, init) =>
+        url === '/api/v1/conversion-targets'
+          ? Response.json(
+              { familyId: family, guardianId: 'guardian', enrollmentIds: ['hidden'], ...change },
+              { status },
+            )
+          : base(url, init),
+      );
+      const field = await openConversion();
+      expect(await screen.findByText(/suggestions are unavailable/)).toBeVisible();
+      expect(document.querySelector('datalist option')).toBeNull();
+      expect(screen.queryByText(/Use enrollment/)).toBeNull();
+      await userEvent.type(field, 'other-parent');
+      expect(field).toHaveValue('other-parent');
+    },
+  );
+  it('explains a verified empty target list separately from an unavailable list', async () => {
+    const base = queueServer(async () => {
+      throw Error('unexpected write');
+    });
+    mount(async (url, init) =>
+      url === '/api/v1/conversion-targets'
+        ? Response.json({ familyId: family, guardianId: 'guardian', enrollmentIds: [] })
+        : base(url, init),
+    );
+    const field = await openConversion();
+    expect(await screen.findByText(/None of your enrollments/)).toBeVisible();
+    expect(field).toBeEnabled();
+    expect(screen.queryByText(/suggestions are unavailable/)).toBeNull();
+  });
   it('expires unsent choices and ignores a previous visit’s late suggestions', async () => {
     let finish!: (response: Response) => void;
     let reads = 0;
@@ -1413,7 +1477,7 @@ describe('staged lesson conversion', () => {
       return queued(target);
     });
     mount(async (url, init) => {
-      if (url === '/api/v1/enrollments' && ++reads === 1)
+      if (url === '/api/v1/conversion-targets' && ++reads === 1)
         return new Promise<Response>((resolve) => {
           finish = resolve;
         });
@@ -1433,9 +1497,9 @@ describe('staged lesson conversion', () => {
     await act(async () =>
       finish(
         Response.json({
-          enrollments: [
-            { id: 'previous-parent', status: 'active', revokedAt: null, deletedAt: null },
-          ],
+          familyId: family,
+          guardianId: 'guardian',
+          enrollmentIds: ['previous-parent'],
         }),
       ),
     );

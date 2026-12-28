@@ -58,10 +58,13 @@ export const en = {
     'An older submission used this ID without identifying the exact lesson. Check the review queue before submitting again.',
   'sources.choose': 'Choose parent profile',
   'sources.chooseFor': 'Choose a parent profile for {id}',
+  'sources.myTargets': 'My eligible enrollments ({count})',
+  'sources.chooseTarget': 'Use enrollment {id}',
+  'sources.noTargets': 'None of your enrollments currently have permission for lesson conversion.',
   'sources.target': 'Parent enrollment ID',
   'sources.targetExpired': 'Choose a parent profile again. Leaving the tab clears unsent choices.',
   'sources.targetHint':
-    'Choose one of your active enrollments or enter a known enrollment ID for another parent in this family. The service checks current consent before queuing this demo.',
+    'Choose one of your eligible enrollments or enter a known enrollment ID for another parent in this family. The service checks current consent before queuing this demo.',
   'sources.targetUnavailable':
     'Your enrollment suggestions are unavailable. You can still enter a known family enrollment ID.',
   'sources.queue': 'Queue demo conversion',
@@ -568,11 +571,14 @@ export const ja: Record<MessageKey, string> = {
     '以前の申請に同じIDがありますが、教材が一致するか確認できません。再申請の前にレビュー一覧を確認してください。',
   'sources.choose': '保護者プロフィールを選ぶ',
   'sources.chooseFor': '教材 {id} に使用する保護者プロフィールを選ぶ',
+  'sources.myTargets': '変換に利用できる自分の登録（{count}件）',
+  'sources.chooseTarget': '登録 {id} を使う',
+  'sources.noTargets': '現在、レッスンの変換に利用できるご自身の登録はありません。',
   'sources.target': '保護者の登録ID',
   'sources.targetExpired':
     'タブを離れると未送信の選択は解除されます。保護者プロフィールをもう一度選んでください。',
   'sources.targetHint':
-    'ご自身の有効な登録を選ぶか、同じ家族の別の保護者の登録IDを入力してください。デモの変換予約時に現在の同意内容が確認されます。',
+    '変換に利用できるご自身の登録を選ぶか、同じ家族の別の保護者の登録IDを入力してください。デモの変換予約時に現在の同意内容が確認されます。',
   'sources.targetUnavailable': '登録候補を取得できませんでした。同じ家族の登録IDを入力できます。',
   'sources.queue': 'デモ変換を予約する',
   'sources.queueSending': '予約中…',

@@ -14,6 +14,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from 'node:ht
 
 import {
   JOB_STATUSES,
+  convertJobMayRun,
   assertSameFamily,
   httpStatusForAuthError,
   resolveAuthContextFromHeaders,
@@ -34,7 +35,7 @@ import {
 } from './flow';
 import { requestResourceId } from './request-id';
 import { queueStagedSource, type IngestLookup } from './queue-staged-source';
-import { prepareDemoReview } from './prepare-demo-review';
+import { conversionProfile, prepareDemoReview } from './prepare-demo-review';
 import { jobActivity } from './job-activity';
 import { eligibleLessons, readApprovedLessons } from './approved-lessons';
 import { consentHistory } from './consent-history';
@@ -202,9 +203,34 @@ export function createRouter(
     const decision =
       method === 'POST' &&
       /^\/v1\/families\/([^/]+)\/jobs\/([^/]+)\/(approve|reject)\/?$/.exec(url);
-    if (familyRead || queueRead || decision) res.setHeader('Cache-Control', 'private, no-store');
+    const targets =
+      method === 'GET' && (url === '/v1/conversion-targets' || url === '/v1/conversion-targets/');
+    if (targets || familyRead || queueRead || decision)
+      res.setHeader('Cache-Control', 'private, no-store');
     const ctx = requireStubAuth(req, res);
     if (!ctx) {
+      return;
+    }
+
+    if (targets) {
+      // Only suggest the requester's own IDs. Queueing independently checks an
+      // explicit choice, which may also belong to another parent in this family.
+      const { familyId, guardianId } = ctx;
+      const enrollmentIds: string[] = [];
+      for (const { id } of store.listGuardianEnrollments(familyId, guardianId)) {
+        // A trimmed ID would select a different enrollment on submission.
+        if (typeof id !== 'string' || !id || id !== id.trim() || /[\r\n]/.test(id)) continue;
+        const { enrollment, consent } = conversionProfile(store, id);
+        if (enrollment?.guardianId !== guardianId || !consent) continue;
+        const target = {
+          kind: 'convert' as const,
+          familyId,
+          requestedByGuardianId: guardianId,
+          targetEnrollmentId: id,
+        };
+        if (convertJobMayRun(target, enrollment, consent)) enrollmentIds.push(id);
+      }
+      json(res, 200, { familyId, guardianId, enrollmentIds });
       return;
     }
 
