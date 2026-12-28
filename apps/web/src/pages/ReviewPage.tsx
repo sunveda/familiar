@@ -237,7 +237,7 @@ function Queue({
     if (job.sourceRef) sources.add(job.sourceRef);
     requesters.add(job.requestedByGuardianId);
   }
-  const matching =
+  const scoped =
     compareCatalog && !checked
       ? undefined
       : candidates?.filter((job) => {
@@ -249,10 +249,7 @@ function Queue({
           return (
             (outcome === 'all' ||
               job.status === outcome ||
-              (checked &&
-                job.kind === 'convert' &&
-                job.status === 'approved' &&
-                checked.has(job.id) === (outcome === 'listed'))) &&
+              (checked && job.kind === 'convert' && job.status === 'approved')) &&
             range.includes(job.id, timestamp(job)) &&
             (job.id.includes(query) ||
               job.sourceRef?.includes(query) ||
@@ -260,6 +257,16 @@ function Queue({
               (reason && t(reason).toLowerCase().includes(reasonQuery)))
           );
         });
+  const listed = outcome === 'listed';
+  const matching = checked ? scoped?.filter((job) => checked.has(job.id) === listed) : scoped;
+  const otherCount =
+    checked && scoped
+      ? scoped.filter(
+          (job) =>
+            checked.has(job.id) !== listed &&
+            (!requester || job.requestedByGuardianId === requester),
+        ).length
+      : 0;
   // Project the current guardian's count before applying the exact requester filter.
   const guardian = settings.guardianId.trim();
   const mine = matching?.filter((job) => job.requestedByGuardianId === guardian);
@@ -382,7 +389,7 @@ function Queue({
     );
   }
   const counts =
-    !paged && !error && !range.invalid && visible?.length && candidates
+    !paged && !error && !range.invalid && visible && (visible.length || otherCount) && candidates
       ? { count: visible.length, total: candidates.length }
       : null;
   function emptyLabel() {
@@ -583,6 +590,18 @@ function Queue({
           <h3 ref={results} tabIndex={-1} aria-live="polite" aria-atomic="true">
             {t('review.showing', counts)}
           </h3>
+          {otherCount > 0 && (
+            <button
+              type="button"
+              onClick={() => {
+                returningJob.current = null;
+                setOutcome(listed ? 'absent' : 'listed');
+                results.current?.focus();
+              }}
+            >
+              {t(listed ? 'review.showAbsent' : 'review.showListed', { count: otherCount })}
+            </button>
+          )}
         </div>
       )}
       {error ? (

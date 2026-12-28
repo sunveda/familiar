@@ -2770,6 +2770,29 @@ describe('past approvals against the full catalog', () => {
   const select = (mode: string) =>
     userEvent.selectOptions(screen.getByLabelText('Review decision'), mode);
   const button = (name: string) => screen.findByRole('button', { name });
+  it('switches catalog groups from empty results without relaxing filters or reading again', async () => {
+    const calls = await history(async () => catalog([lesson]));
+    const other = 'Show approvals missing from catalog (1)';
+    await select('listed');
+    await button(approved.id);
+    await userEvent.selectOptions(
+      screen.getByLabelText('Exact source reference'),
+      omitted.sourceRef,
+    );
+    expect(screen.queryByRole('button', { name: approved.id })).toBeNull();
+    await userEvent.click(await button(other));
+    expect(screen.getByRole('heading', { name: 'Showing 1 of 3 jobs' })).toHaveFocus();
+    expect(screen.getByLabelText('Review decision')).toHaveValue('absent');
+    expect(screen.getByLabelText('Exact source reference')).toHaveValue(omitted.sourceRef);
+    await button(omitted.id);
+    expect(screen.queryByRole('button', { name: /Show listed approvals/ })).toBeNull();
+    await userEvent.selectOptions(screen.getByLabelText('Exact source reference'), '');
+    await userEvent.click(await button('Show listed approvals (1)'));
+    await button(approved.id);
+    expect(screen.queryByRole('button', { name: rejected.id })).toBeNull();
+    expect(calls).toHaveLength(3);
+  });
+
   it('shares a verified snapshot between both choices and clears it on reset', async () => {
     const calls = await history(async () => catalog([lesson]));
     await select('absent');
@@ -2804,6 +2827,7 @@ describe('past approvals against the full catalog', () => {
     await select('absent');
     expect(await screen.findByRole('alert')).toHaveTextContent('Could not verify the catalog');
     expect(screen.queryByRole('button', { name: omitted.id })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Show listed approvals/ })).toBeNull();
     stale = false;
     await userEvent.click(await button('Refresh status'));
     await button(omitted.id);

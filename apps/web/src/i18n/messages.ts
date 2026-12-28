@@ -503,6 +503,8 @@ export const en = {
   'review.decisionOutcome': 'Review decision',
   'review.approvedListed': 'Approved and listed',
   'review.approvedAbsent': 'Approved but absent from catalog',
+  'review.showListed': 'Show listed approvals ({count})',
+  'review.showAbsent': 'Show approvals missing from catalog ({count})',
   'review.noListed': 'No approved lessons were listed at the last check.',
   'review.noAbsent': 'No approved lessons were missing from the last catalog check.',
   'review.inconsistentCatalog':
@@ -1109,6 +1111,8 @@ export const ja: Record<MessageKey, string> = {
   'review.decisionOutcome': '審査結果',
   'review.approvedListed': '承認済み・一覧に掲載中',
   'review.approvedAbsent': '承認済み・一覧に未掲載',
+  'review.showListed': '掲載中の承認済み教材を表示（{count}件）',
+  'review.showAbsent': '未掲載の承認済み教材を表示（{count}件）',
   'review.noListed': '前回の確認時、一覧に掲載された承認済み教材はありませんでした。',
   'review.noAbsent': '前回の確認時、一覧にない承認済み教材はありませんでした。',
   'review.inconsistentCatalog':
