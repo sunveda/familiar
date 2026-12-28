@@ -95,6 +95,7 @@ function Queue({
   const navigation = useContext(ReviewNavigation);
   const [error, setError] = useState<{ cause: unknown }>();
   const filter = useRef<HTMLSelectElement>(null);
+  const search = useRef<HTMLInputElement>(null);
   const returningJob = useRef<string | null>(null);
   const jobButton = useRef<HTMLButtonElement>(null);
 
@@ -231,6 +232,16 @@ function Queue({
     cause instanceof ApiError &&
     (cause.status === 0 || [408, 429, 500, 502, 503, 504].includes(cause.status));
   const nextCursor = page?.nextCursor;
+  function resetFilters() {
+    returningJob.current = null;
+    setJobSearch('');
+    setOutcome('all');
+    setEnrollment('');
+    setSource('');
+    setRequester('');
+    setDates({ from: '', through: '' });
+  }
+
   function exactFilter(
     label: string,
     all: string,
@@ -276,17 +287,11 @@ function Queue({
           ref={filter}
           value={view}
           onChange={(event) => {
-            returningJob.current = null;
+            resetFilters();
             setPage(undefined);
             setError(undefined);
             setAnchors([]);
-            setOutcome('all');
-            setDates({ from: '', through: '' });
             setSearchPending(false);
-            setEnrollment('');
-            setSource('');
-            setRequester('');
-            setJobSearch('');
             setView(event.target.value as typeof view);
           }}
         >
@@ -322,14 +327,9 @@ function Queue({
         <button
           type="button"
           onClick={() => {
-            returningJob.current = null;
+            resetFilters();
             setPage(undefined);
             setError(undefined);
-            setJobSearch('');
-            setEnrollment('');
-            setSource('');
-            setRequester('');
-            setDates({ from: '', through: '' });
             setSearchPending(!searchPending);
           }}
         >
@@ -341,6 +341,7 @@ function Queue({
           {t(view === 'stopped' ? 'review.stoppedSearch' : 'review.historySearch')}
           <input
             type="search"
+            ref={search}
             value={jobSearch}
             onChange={(event) => {
               returningJob.current = null;
@@ -375,6 +376,24 @@ function Queue({
           }}
         />
       )}
+      {!paged &&
+        (jobSearch ||
+          enrollment ||
+          requester ||
+          source ||
+          dates.from ||
+          dates.through ||
+          outcome !== 'all') && (
+          <button
+            type="button"
+            onClick={() => {
+              resetFilters();
+              search.current?.focus();
+            }}
+          >
+            {t('review.clearFilters')}
+          </button>
+        )}
       {error ? (
         <p className="err" role="alert">
           {errorMessage(error.cause, t)}

@@ -31,6 +31,8 @@ Repo: https://github.com/sunveda/familiar
 
 ## Current status (2026-12-28)
 
+- After [#163](https://github.com/sunveda/familiar/pull/163), guardians can [clear all review filters](web-client.md#review-a-synthetic-job) in one action, including an invalid date range or a previously selected requester who no longer has a matching job. This stays in the current list and makes no network requests.
+
 - After [#162](https://github.com/sunveda/familiar/pull/162), guardians can [filter reviews by requester](web-client.md#review-a-synthetic-job) alongside enrollment and source. The selection applies to Open next match and stays local.
 
 - After [#161](https://github.com/sunveda/familiar/pull/161), the [demo preparation step](api-contracts.md#prepare-a-queued-lesson-for-guardian-review) checks the original lesson’s creation time and requester alongside its source and enrollment. An unexpected receipt requires a fresh status check.

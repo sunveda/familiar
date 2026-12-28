@@ -2156,3 +2156,59 @@ it.each(['queued', 'decided', 'stopped'] as const)(
     expect(requests.every((r) => r.startsWith('GET ') && !/guardian|preview/i.test(r))).toBe(true);
   },
 );
+
+it.each(['pending', 'queued', 'decided', 'stopped'] as const)(
+  'clears all %s filters locally and returns focus to the search box',
+  async (view) => {
+    const history = view === 'decided' || view === 'stopped';
+    const base =
+      view === 'pending'
+        ? job
+        : view === 'queued'
+          ? queued
+          : { ...job, status: view === 'decided' ? 'approved' : 'failed', previewReady: false };
+    const requests: string[] = [];
+    mount(async (url, init) => {
+      requests.push((init?.method ?? 'GET') + ' ' + url);
+      if (url === pendingPath) return json({ familyId: 'family', jobs: [], nextCursor: null });
+      if (url === queuePath) return json({ familyId: 'family', jobs: [base] });
+      throw Error(url);
+    });
+    const clear = () => screen.queryByRole('button', { name: 'Clear all filters' });
+    expect(clear()).toBeNull();
+    if (view === 'pending')
+      await userEvent.click(screen.getByRole('button', { name: 'Search all pending reviews' }));
+    else await userEvent.selectOptions(screen.getByLabelText('Show jobs'), view);
+    await screen.findByRole('button', { name: base.id });
+    const before = [...requests];
+    const search = screen.getByRole('searchbox');
+    const exact = ['Exact enrollment ID', 'Exact requesting guardian ID', 'Exact source reference'];
+    const values = ['enrollment-1', 'guardian', 'library:sample'];
+    const outcome = view === 'decided' ? 'Review decision' : 'Conversion outcome';
+    const kind = history ? 'Updated' : 'Requested';
+    const dates = [kind + ' from (UTC)', kind + ' through (UTC)'];
+    expect(clear()).toBeNull();
+    if (history)
+      await userEvent.selectOptions(
+        screen.getByLabelText(outcome),
+        view === 'decided' ? 'rejected' : 'cancelled',
+      );
+    for (const [index, label] of exact.entries())
+      await userEvent.selectOptions(screen.getByLabelText(label), values[index]!);
+    await userEvent.type(search, 'unknown');
+    for (const [index, label] of dates.entries())
+      fireEvent.change(screen.getByLabelText(label), {
+        target: { value: index ? '2026-11-19' : '2026-11-20' },
+      });
+    expect(screen.queryByRole('button', { name: base.id })).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Clear all filters' }));
+    expect(search).toHaveFocus();
+    expect(search).toHaveValue('');
+    for (const label of [...dates, ...exact]) expect(screen.getByLabelText(label)).toHaveValue('');
+    if (history) expect(screen.getByLabelText(outcome)).toHaveValue('all');
+    expect(screen.getByLabelText('Show jobs')).toHaveValue(view);
+    expect(screen.getByRole('button', { name: base.id })).toBeVisible();
+    expect(clear()).toBeNull();
+    expect(requests).toEqual(before);
+  },
+);
