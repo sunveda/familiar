@@ -2195,6 +2195,55 @@ it.each(['queued', 'decided', 'stopped'] as const)(
 );
 
 it.each(['pending', 'queued', 'decided', 'stopped'] as const)(
+  'projects my exact requests within the %s filters without another read',
+  async (view) => {
+    const base =
+      view === 'pending'
+        ? job
+        : view === 'queued'
+          ? queued
+          : { ...job, status: view === 'decided' ? 'approved' : 'failed', previewReady: false };
+    const other = { ...base, id: 'job/b', requestedByGuardianId: 'Guardian' };
+    const reads: string[] = [];
+    mount(async (url, init) => {
+      reads.push((init?.method ?? 'GET') + ' ' + url);
+      if (url === pendingPath) return json({ familyId: 'family', jobs: [], nextCursor: null });
+      if (url === queuePath)
+        return json({ familyId: 'family', jobs: [base, other, { ...base, id: 'extra' }] });
+      throw Error(url);
+    });
+    const mine = () => screen.getByRole('checkbox', { name: /Only lessons I requested/ });
+    expect(screen.queryByRole('checkbox', { name: /Only lessons I requested/ })).toBeNull();
+    if (view === 'pending')
+      await userEvent.click(screen.getByRole('button', { name: 'Search all pending reviews' }));
+    else await userEvent.selectOptions(screen.getByLabelText('Show jobs'), view);
+    const requester = await screen.findByLabelText('Exact requesting guardian ID');
+    const before = [...reads];
+    expect(mine()).toHaveAccessibleName('Only lessons I requested (2)');
+    await userEvent.selectOptions(requester, 'Guardian');
+    expect(mine()).not.toBeChecked();
+    await userEvent.type(screen.getByRole('searchbox'), 'job/');
+    expect(mine()).toHaveAccessibleName('Only lessons I requested (1)');
+    await userEvent.click(mine());
+    expect(requester).toHaveValue('guardian');
+    expect(screen.getByRole('button', { name: job.id })).toBeVisible();
+    expect(screen.queryByRole('button', { name: other.id })).toBeNull();
+    await userEvent.type(screen.getByRole('searchbox'), 'b');
+    expect(mine()).toHaveAccessibleName('Only lessons I requested (0)');
+    expect(mine()).toBeChecked();
+    expect(screen.queryByRole('listitem')).toBeNull();
+    await userEvent.click(mine());
+    expect(requester).toHaveValue('');
+    expect(screen.getByRole('button', { name: other.id })).toBeVisible();
+    await userEvent.selectOptions(requester, 'guardian');
+    expect(mine()).toBeChecked();
+    await userEvent.click(screen.getByRole('button', { name: 'Clear all filters' }));
+    expect(mine()).not.toBeChecked();
+    expect(reads).toEqual(before);
+  },
+);
+
+it.each(['pending', 'queued', 'decided', 'stopped'] as const)(
   'clears all %s filters locally and returns focus to the search box',
   async (view) => {
     const history = view === 'decided' || view === 'stopped';
