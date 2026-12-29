@@ -244,6 +244,8 @@ Pending conversion attempts belong to the current review service, family, guardi
 
 If an older attempt lacks the lesson details, check the review queue before submitting again. The form will not reuse that attempt. Open the demo on localhost or HTTPS for browser support.
 
+Look for **Unconfirmed conversion in this tab** next to a staged lesson. This hint comes from a saved submission for the same service, family, guardian and lesson, including its reference and registrant. It shows no profile ID or retry key. Closing an unresolved form restores the hint. Opening the form hides it, and viewing a matching receipt clears the saved submission. If the tab cannot save the request or its saved copy disappears while you are away, the form warns you. Choose **Find conversion receipt** while the form is still open. Closing, navigating or reloading can lose the lookup key. If you have left the form, check the review queue before sending again.
+
 If the response is interrupted, reopen the source in the same tab and choose **Find conversion receipt**. This checks the original request without queueing a job. A missing receipt can mean the submission is still in progress or the demo service restarted. Check again or choose **Retry the same request** to send the original selection again. After a restart the service may create a new job, so check the queue before resending.
 
 Open the job to check its current status. The receipt shows only the original submission. The receipt identifies the queued job, source job and target enrollment. The review service checks the staged source with ingest and reads the current consent itself. Withdrawal or enrollment revocation cancels unfinished jobs.

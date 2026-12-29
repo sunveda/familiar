@@ -31,6 +31,8 @@ Repo: https://github.com/sunveda/familiar
 
 ## Current status (2026-12-30)
 
+- After [#226](https://github.com/sunveda/familiar/pull/226), [staged lessons](web-client.md#queue-a-staged-lesson) flag unconfirmed conversions saved in this tab. When this tab cannot keep the request, the form prompts the guardian to check the receipt before leaving. Lookup remains manual.
+
 - After [#225](https://github.com/sunveda/familiar/pull/225), [profile selection](web-client.md#queue-a-staged-lesson) supports an explicit refresh of the guardian’s eligible enrollments without submitting a job.
 
 - [Approved lesson search](web-client.md) now compares consecutive full lists on manual refresh and marks newly listed approvals. Removed lessons appear only as a count.

@@ -40,6 +40,11 @@ function readAttempt(slot: string): Attempt | null {
   }
 }
 
+function isSaved(slot: string, attempt: Attempt) {
+  const saved = readAttempt(slot);
+  return saved?.key === attempt.key && saved.target === attempt.target;
+}
+
 function remember(slot: string, attempt: Attempt | null) {
   try {
     if (attempt) sessionStorage.setItem(slot, JSON.stringify(attempt));
@@ -47,6 +52,39 @@ function remember(slot: string, attempt: Attempt | null) {
   } catch {
     // When tab storage is unavailable the mounted form still holds the same retry key.
   }
+}
+
+// Inspect only this row's scoped slot. Never fetch a receipt or retry on render.
+function usePendingConversion(identity: string, enabled: boolean, source: IngestJob) {
+  const [pending, setPending] = useState(false);
+  useLayoutEffect(() => {
+    setPending(false);
+    if (!enabled) return;
+    try {
+      if (!sessionStorage.length) return;
+    } catch {
+      return;
+    }
+    let generation = 0;
+    const stop = observePageVisibility((visible) => {
+      const visit = ++generation;
+      setPending(false);
+      if (!visible) return;
+      void conversionSlot(identity).then(
+        (slot) => {
+          if (visit === generation) setPending(!!readAttempt(slot));
+        },
+        () => {
+          // The form reports unavailable Web Crypto on explicit open.
+        },
+      );
+    });
+    return () => {
+      generation++;
+      stop();
+    };
+  }, [identity, enabled, source]);
+  return pending && enabled;
 }
 
 function focusOnOpen(node: HTMLFieldSetElement | null) {
@@ -81,6 +119,8 @@ export function LessonConversion({
   // Each successful list read supplies fresh rows. Filters keep the same objects.
   useLayoutEffect(() => setChanged(false), [source]);
   const open = selection?.identity === identity;
+  const hint = useId();
+  const pending = usePendingConversion(identity, !disabled && !open && !changed, source);
   async function choose() {
     setOpening(true);
     setFailed(false);
@@ -109,12 +149,14 @@ export function LessonConversion({
         ref={opener}
         type="button"
         aria-expanded={open}
+        aria-describedby={pending ? hint : undefined}
         aria-label={t('sources.chooseFor', { id: source.id })}
         disabled={disabled || opening || open}
         onClick={() => void choose()}
       >
         {t('sources.choose')}
       </button>
+      {pending && <p id={hint}>{t('sources.pendingQueueHint')}</p>}
       {failed && <p role="alert">{t('sources.cannotIdentify')}</p>}
       {open && selection.legacy && <p role="alert">{t('sources.legacyAttempt')}</p>}
       {open && (
@@ -162,6 +204,7 @@ function ConversionForm({
   const [attempt, setAttempt] = useState<Attempt | null>(() => readAttempt(slot));
   // The editable choice expires per visit. A sent request retains its own identity.
   const [choice, setChoice] = useState('');
+  const [unsaved, setUnsaved] = useState(false);
   const target = attempt?.target ?? choice;
   const active = useRef(false);
   const generation = useRef(0);
@@ -194,6 +237,12 @@ function ConversionForm({
       stop();
     };
   }, []);
+
+  useLayoutEffect(() => {
+    if (attempt && !jobId && visit !== null && !disabled) {
+      setUnsaved(!isSaved(slot, attempt));
+    }
+  }, [attempt, jobId, visit, disabled, slot, sending, checking]);
 
   useLayoutEffect(() => {
     setSuggestions(undefined);
@@ -394,7 +443,15 @@ function ConversionForm({
             {error && <p role="alert">{errorMessage(error.cause, t)}</p>}
             {attempt && !sending && (
               <>
-                <p role="status">{t(checking ? 'sources.checkQueue' : 'sources.queueUnknown')}</p>
+                <p role="status">
+                  {t(
+                    checking
+                      ? 'sources.checkQueue'
+                      : unsaved
+                        ? 'sources.queueUnsaved'
+                        : 'sources.queueUnknown',
+                  )}
+                </p>
                 <button
                   type="button"
                   disabled={visit === null || disabled || checking}
