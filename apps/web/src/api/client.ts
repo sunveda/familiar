@@ -150,6 +150,7 @@ export interface ReviewSummary {
 export interface WithdrawalChanges {
   enrollmentsRevoked: number;
   conversionsCancelled: number;
+  approvedLessonsHidden?: number;
 }
 
 export interface EnrollmentImpact {
@@ -240,12 +241,14 @@ export function createStubRequest(opts: ClientOptions) {
       payload,
       reviewedSha256,
       includeUnlisted = false,
+      includeHidden = false,
     }: {
       key?: string;
       preview?: boolean;
       payload?: object;
       reviewedSha256?: string;
       includeUnlisted?: boolean;
+      includeHidden?: boolean;
     } = {},
   ) {
     if (!familyId.trim() || !guardianId.trim()) {
@@ -259,6 +262,7 @@ export function createStubRequest(opts: ClientOptions) {
         headers: {
           'x-family-id': familyId,
           'x-guardian-id': guardianId,
+          ...(includeHidden && { 'X-Include-Hidden-Lessons': '1' }),
           ...(includeUnlisted && { 'X-Include-Unlisted-Approvals': '1' }),
           ...(key && { 'Idempotency-Key': key }),
           ...(reviewedSha256 !== undefined && { 'X-Reviewed-Job-SHA256': reviewedSha256 }),
@@ -848,7 +852,9 @@ export function createReviewApiClient(opts: ClientOptions): ReviewApiClient {
     },
     async withdrawReceipt(selected) {
       const { id } = selected;
-      const record = await request('POST', '/v1/consents/' + enc(id) + '/revoke?include=changes');
+      const record = await request('POST', '/v1/consents/' + enc(id) + '/revoke?include=changes', {
+        includeHidden: true,
+      });
       if (record.status !== 200) throw new ApiError(502, 'invalid_withdrawal_receipt', null);
       const receipt = readReceipt(record.body, id);
       if (receipt.revokedAt === null || !sameConsentGrant(receipt, selected))
@@ -857,10 +863,13 @@ export function createReviewApiClient(opts: ClientOptions): ReviewApiClient {
       const changes = (record.body as { changes?: WithdrawalChanges }).changes;
       if (
         changes &&
-        Object.keys(changes).length === 2 &&
-        [changes.enrollmentsRevoked, changes.conversionsCancelled].every(
-          (n) => Number.isSafeInteger(n) && n >= 0,
-        )
+        typeof changes === 'object' &&
+        Object.keys(changes).length === 2 + Number('approvedLessonsHidden' in changes) &&
+        [
+          changes.enrollmentsRevoked,
+          changes.conversionsCancelled,
+          changes.approvedLessonsHidden === undefined ? 0 : changes.approvedLessonsHidden,
+        ].every((n) => Number.isSafeInteger(n) && n >= 0)
       )
         return { consent: receipt, changes };
       return { consent: receipt };

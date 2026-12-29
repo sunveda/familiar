@@ -699,6 +699,52 @@ describe('withdraw an owned consent receipt', () => {
     expect(screen.getByRole('button', { name: 'Withdraw consent' })).toHaveFocus();
   });
 
+  it.each([0, 2, -1, 1.5, '2', null, undefined])(
+    'shows only confirmed catalog changes (%s)',
+    async (hidden) => {
+      let writes = 0;
+      mount(async (url, init) => {
+        if (url.includes('/consents?')) return json({ consents: [receipt], nextCursor: null });
+        if (url.endsWith('/enrollments')) return json({ enrollments: [] });
+        if (url.endsWith('/withdrawal-preview'))
+          return json({
+            receiptId: receipt.id,
+            enrollments: 1,
+            conversions: 0,
+            approvedLessons: 2,
+          });
+        if (init?.method === 'POST') {
+          writes++;
+          expect(new Headers(init.headers).get('X-Include-Hidden-Lessons')).toBe('1');
+          expect(init.body).toBeUndefined();
+          return json({
+            consent: { ...receipt, revokedAt: withdrawnAt },
+            changes: {
+              enrollmentsRevoked: 1,
+              conversionsCancelled: 0,
+              approvedLessonsHidden: hidden,
+            },
+          });
+        }
+        return json({ consent: receipt });
+      });
+      await open();
+      await userEvent.click(screen.getByRole('button', { name: 'Check what would change' }));
+      await screen.findByText('Approved lessons to hide');
+      await userEvent.click(screen.getByRole('button', { name: 'Confirm withdrawal' }));
+      await screen.findByText('Withdrawn');
+      const label = screen.queryByText('Approved lessons removed from the family list');
+      if (hidden === 0 || hidden === 2)
+        expect(label?.nextElementSibling?.textContent).toMatch(new RegExp('^' + hidden));
+      else expect(label).toBeNull();
+      expect(Boolean(screen.queryByText('Last estimate 2'))).toBe(hidden === 0);
+      expect(Boolean(screen.queryByText('Enrollments revoked'))).toBe(
+        hidden === 0 || hidden === 2 || hidden === undefined,
+      );
+      expect(writes).toBe(1);
+    },
+  );
+
   it('compares successive verified previews, drops stale counts and never writes', async () => {
     let reads = 0;
     let writes = 0;

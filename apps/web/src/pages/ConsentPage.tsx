@@ -293,7 +293,7 @@ type Result =
       activationGrantChanged?: ReturnType<typeof consentGrantChanges>;
       startGrantChanged?: ReturnType<typeof consentGrantChanges>;
       changes?: WithdrawalChanges;
-      estimate?: Pick<WithdrawalPreview, 'enrollments' | 'conversions'>;
+      estimate?: WithdrawalPreview;
     }
   | { withdrawalUnknown: true }
   | { error: unknown };
@@ -430,12 +430,8 @@ function ReceiptResults({
     setTypeFilter('all');
     setWarningsOnly(false);
     setCompleted(null);
-    // Compare the two counts that the service actually confirms. A preview
-    // never establishes the outcome of this request or a lesson count.
-    const estimate =
-      confirmation.changes && preview?.receiptId === receiptId
-        ? { enrollments: preview.enrollments, conversions: preview.conversions }
-        : undefined;
+    // Only compare fields the server confirmed for this receipt.
+    const estimate = confirmation.changes && preview?.receiptId === receiptId ? preview : undefined;
     setResult({ ...confirmation, estimate });
     const enrollments = await client.listReceiptEnrollments(receiptId).catch(() => null);
     setResult({ ...confirmation, estimate, enrollments });
@@ -633,6 +629,20 @@ function ReceiptResults({
                   <small>{t('consent.lastEstimate', { count: result.estimate.conversions })}</small>
                 )}
             </dd>
+            {result.changes.approvedLessonsHidden !== undefined && (
+              <>
+                <dt>{t('consent.lessonsHidden')}</dt>
+                <dd>
+                  {result.changes.approvedLessonsHidden}
+                  {result.estimate &&
+                    result.estimate.approvedLessons !== result.changes.approvedLessonsHidden && (
+                      <small>
+                        {t('consent.lastEstimate', { count: result.estimate.approvedLessons })}
+                      </small>
+                    )}
+                </dd>
+              </>
+            )}
           </dl>
         </div>
       )}

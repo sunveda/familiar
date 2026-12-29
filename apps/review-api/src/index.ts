@@ -29,6 +29,7 @@ import {
   toJobView,
   mediaNotServedBody,
   rejectJob,
+  measureHiddenLessons,
   previewConsentWithdrawal,
   previewEnrollmentImpact,
   revokeConsentInStore,
@@ -662,6 +663,12 @@ export function createRouter(
     }
 
     if (method === 'POST' && collection === 'consents' && action === 'revoke') {
+      const include = new URLSearchParams(req.url?.slice(url.length)).getAll('include');
+      const wantsChanges = withdrawOwnReceipt && include.length === 1 && include[0] === 'changes';
+      const measure =
+        wantsChanges && req.headers['x-include-hidden-lessons'] === '1'
+          ? measureHiddenLessons(store, ctx.familyId, id)
+          : undefined;
       const result = revokeConsentInStore(store, id, nowIso(), ctx.guardianId, ctx.familyId);
       if (!result.ok) {
         json(res, statusForFlowError(result.errorCode), { error: result.errorCode, consentId: id });
@@ -669,12 +676,10 @@ export function createRouter(
       }
       if (withdrawOwnReceipt) {
         const { consent, revokedEnrollments, cancelledJobIds } = result.value;
-        const include = new URLSearchParams(req.url?.slice(url.length)).getAll('include');
         // Report only committed work. Withhold counts on inconsistent ownership
         // without preventing withdrawal or exposing identifiers from the cascade.
         const summarize =
-          include.length === 1 &&
-          include[0] === 'changes' &&
+          wantsChanges &&
           store
             .listEnrollmentsByConsent(id)
             .every(
@@ -687,6 +692,7 @@ export function createRouter(
             changes: {
               enrollmentsRevoked: revokedEnrollments.length,
               conversionsCancelled: cancelledJobIds.length,
+              approvedLessonsHidden: measure?.(),
             },
           }),
         });

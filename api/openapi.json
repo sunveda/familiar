@@ -390,6 +390,13 @@
             }
           },
           {
+            "name": "X-Include-Hidden-Lessons",
+            "in": "header",
+            "required": false,
+            "description": "With include=changes, request a count of approved lessons removed from the catalog by this request.",
+            "schema": { "type": "string", "enum": ["1"] }
+          },
+          {
             "name": "include",
             "in": "query",
             "required": false,
@@ -437,6 +444,11 @@
                           "minimum": 0
                         },
                         "conversionsCancelled": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "approvedLessonsHidden": {
+                          "description": "Previously eligible lessons bound to this receipt that left the catalog during withdrawal.",
                           "type": "integer",
                           "minimum": 0
                         }

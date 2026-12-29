@@ -123,6 +123,10 @@ Caveats, stated plainly:
 
 Withdrawing a receipt between page requests preserves its position as a cursor. Refresh from the first page to see new grants. Authentication precedes query validation. Unknown and out-of-scope cursors share the same `400 invalid_consent_cursor` response. Invalid filters, limits, unknown parameters and repeated parameters return `400 invalid_consent_query`.
 
+### Confirm the catalog change
+
+To include the catalog count in a withdrawal summary, send `X-Include-Hidden-Lessons: 1` with `POST /v1/consents/{id}/revoke?include=changes`. The optional `changes.approvedLessonsHidden` counts eligible lessons for this receipt that disappear from the family catalog between the reads immediately before and after the synchronous local withdrawal. Already hidden lessons and other receipts do not count. No lesson identifiers leave the service. An unavailable catalog observation omits this field without blocking withdrawal. A repeat counts only changes during that request. Without the header the existing two-count response is unchanged.
+
 ### Check a withdrawal before confirming
 
 `GET /v1/consents/{id}/withdrawal-preview` uses the same local guardian and family headers as receipt detail. Encode the entire receipt ID as one path segment. The private, uncached response contains only `receiptId` and three nonnegative counts.
