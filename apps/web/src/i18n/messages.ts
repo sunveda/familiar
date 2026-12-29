@@ -106,6 +106,8 @@ export const en = {
   'sources.legacyAttempt':
     'An older submission used this ID without identifying the exact lesson. Check the review queue before submitting again.',
   'sources.choose': 'Choose parent profile',
+  'sources.pendingQueueHint':
+    'Unconfirmed conversion in this tab. Open the profile form to check for a receipt.',
   'sources.chooseFor': 'Choose a parent profile for {id}',
   'sources.refreshTargets': 'Refresh my enrollment suggestions',
   'sources.checkTargets': 'Checking my enrollments…',
@@ -762,6 +764,8 @@ export const ja: Record<MessageKey, string> = {
   'sources.legacyAttempt':
     '以前の申請に同じIDがありますが、教材が一致するか確認できません。再申請の前にレビュー一覧を確認してください。',
   'sources.choose': '保護者プロフィールを選ぶ',
+  'sources.pendingQueueHint':
+    'このタブに受付未確認の変換があります。プロフィール選択画面で受付記録を確認できます。',
   'sources.chooseFor': '教材 {id} に使用する保護者プロフィールを選ぶ',
   'sources.refreshTargets': '自分の登録候補を更新する',
   'sources.checkTargets': '登録候補を確認中…',

@@ -1204,6 +1204,7 @@ const openConversion = async () => {
 
 describe('staged lesson conversion', () => {
   beforeEach(() => sessionStorage.clear());
+  const hint = /Unconfirmed conversion in this tab/;
   it.each([{ sourceRef: 'library:replacement' }, { requestedByGuardianId: 'other-registrant' }])(
     'isolates an interrupted submission when the same source ID changes (%j)',
     async (change) => {
@@ -1227,6 +1228,8 @@ describe('staged lesson conversion', () => {
 
       current = { ...staged, ...change };
       const replacement = mount(read);
+      await screen.findByRole('button', { name: 'Choose a parent profile for staged/a' });
+      expect(screen.queryByText(hint)).toBeNull();
       const field = await openConversion();
       expect(field).toHaveValue('');
       expect(screen.queryByRole('button', { name: 'Find conversion receipt' })).toBeNull();
@@ -1239,6 +1242,7 @@ describe('staged lesson conversion', () => {
 
       current = staged;
       mount(read);
+      await screen.findByText(hint);
       expect(await openConversion()).toHaveValue('my-profile');
       expect(screen.getByRole('button', { name: 'Find conversion receipt' })).toBeEnabled();
       expect(keys).toHaveLength(2);
@@ -1359,6 +1363,19 @@ describe('staged lesson conversion', () => {
     await userEvent.type(await openConversion(), 'my-profile');
     await userEvent.click(screen.getByRole('button', { name: 'Queue demo conversion' }));
     const find = () => screen.findByRole('button', { name: 'Find conversion receipt' });
+    await find();
+    const close = () => userEvent.click(screen.getByRole('button', { name: 'Close' }));
+    await close();
+    const opener = screen.getByRole('button', { name: 'Choose a parent profile for staged/a' });
+    await screen.findByText(hint);
+    expect(opener).toHaveAccessibleDescription(hint);
+    fireEvent(window, new Event('pagehide'));
+    expect(screen.queryByText(hint)).toBeNull();
+    fireEvent(window, new Event('pageshow'));
+    await screen.findByText(hint);
+    expect(reads).toHaveLength(0);
+    expect(await openConversion()).toHaveValue('my-profile');
+    expect(screen.queryByText(hint)).toBeNull();
     await userEvent.click(await find());
     expect(await screen.findByRole('alert')).toHaveTextContent('No matching receipt');
     for (let i = 0; i < 6; i++) {
@@ -1372,6 +1389,10 @@ describe('staged lesson conversion', () => {
     expect(keys[0]).toBeTruthy();
     expect(new Set(keys).size).toBe(1);
     expect(reads).toEqual(Array(8).fill([undefined, 'no-store']));
+    await close();
+    expect(screen.queryByText(hint)).toBeNull();
+    expect(opener).not.toHaveAttribute('aria-describedby');
+    expect(sessionStorage.length).toBe(0);
   });
 
   it('blocks concurrent writes during receipt lookup and reuses the key after a miss', async () => {

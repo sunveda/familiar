@@ -49,6 +49,39 @@ function remember(slot: string, attempt: Attempt | null) {
   }
 }
 
+// Inspect only this row's scoped slot. Never fetch a receipt or retry on render.
+function usePendingConversion(identity: string, enabled: boolean, source: IngestJob) {
+  const [pending, setPending] = useState(false);
+  useLayoutEffect(() => {
+    setPending(false);
+    if (!enabled) return;
+    try {
+      if (!sessionStorage.length) return;
+    } catch {
+      return;
+    }
+    let generation = 0;
+    const stop = observePageVisibility((visible) => {
+      const visit = ++generation;
+      setPending(false);
+      if (!visible) return;
+      void conversionSlot(identity).then(
+        (slot) => {
+          if (visit === generation) setPending(!!readAttempt(slot));
+        },
+        () => {
+          // The form reports unavailable Web Crypto on explicit open.
+        },
+      );
+    });
+    return () => {
+      generation++;
+      stop();
+    };
+  }, [identity, enabled, source]);
+  return pending && enabled;
+}
+
 function focusOnOpen(node: HTMLFieldSetElement | null) {
   node?.focus();
 }
@@ -81,6 +114,8 @@ export function LessonConversion({
   // Each successful list read supplies fresh rows. Filters keep the same objects.
   useLayoutEffect(() => setChanged(false), [source]);
   const open = selection?.identity === identity;
+  const hint = useId();
+  const pending = usePendingConversion(identity, !disabled && !open && !changed, source);
   async function choose() {
     setOpening(true);
     setFailed(false);
@@ -109,12 +144,14 @@ export function LessonConversion({
         ref={opener}
         type="button"
         aria-expanded={open}
+        aria-describedby={pending ? hint : undefined}
         aria-label={t('sources.chooseFor', { id: source.id })}
         disabled={disabled || opening || open}
         onClick={() => void choose()}
       >
         {t('sources.choose')}
       </button>
+      {pending && <p id={hint}>{t('sources.pendingQueueHint')}</p>}
       {failed && <p role="alert">{t('sources.cannotIdentify')}</p>}
       {open && selection.legacy && <p role="alert">{t('sources.legacyAttempt')}</p>}
       {open && (
