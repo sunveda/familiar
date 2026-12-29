@@ -2077,8 +2077,14 @@ describe('revoke one linked enrollment', () => {
           reads.push(url);
           if (reads.length === 1)
             return json({ enrollmentId: target, conversions: 3, approvedLessons: 0 });
-          if (reads.length === 2)
+          if (reads.length <= 3)
+            return json({ enrollmentId: target, conversions: 3, approvedLessons: 2 });
+          if (reads.length === 4)
+            return json({ enrollmentId: target, conversions: 0, approvedLessons: 1 });
+          if (reads.length === 5)
             return json({ enrollmentId: 'sibling', conversions: 8, approvedLessons: 9 });
+          if (reads.length === 6)
+            return json({ enrollmentId: target, conversions: 1, approvedLessons: 1 });
           return new Promise<Response>((resolve) => {
             finish = resolve;
           });
@@ -2096,10 +2102,24 @@ describe('revoke one linked enrollment', () => {
       expect(screen.getAllByRole('definition').map((dd) => dd.textContent)).toEqual(['3', '0']);
       expect(reads).toEqual(['/api/v1/enrollments/' + encodeURIComponent(target) + '/impact']);
       const again = () => userEvent.click(screen.getByRole('button', { name: 'Check again' }));
+      const previous = () => screen.queryAllByText(/^Previously /).map((el) => el.textContent);
+      await again();
+      expect(previous()).toEqual(['Previously 0']);
+      await again();
+      expect(previous()).toEqual([]);
+      expect(screen.getByText(/Both counts are unchanged/)).toBeVisible();
+      await again();
+      expect(screen.queryByText(/Both counts are unchanged/)).toBeNull();
+      expect(previous()).toEqual(['Previously 3', 'Previously 2']);
       await again();
       expect(await screen.findByText(/counts could not be verified/)).toBeVisible();
       expect(screen.queryByText('Approved lessons to hide')).toBeNull();
+      expect(previous()).toEqual([]);
       await again();
+      expect(screen.getAllByRole('definition').map((dd) => dd.textContent)).toEqual(['1', '1']);
+      expect(previous()).toEqual([]);
+      await again();
+      expect(screen.queryByText('Approved lessons to hide')).toBeNull();
       expect(screen.getByRole('button', { name: /Confirm enrollment/ })).toBeEnabled();
       await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
       await start();

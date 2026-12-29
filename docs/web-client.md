@@ -128,7 +128,7 @@ History lists the newest grants first, with receipt IDs in ascending order for e
 
 ### Revoke one enrollment
 
-Before confirming revocation or deletion, choose **Check affected lessons** for counts of unfinished conversions to cancel and approved lessons to hide. This optional check covers only the selected enrollment. **Check again** refreshes the counts. Confirm or cancel at any time, including while the read is pending or unavailable. Leaving the tab closes the prompt and clears the counts.
+Before confirming revocation or deletion, choose **Check affected lessons** for counts of unfinished conversions to cancel and approved lessons to hide. This optional check covers only the selected enrollment. **Check again** shows the previous value beside each changed count, or tells you both stayed the same. A failed check clears the comparison. Confirm or cancel at any time, including while the read is pending or unavailable. Leaving the tab closes the prompt and clears the counts.
 
 After revocation or deletion, the updated list must match the confirmed time, even for fractions of a second. Equivalent time zones are accepted. If the times disagree or the list is unavailable, the original confirmation stays on screen. Choose **Refresh** to read the latest receipt without sending the action again.
 

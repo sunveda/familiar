@@ -380,6 +380,7 @@ export const en = {
   'consent.checkingImpact': 'Checking linked work…',
   'consent.previousCount': 'Previously {count}',
   'consent.lastEstimate': 'Last estimate {count}',
+  'consent.enrollmentCountsUnchanged': 'Both counts are unchanged since the last check.',
   'consent.countsUnchanged': 'All three counts are unchanged since the last check.',
   'consent.impactExpired':
     'Previous counts were cleared when you left this page. Check again or continue with withdrawal.',
@@ -1030,6 +1031,7 @@ export const ja: Record<MessageKey, string> = {
   'consent.checkingImpact': '関連する処理を確認中…',
   'consent.previousCount': '前回は{count}件',
   'consent.lastEstimate': '直前の見込みは{count}件',
+  'consent.enrollmentCountsUnchanged': '前回の確認から2項目の件数に変更はありません。',
   'consent.countsUnchanged': '前回の確認から3項目の件数に変更はありません。',
   'consent.impactExpired':
     '画面を離れたため、前回の件数を消去しました。もう一度確認するか、このまま同意を撤回できます。',
