@@ -242,7 +242,8 @@ function Sources() {
       return;
     }
     pendingRegistrations.delete(ref);
-    setSource('');
+    // A receipt opened from the panel can belong to a different draft.
+    setSource((current) => (current.trim() === ref ? '' : current));
     setQuery(undefined);
     setPreviousSearch(undefined);
     setExactReference(false);
@@ -252,8 +253,8 @@ function Sources() {
     readPage([], true);
   }
 
-  async function findReceipt() {
-    const ref = source.trim();
+  async function findReceipt(reference?: string) {
+    const ref = reference ?? source.trim();
     const key = pendingRegistrations.get(ref);
     if (!visible.current || busy || writing.current || !key) return;
     writing.current = true;
@@ -266,6 +267,7 @@ function Sources() {
       confirmRegistration(ref, key, job);
     } catch (cause) {
       if (!mounted.current) return;
+      if (reference !== undefined) setShowPending(true);
       setError({ cause });
       setBusy(false);
     } finally {
@@ -418,6 +420,7 @@ function Sources() {
               references={[...pendingRegistrations.keys()]}
               draft={source.trim()}
               fillDraft={setSource}
+              findReceipt={findReceipt}
               checkReference={checkReference}
               syncSearch={
                 searching

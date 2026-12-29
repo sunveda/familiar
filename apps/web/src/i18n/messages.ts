@@ -194,6 +194,7 @@ export const en = {
   'sources.register': 'Register source',
   'sources.registrationRetry':
     'A previous registration was not confirmed. Registering this reference again will retry the same request.',
+  'sources.lookupPending': 'Find original receipt for {reference}',
   'sources.lookup': 'Find original receipt',
   'sources.lookupHint':
     'Check this request with its retry key. This does not send the reference again or register another lesson.',
@@ -854,6 +855,7 @@ export const ja: Record<MessageKey, string> = {
   'sources.register': '参照先を登録する',
   'sources.registrationRetry':
     '前回の登録結果を確認できませんでした。この参照先をもう一度登録すると、同じリクエストを再送します。',
+  'sources.lookupPending': '{reference} の元の登録結果を確認',
   'sources.lookup': '元の登録結果を確認',
   'sources.lookupHint':
     '再試行キーを使って登録結果を確認します。参照先の再送信や新たな教材登録は行いません。',

@@ -33,6 +33,72 @@ function mount(fetchImpl: FetchLike, guardian = 'guardian', page = <SourcesPage 
 }
 
 describe('lesson sources', () => {
+  it('checks a selected receipt without changing a different pending draft or retrying a write', async () => {
+    const keys: string[] = [];
+    const reads: string[] = [];
+    const second = { ...row, sourceRef: 'library:other', id: 'ingest_2' };
+    let finish!: (response: Response) => void;
+    mount(async (url, init) => {
+      if (url === firstPagePath) return json({ familyId: family, jobs: [], nextCursor: null });
+      const key = new Headers(init?.headers).get('Idempotency-Key')!;
+      if (url === listPath && init?.method === 'POST') {
+        keys.push(key);
+        throw Error('lost');
+      }
+      if (url !== '/ingest-api/registration-receipt') throw Error(url);
+      expect(init?.method).toBe('GET');
+      expect(init?.body).toBeUndefined();
+      expect(init?.cache).toBe('no-store');
+      reads.push(key);
+      if (reads.length === 1) return json({ job: second });
+      if (reads.length === 2) return json({ error: 'registration_not_found' }, 404);
+      if (reads.length === 3)
+        return new Promise<Response>((resolve) => {
+          finish = resolve;
+        });
+      return json({ job: second });
+    });
+    const click = async (name: string) =>
+      userEvent.click(await screen.findByRole('button', { name }));
+    await screen.findByText('No lesson sources registered.');
+    const field = screen.getByLabelText('Source reference');
+    for (const job of [row, second]) {
+      fireEvent.change(field, { target: { value: job.sourceRef } });
+      await click('Register source');
+      await screen.findByRole('alert');
+      await click('Refresh');
+      await screen.findByText('No lesson sources registered.');
+    }
+    await click('Unconfirmed registrations (2)');
+    const lookup = 'Find original receipt for ' + row.sourceRef;
+    for (let n = 1; n <= 2; n++) {
+      await click(lookup);
+      await screen.findByRole('alert');
+      await screen.findByRole('button', { name: lookup });
+      expect(field).toHaveValue(second.sourceRef);
+      expect(reads).toHaveLength(n);
+    }
+    await click(lookup);
+    expect(field).toBeDisabled();
+    fireEvent(window, new Event('pagehide'));
+    await act(async () => finish(json({ job: row })));
+    expect(screen.queryByText('Registration confirmed for ingest_1.')).toBeNull();
+    fireEvent(window, new Event('pageshow'));
+    await waitFor(() =>
+      expect(screen.getByText('Registration confirmed for ingest_1.')).toHaveFocus(),
+    );
+    expect(field).toHaveValue(second.sourceRef);
+    await click('Unconfirmed registrations (1)');
+    expect(screen.queryByRole('button', { name: lookup })).toBeNull();
+    await click('Find original receipt for ' + second.sourceRef);
+    await screen.findByText('Registration confirmed for ingest_2.');
+    expect(field).toHaveValue('');
+    expect(keys).toHaveLength(2);
+    expect(keys[0]).toBeTruthy();
+    expect(keys[1]).not.toBe(keys[0]);
+    expect(reads).toEqual([keys[0], keys[0], keys[0], keys[1]]);
+  });
+
   it('finds the original receipt after a lost response without submitting another registration', async () => {
     let key = '';
     let writes = 0,
