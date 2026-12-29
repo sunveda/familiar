@@ -416,6 +416,45 @@ describe('family progress', () => {
     expect(status).toBeEmptyDOMElement();
     expect(reads).toBe(2);
   });
+  it('compares two checks locally, including unknown coverage, then rotates and clears the pair', async () => {
+    start();
+    let reads = 0;
+    setup(async () =>
+      Response.json({
+        ...summary,
+        ...(++reads > 1 && { unlistedApprovals: 0, needsReview: reads === 2 ? 0 : 7 }),
+      }),
+    );
+    const compare = 'Compare the last two checks';
+    await choose('Check family progress');
+    const stamp = (await screen.findByText(/Received on this device/)).querySelector(
+      'time',
+    )!.dateTime;
+    expect(screen.queryByText(compare)).toBeNull();
+    await choose('Refresh');
+    await choose(compare);
+    expect(screen.getByText(/Previous summary received/).querySelector('time')).toHaveAttribute(
+      'datetime',
+      stamp,
+    );
+    expect(screen.getByText('Awaiting review (31 → 0)')).toBeVisible();
+    expect(screen.getByText('Approvals missing from the catalog (unknown → 0)')).toBeVisible();
+    await choose('Show only lists with changed counts (1)');
+    expect(screen.getByText('Past decisions (5 → 5)')).toBeVisible();
+    await choose(compare);
+    expect(screen.queryByText(/Previous summary received/)).toBeNull();
+    expect(reads).toBe(2);
+    await choose('Refresh');
+    await screen.findByText('Awaiting review (7)');
+    expect(screen.getByRole('button', { name: compare })).toHaveAttribute('aria-expanded', 'false');
+    await choose(compare);
+    expect(screen.getByText('Awaiting review (0 → 7)')).toBeVisible();
+    await userEvent.selectOptions(screen.getByLabelText('Language'), 'ja');
+    expect(screen.getByText(/前回の受信日時/)).toBeVisible();
+    await choose('進捗表示を閉じる');
+    expect(screen.queryByText(/前回の受信日時/)).toBeNull();
+    expect(reads).toBe(3);
+  });
   it('shows local receipt time, clears the comparison and restores keyboard focus without a read', async () => {
     start();
     let reads = 0;

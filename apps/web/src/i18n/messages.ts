@@ -417,6 +417,13 @@ export const en = {
   'home.suspended':
     'Family activity is suspended. Preparation and approval are paused. Approved lessons are hidden. You can still reject a review, cancel queued work, withdraw consent or remove an enrollment.',
   'home.received': 'Received on this device',
+  'home.compareChecks': 'Compare the last two checks',
+  'home.previousTime': 'Previous summary received',
+  'home.order':
+    'All lists, previous count → current count. The lessons may have changed even when the counts match.',
+  'home.pair': '{before} → {after}',
+  'home.unknown': 'unknown',
+  'home.unlistedPair': 'Approvals missing from the catalog ({count})',
   'home.checking': 'Checking family progress…',
   'home.changed': 'Since the last check, {changes}',
   'home.more': '{label} increased by {amount}.',
@@ -1055,6 +1062,13 @@ export const ja: Record<MessageKey, string> = {
   'home.suspended':
     '家族の利用は一時停止中です。教材の準備と承認はできません。承認済み教材は非表示です。レビューの却下、待機中の処理のキャンセル、同意の撤回、登録の削除は引き続き可能です。',
   'home.received': 'この端末での受信日時',
+  'home.compareChecks': '直近2回の確認結果を比較',
+  'home.previousTime': '前回の受信日時',
+  'home.order':
+    '全一覧の件数を前回 → 今回の順に表示します。件数が同じでも教材が入れ替わっている場合があります。',
+  'home.pair': '{before} → {after}',
+  'home.unknown': '不明',
+  'home.unlistedPair': '一覧にない承認済み教材（{count}）',
   'home.checking': '家族の進捗を確認中…',
   'home.changed': '前回の確認からの変化　{changes}',
   'home.more': '{label}は{amount}件増えました。',

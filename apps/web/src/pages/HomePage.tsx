@@ -38,7 +38,9 @@ const progressLists = [
 type Progress = {
   changedOnly?: boolean;
   current: ReviewSummary;
+  comparing?: boolean;
   previous?: ReviewSummary;
+  priorTime?: Date;
   received: Date;
 };
 
@@ -87,7 +89,7 @@ function FamilyProgress() {
       const received = new Date();
       setState(
         typeof state === 'object'
-          ? { current, received, previous: state.current }
+          ? { current, received, previous: state.current, priorTime: state.received }
           : { current, received },
       );
     } catch {
@@ -162,6 +164,51 @@ function FamilyProgress() {
               {state.received.toLocaleString(locale, { dateStyle: 'medium', timeStyle: 'medium' })}
             </time>
           </p>
+          {state.previous && state.priorTime && (
+            <>
+              <button
+                type="button"
+                aria-expanded={!!state.comparing}
+                onClick={() =>
+                  setState((current) =>
+                    current === state ? { ...state, comparing: !state.comparing } : current,
+                  )
+                }
+              >
+                {t('home.compareChecks')}
+              </button>
+              {state.comparing && (
+                <section aria-label={t('home.compareChecks')}>
+                  <p>
+                    {t('home.previousTime')}{' '}
+                    <time dateTime={state.priorTime.toISOString()}>
+                      {state.priorTime.toLocaleString(locale, {
+                        dateStyle: 'medium',
+                        timeStyle: 'medium',
+                      })}
+                    </time>
+                  </p>
+                  <p>{t('home.order')}</p>
+                  <ul>
+                    {progressLists.map(([key, label]) => {
+                      const before = state.previous?.[key];
+                      const after = state.current[key];
+                      return (
+                        <li key={key}>
+                          {t(key === 'unlistedApprovals' ? 'home.unlistedPair' : label, {
+                            count: t('home.pair', {
+                              before: before ?? t('home.unknown'),
+                              after: after ?? t('home.unknown'),
+                            }),
+                          })}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </section>
+              )}
+            </>
+          )}
           <p className="muted">{t('home.progressHint')}</p>
           {changes && changes.length > 0 && (
             <button
