@@ -286,6 +286,12 @@ td {
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
+.enrollment-confirmation .removed-lessons {
+  display: block;
+  margin-block-start: 0.5rem;
+  font-weight: 600;
+  text-wrap: wrap;
+}
 .enrollment-confirmation span {
   display: block;
   text-wrap: wrap;

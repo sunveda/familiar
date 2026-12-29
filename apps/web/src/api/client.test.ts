@@ -625,6 +625,21 @@ describe('linked enrollment receipt chronology', () => {
     },
   );
 
+  it('keeps confirmed deletion independent of optional lesson counts', async () => {
+    const selection = { ...selected, revokedAt: createdAt };
+    const enrollment = { ...selection, status: 'deleted', deletedAt: equal };
+    for (const count of [0, 4, -1, 1.2, '4', null, Number.MAX_SAFE_INTEGER + 1]) {
+      const client = createReviewApiClient({
+        baseUrl: '/api',
+        auth,
+        fetch: mockFetch(200, { enrollment, approvedLessonsHidden: count }),
+      });
+      await expect(client.deleteLinkedEnrollment(selection)).resolves.toEqual(
+        count === 0 || count === 4 ? { at: equal, approvedLessonsHidden: count } : { at: equal },
+      );
+    }
+  });
+
   it('accepts simultaneous events in different zones and a leap second before midnight', async () => {
     for (const [revokedAt, deletedAt] of [
       [createdAt, equal],
@@ -637,7 +652,7 @@ describe('linked enrollment receipt chronology', () => {
         auth,
         fetch: mockFetch(200, { enrollment }),
       });
-      await expect(client.deleteLinkedEnrollment(selection)).resolves.toBe(deletedAt);
+      await expect(client.deleteLinkedEnrollment(selection)).resolves.toEqual({ at: deletedAt });
     }
   });
 });

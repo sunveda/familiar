@@ -2144,8 +2144,12 @@ describe('revoke one linked enrollment', () => {
           'x-guardian-id': 'guardian',
         });
         writes++;
+        expect(init.headers).toMatchObject({ 'X-Include-Hidden-Lessons': '1' });
         // The response and subsequent list may use different UTC offsets.
-        return json({ enrollment: { ...revoked, createdAt: '2026-01-01T09:00:00.000000+09:00' } });
+        return json({
+          enrollment: { ...revoked, createdAt: '2026-01-01T09:00:00.000000+09:00' },
+          approvedLessonsHidden: 2,
+        });
       }
       if (url.endsWith('/enrollments'))
         return json({ enrollments: [writes ? revoked : enrollment, sibling] });
@@ -2160,6 +2164,7 @@ describe('revoke one linked enrollment', () => {
     await confirm();
     expect((await screen.findByText(revokedAt)).closest('[role="status"]')).toHaveFocus();
     expect(await screen.findByRole('button', { name: 'Revoke enrollment sibling' })).toBeVisible();
+    expect(screen.getByText('Approved lessons removed from the family list (2)')).toBeVisible();
     expect(screen.queryByRole('button', { name: 'Revoke enrollment ' + target })).toBeNull();
     expect(screen.getByRole('button', { name: 'Withdraw consent' })).toBeVisible();
     expect(writes).toBe(1);
@@ -2197,7 +2202,7 @@ describe('revoke one linked enrollment', () => {
       if (url.includes('?')) return json({ consents: [receipt], nextCursor: null });
       if (init?.method === 'POST') {
         writes++;
-        return json({ enrollment: revoked });
+        return json({ enrollment: revoked, approvedLessonsHidden: 0 });
       }
       if (url.endsWith('/enrollments')) {
         if (writes && failRead) return json({ error: 'temporarily_unavailable' }, 503);
@@ -2209,6 +2214,9 @@ describe('revoke one linked enrollment', () => {
     await confirm();
     expect((await screen.findByText(revokedAt)).closest('[role="status"]')).toHaveFocus();
     expect(screen.queryByRole('alert')).toBeNull();
+    expect(
+      await screen.findByText('Approved lessons removed from the family list (0)'),
+    ).toBeVisible();
     failRead = false;
     await userEvent.click(screen.getByRole('button', { name: 'Refresh' }));
     expect(await screen.findByRole('button', { name: 'Revoke enrollment sibling' })).toBeVisible();

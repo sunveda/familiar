@@ -29,6 +29,8 @@ import {
   focusControl,
   operationCopy,
   type EnrollmentOperation,
+  HiddenLessonCount,
+  type EnrollmentConfirmation,
 } from './EnrollmentAction';
 import { EnrollmentStart } from './EnrollmentStart';
 
@@ -351,7 +353,7 @@ function ReceiptResults({
   const { t } = useI18n();
   const [result, setResult] = useState<Result>();
   const restoreEnrollmentFocus = useRef<EnrollmentOperation | null>(null);
-  const [completed, setCompleted] = useState<(EnrollmentOperation & { at: string | null }) | null>(
+  const [completed, setCompleted] = useState<(EnrollmentOperation & EnrollmentConfirmation) | null>(
     null,
   );
   const [operation, setOperation] = useState<EnrollmentOperation | null>(null);
@@ -511,7 +513,8 @@ function ReceiptResults({
           restoreEnrollmentFocus.current = operation;
           setOperation(null);
         }}
-        complete={async (at) => {
+        complete={async (confirmation) => {
+          const { at } = confirmation;
           // Keep the confirmed time on screen if the separate receipt read fails.
           const details = await client.receiptDetails(consent.id).catch(() => null);
           const item = details?.enrollments.find((e) => e.id === operation.id);
@@ -539,7 +542,7 @@ function ReceiptResults({
           )
             return false;
           setResult(details);
-          setCompleted({ ...operation, at });
+          setCompleted({ ...operation, ...confirmation });
           setOperation(null);
           return true;
         }}
@@ -727,11 +730,12 @@ function ReceiptResults({
         <p>{t('consent.filterScope')}</p>
       )}
       {completed && (
-        <p role="status" ref={focusControl} tabIndex={-1}>
+        <p role="status" className="enrollment-confirmation" ref={focusControl} tabIndex={-1}>
           {t(operationCopy[completed.action].done, {
             id: completed.id,
           })}{' '}
-          {completed.at && <time dateTime={completed.at}>{completed.at}</time>}
+          {completed.at && <time dateTime={completed.at}>{completed.at}</time>}{' '}
+          <HiddenLessonCount count={completed.approvedLessonsHidden} />
         </p>
       )}
       {startedId && <p role="status">{t('consent.enrollmentReturned', { id: startedId })}</p>}

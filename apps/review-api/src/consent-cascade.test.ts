@@ -296,6 +296,8 @@ describe('preview a receipt withdrawal', () => {
     for (const id of ['new-visible', 'other-visible'])
       assert.ok(approveJob(store, id, later, 'grd_1', 'fam_1').ok);
     const measure = measureHiddenLessons(store, 'fam_1', receipt.id);
+    const selected = measureHiddenLessons(store, 'fam_1', receipt.id, 'enr_1');
+    const other = measureHiddenLessons(store, 'fam_1', receipt.id, 'pending');
     assert.equal(measure?.(), 0);
     const result = revokeConsentInStore(store, receipt.id, latest, 'grd_1', 'fam_1');
     assert.ok(result.ok);
@@ -309,6 +311,8 @@ describe('preview a receipt withdrawal', () => {
     ]);
     assert.equal(store.getJob('visible')?.status, 'approved');
     assert.equal(measure?.(), 2);
+    assert.equal(selected?.(), 2);
+    assert.equal(other?.(), 0);
     assert.equal(measureHiddenLessons(store, 'fam_1', receipt.id)?.(), 0);
     assert.equal(previewConsentWithdrawal(store, result.value.consent), undefined);
   });

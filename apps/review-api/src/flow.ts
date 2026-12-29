@@ -217,12 +217,20 @@ function wouldCancel(job: Job, boundIds: ReadonlySet<string>): boolean {
 
 // Call immediately before and after one synchronous withdrawal. No lesson IDs
 // leave this process. Optional catalog evidence must never block revocation.
-export function measureHiddenLessons(store: ReviewStore, familyId: FamilyId, consentId: string) {
+export function measureHiddenLessons(
+  store: ReviewStore,
+  familyId: FamilyId,
+  consentId: string,
+  enrollmentId?: string,
+) {
   try {
     const bound = new Set(
       store
         .listEnrollmentsByConsent(consentId)
-        .filter((item) => item.familyId === familyId)
+        .filter(
+          (item) =>
+            item.familyId === familyId && (enrollmentId === undefined || item.id === enrollmentId),
+        )
         .map((item) => item.id),
     );
     const before = [...eligibleLessons(store, familyId).keys()].filter((id) => {

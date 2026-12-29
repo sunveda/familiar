@@ -747,6 +747,11 @@ test('the published guardian API contract describes the running HTTP service', a
     assert.equal(store.getEnrollment(id)?.status, 'active');
     assert.equal(await chunkedRevoke(''), 200);
     const stopped = await check(individual, action, 200, owner, 'post');
+    const withHidden = { ...owner, 'X-Include-Hidden-Lessons': '1' };
+    assert.deepEqual(await check(individual, action, 200, withHidden, 'post'), {
+      ...stopped,
+      approvedLessonsHidden: 0,
+    });
     assert.deepEqual(stopped, {
       enrollment: {
         ...visible,
@@ -836,6 +841,10 @@ test('the published guardian API contract describes the running HTTP service', a
     assert.ok(removed.enrollment.deletedAt);
     assert.equal(store.getEnrollment(removable)?.artifactRef, null);
     assert.deepEqual(await check(deletePath, deleteUrl, 200, owner, 'post'), removed);
+    assert.deepEqual(await check(deletePath, deleteUrl, 200, withHidden, 'post'), {
+      ...removed,
+      approvedLessonsHidden: 0,
+    });
     assert.deepEqual(
       await check('/enrollments/{id}', '/enrollments/' + encodeURIComponent(removable), 200),
       removed,
