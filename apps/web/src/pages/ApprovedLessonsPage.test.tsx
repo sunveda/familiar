@@ -915,6 +915,37 @@ it('compares full refreshes before filters, including replacements with the same
   expect(screen.queryByRole('table')).toBeNull();
 });
 
+it('narrows to new matches before grouping and resets the toggle with its snapshot', async () => {
+  let lessons = [newest];
+  let reads = 0;
+  mount(async (url) => {
+    if (url !== allLessons) return response(familyId, [newest]);
+    reads++;
+    return catalog(lessons);
+  });
+  await clickButton('Approved lessons');
+  await clickButton('Search all approved lessons');
+  await screen.findByText(newest.jobId);
+  lessons = [newest, { ...earlier, sourceRef: newest.sourceRef }];
+  await clickButton('Refresh');
+  const toggle = 'Only newly listed approvals';
+  await userEvent.click(await screen.findByLabelText('Newest match per source'));
+  await clickButton(toggle);
+  expect(screen.getByText(earlier.jobId)).toBeVisible();
+  expect(screen.queryByText(newest.jobId)).toBeNull();
+  expect(screen.getByRole('button', { name: toggle, pressed: true })).toBeVisible();
+  await clickButton('Clear all filters');
+  expect(screen.getByRole('button', { name: toggle, pressed: false })).toBeVisible();
+  expect(screen.getByText(newest.jobId)).toBeVisible();
+  await clickButton(toggle);
+  await userEvent.type(screen.getByRole('searchbox'), newest.jobId);
+  expect(screen.queryByRole('table')).toBeNull();
+  expect(reads).toBe(2);
+  await clickButton('Refresh');
+  await screen.findByText(newest.jobId);
+  expect(screen.queryByRole('button', { name: toggle })).toBeNull();
+});
+
 it('drops the last full comparison on visibility changes and failed refreshes', async () => {
   const hide = visibility();
   let lessons = [earlier];

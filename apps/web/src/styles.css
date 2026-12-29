@@ -54,6 +54,7 @@ button {
   background: #fff;
   cursor: pointer;
 }
+button[aria-pressed='true'],
 button[aria-current='page'] {
   background: #1a1a1a;
   color: #fff;

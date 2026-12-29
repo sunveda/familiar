@@ -207,6 +207,7 @@ function CompareDecisions({
 
 type CatalogPage = ApprovedLessonPage & {
   changes?: { added: Set<string>; removed: number };
+  additionsOnly?: boolean;
 };
 
 function approvalKey({ jobId, sourceRef, approvedAt }: ApprovedLesson) {
@@ -395,6 +396,7 @@ function Catalog({
   const matches = searching
     ? page?.lessons.filter(({ jobId, sourceRef, approvedAt }) => {
         if (comparison) return sourceRef === comparison.sourceRef;
+        if (page.additionsOnly && !page.changes?.added.has(jobId)) return false;
         if (search.exactSource && sourceRef !== search.exactSource) return false;
         if (search.repeatedOnly && (approvals.get(sourceRef) ?? 0) < 2) return false;
         if (query && !jobId.includes(query) && !sourceRef.includes(query)) return false;
@@ -704,7 +706,8 @@ function Catalog({
             search.through ||
             search.exactSource ||
             search.repeatedOnly ||
-            search.latestOnly) && (
+            search.latestOnly ||
+            page?.additionsOnly) && (
             <button
               type="button"
               onClick={() => {
@@ -716,6 +719,10 @@ function Catalog({
                   repeatedOnly: false,
                   latestOnly: false,
                 });
+                if (page?.additionsOnly)
+                  setResult((current) =>
+                    current === page ? { ...page, additionsOnly: false } : current,
+                  );
                 searchInput.current?.focus();
               }}
             >
@@ -731,6 +738,19 @@ function Catalog({
             removed: page.changes.removed,
           })}
         </p>
+      )}
+      {!comparison && !!page?.changes?.added.size && (
+        <button
+          type="button"
+          aria-pressed={!!page.additionsOnly}
+          onClick={() =>
+            setResult((current) =>
+              current === page ? { ...page, additionsOnly: !page.additionsOnly } : current,
+            )
+          }
+        >
+          {t('approved.onlyAdded')}
+        </button>
       )}
       {searching && page && !!visible?.length && (
         <p role="status">
