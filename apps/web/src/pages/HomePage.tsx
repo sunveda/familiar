@@ -31,15 +31,27 @@ const progressLists = [
   ['approved', 'home.approved', 'approved'],
   ['repeatedApprovalSources', 'home.repeated', 'repeated'],
   ['pastDecisions', 'home.decided', 'decided'],
+  ['rejected', 'home.rejected', 'rejected'],
   ['unlistedApprovals', 'home.unlisted', 'absent'],
   ['stoppedConversions', 'home.stopped', 'stopped'],
 ] as const;
 
+// Past decisions contain only approvals and rejections. Older servers may omit
+// the number of approvals outside the catalog, so never infer it from the gap.
+function progressCounts(summary: ReviewSummary) {
+  const { pastDecisions, approved, unlistedApprovals } = summary;
+  return {
+    ...summary,
+    rejected:
+      unlistedApprovals === undefined ? undefined : pastDecisions - approved - unlistedApprovals,
+  };
+}
+
 type Progress = {
   changedOnly?: boolean;
-  current: ReviewSummary;
+  current: ReturnType<typeof progressCounts>;
   comparing?: boolean;
-  previous?: ReviewSummary;
+  previous?: ReturnType<typeof progressCounts>;
   priorTime?: Date;
   received: Date;
 };
@@ -84,7 +96,7 @@ function FamilyProgress() {
     const token = ++request.current;
     setState('loading');
     try {
-      const current = await client.reviewSummary();
+      const current = progressCounts(await client.reviewSummary());
       if (token !== request.current) return;
       const received = new Date();
       setState(
@@ -195,12 +207,19 @@ function FamilyProgress() {
                       const after = state.current[key];
                       return (
                         <li key={key}>
-                          {t(key === 'unlistedApprovals' ? 'home.unlistedPair' : label, {
-                            count: t('home.pair', {
-                              before: before ?? t('home.unknown'),
-                              after: after ?? t('home.unknown'),
-                            }),
-                          })}
+                          {t(
+                            key === 'unlistedApprovals'
+                              ? 'home.unlistedPair'
+                              : key === 'rejected'
+                                ? 'home.rejectedPair'
+                                : label,
+                            {
+                              count: t('home.pair', {
+                                before: before ?? t('home.unknown'),
+                                after: after ?? t('home.unknown'),
+                              }),
+                            },
+                          )}
                         </li>
                       );
                     })}
@@ -232,6 +251,7 @@ function FamilyProgress() {
               const prior = state.previous?.[key];
               if (count === undefined) return null;
               const hideEmpty =
+                key === 'rejected' ||
                 key === 'myCancellationOnly' ||
                 key === 'repeatedApprovalSources' ||
                 key === 'unlistedApprovals';
@@ -248,9 +268,14 @@ function FamilyProgress() {
               );
             })}
             {!state.changedOnly && state.current.unlistedApprovals === undefined && (
-              <button type="button" onClick={() => navigation.openList('absent')}>
-                {t('home.checkAbsent')}
-              </button>
+              <>
+                <button type="button" onClick={() => navigation.openList('absent')}>
+                  {t('home.checkAbsent')}
+                </button>
+                <button type="button" onClick={() => navigation.openList('rejected')}>
+                  {t('home.checkRejected')}
+                </button>
+              </>
             )}
           </div>
         </>
