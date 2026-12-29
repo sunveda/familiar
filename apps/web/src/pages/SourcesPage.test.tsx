@@ -1510,6 +1510,79 @@ describe('staged lesson conversion', () => {
     expect(writes).toBe(0);
   });
 
+  it('refreshes suggestions without submitting or allowing a delayed result to survive a tab change', async () => {
+    let reads = 0;
+    let finish!: (reply: Response) => void;
+    const writes: string[] = [];
+    const api = queueServer(async (target) => {
+      writes.push(target);
+      return queued(target);
+    });
+    const profiles = (id: string) =>
+      Response.json({ familyId: family, guardianId: 'guardian', enrollmentIds: [id] });
+    mount(async (url, init) => {
+      if (url !== '/api/v1/conversion-targets') return api(url, init);
+      if (++reads === 2)
+        return new Promise<Response>((resolve) => {
+          finish = resolve;
+        });
+      return profiles(reads === 1 ? 'first' : 'current');
+    });
+    const field = await openConversion();
+    await userEvent.click(await screen.findByText('My eligible enrollments (1)'));
+    await userEvent.click(screen.getByRole('button', { name: 'Use enrollment first' }));
+    expect(field).toHaveValue('first');
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Clear selection and refresh my enrollments' }),
+    );
+    expect(field).toHaveValue('');
+    expect(document.querySelector('datalist option')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Checking my enrollments…' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Queue demo conversion' })).toBeDisabled();
+    fireEvent(window, new Event('pagehide'));
+    fireEvent(window, new Event('pageshow'));
+    await waitFor(() => expect(document.querySelector('datalist option')).toHaveValue('current'));
+    await act(async () => finish(profiles('stale')));
+    expect(document.querySelector('datalist option')).toHaveValue('current');
+    expect(field).toHaveValue('');
+    expect(reads).toBe(3);
+    expect(writes).toEqual([]);
+  });
+
+  it('retries failed and empty suggestions without clearing an unlisted ID or disturbing a pending receipt', async () => {
+    let reads = 0;
+    const writes: string[] = [];
+    const api = queueServer(async (target) => {
+      writes.push(target);
+      throw Error('lost reply');
+    });
+    mount(async (url, init) => {
+      if (url !== '/api/v1/conversion-targets') return api(url, init);
+      if (++reads === 1) throw Error('offline');
+      return Response.json({
+        familyId: family,
+        guardianId: 'guardian',
+        enrollmentIds: reads === 2 ? [] : ['new'],
+      });
+    });
+    const field = await openConversion();
+    await screen.findByText(/suggestions are unavailable/);
+    await userEvent.type(field, 'other-parent');
+    const refresh = { name: 'Refresh my enrollment suggestions' };
+    await userEvent.click(screen.getByRole('button', refresh));
+    expect(screen.queryByText(/suggestions are unavailable/)).toBeNull();
+    expect(field).toHaveValue('other-parent');
+    await userEvent.click(screen.getByRole('button', refresh));
+    await screen.findByText('My eligible enrollments (1)');
+    expect(field).toHaveValue('other-parent');
+    expect(writes).toEqual([]);
+    await userEvent.click(screen.getByRole('button', { name: 'Queue demo conversion' }));
+    await screen.findByRole('button', { name: 'Find conversion receipt' });
+    expect(screen.queryByRole('button', refresh)).toBeNull();
+    expect(writes).toEqual(['other-parent']);
+    expect(reads).toBe(3);
+  });
+
   it('keeps an uncertain write bound to its original profile and never retries on return', async () => {
     const writes: string[][] = [];
     const api = queueServer(async (target, key) => {
