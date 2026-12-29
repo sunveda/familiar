@@ -169,6 +169,9 @@ function ConversionForm({
   const targetField = useRef<HTMLInputElement>(null);
   const [suggestions, setSuggestions] = useState<string[]>();
   const [listFailed, setListFailed] = useState(false);
+  const [refresh, setRefresh] = useState(0);
+  const listed = suggestions?.includes(choice.trim());
+  const loadingTargets = !suggestions && !listFailed;
   const [sending, setSending] = useState(false);
   const [checking, setChecking] = useState(false);
   const busy = useRef(false);
@@ -208,7 +211,7 @@ function ConversionForm({
     return () => {
       current = false;
     };
-  }, [client, visit, attempt]);
+  }, [client, visit, attempt, refresh]);
   useEffect(() => {
     if (jobId && !disabled && visit !== null && active.current && !delivered.current) {
       delivered.current = true;
@@ -340,6 +343,25 @@ function ConversionForm({
             </datalist>
             <p id={id + '-hint'}>{t('sources.targetHint')}</p>
             {!!visit && !attempt && !choice && <p role="status">{t('sources.targetExpired')}</p>}
+            {visit !== null && !attempt && (
+              <button
+                type="button"
+                disabled={disabled || sending || loadingTargets}
+                onClick={() => {
+                  if (!active.current || visit !== generation.current || busy.current) return;
+                  if (listed) setChoice('');
+                  setRefresh((value) => value + 1);
+                }}
+              >
+                {t(
+                  loadingTargets
+                    ? 'sources.checkTargets'
+                    : listed
+                      ? 'sources.clearAndRefreshTargets'
+                      : 'sources.refreshTargets',
+                )}
+              </button>
+            )}
             {listFailed && <p role="status">{t('sources.targetUnavailable')}</p>}
             {visit !== null &&
               !attempt &&
