@@ -215,6 +215,33 @@ function wouldCancel(job: Job, boundIds: ReadonlySet<string>): boolean {
   );
 }
 
+// Call immediately before and after one synchronous withdrawal. No lesson IDs
+// leave this process. Optional catalog evidence must never block revocation.
+export function measureHiddenLessons(store: ReviewStore, familyId: FamilyId, consentId: string) {
+  try {
+    const bound = new Set(
+      store
+        .listEnrollmentsByConsent(consentId)
+        .filter((item) => item.familyId === familyId)
+        .map((item) => item.id),
+    );
+    const before = [...eligibleLessons(store, familyId).keys()].filter((id) => {
+      const target = store.getJob(id)?.targetEnrollmentId;
+      return target && bound.has(target);
+    });
+    return () => {
+      try {
+        const after = eligibleLessons(store, familyId);
+        return before.filter((id) => !after.has(id)).length;
+      } catch {
+        return undefined;
+      }
+    };
+  } catch {
+    return undefined;
+  }
+}
+
 /** Advisory only. Never reuse this snapshot to execute a withdrawal. */
 export function previewConsentWithdrawal(store: ReviewStore, consent: ConsentRecord) {
   if (consent.revokedAt !== null) return;

@@ -865,6 +865,18 @@ test('the published guardian API contract describes the running HTTP service', a
       ...onlyReceipt,
       changes: { enrollmentsRevoked: 0, conversionsCancelled: 0 },
     });
+    const requestCatalog = () =>
+      check(
+        revokePath,
+        '/consents/' + encoded + '/revoke?include=changes',
+        200,
+        { ...owner, 'X-Include-Hidden-Lessons': '1' },
+        'post',
+      );
+    assert.deepEqual(await requestCatalog(), {
+      ...onlyReceipt,
+      changes: { enrollmentsRevoked: 0, conversionsCancelled: 0, approvedLessonsHidden: 0 },
+    });
     assert.deepEqual(await repeat(''), onlyReceipt);
     assert.deepEqual(await repeat('?include=changes&include=changes'), onlyReceipt);
     assert.equal(store.getEnrollment('bound /同')?.status, 'revoked');
@@ -902,6 +914,7 @@ test('the published guardian API contract describes the running HTTP service', a
     for (const id of ['wrong-owner-link', 'wrong-family-link', 'separate-receipt'])
       assert.ok(!linked.some((row) => row.id === id));
     assert.deepEqual(await repeat('?include=changes'), onlyReceipt);
+    assert.deepEqual(await requestCatalog(), onlyReceipt);
     assert.equal(store.getEnrollment('wrong-family-link')?.status, 'pending');
   } finally {
     server.closeAllConnections();

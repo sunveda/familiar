@@ -14,6 +14,7 @@ import {
 
 import {
   approveJob,
+  measureHiddenLessons,
   previewConsentWithdrawal,
   previewEnrollmentImpact,
   revokeConsentInStore,
@@ -206,6 +207,26 @@ describe('revokeConsentInStore cascade', () => {
 });
 
 describe('preview a receipt withdrawal', () => {
+  test('catalog read failures omit evidence without preventing withdrawal', () => {
+    for (const failAt of [1, 2]) {
+      const store = createMemoryStore({ consents: [consent()], enrollments: [enrollment()] });
+      let calls = 0;
+      const observed = {
+        ...store,
+        listAuditsByFamily(familyId: string) {
+          if (++calls === failAt) throw new Error('catalog unavailable');
+          return store.listAuditsByFamily(familyId);
+        },
+      };
+      const measure = measureHiddenLessons(observed, 'fam_1', 'cns_1');
+      const result = revokeConsentInStore(observed, 'cns_1', latest, 'grd_1', 'fam_1');
+      assert.ok(result.ok);
+      assert.equal(measure?.(), undefined);
+      assert.equal(calls, failAt);
+      assert.equal(store.getEnrollment('enr_1')?.status, 'revoked');
+    }
+  });
+
   test('counts only new revocations, cancellable conversions and eligible lessons without writing', () => {
     const receipt = consent();
     const make = (id: string, status: Job['status'], target = 'enr_1'): Job => ({
@@ -270,6 +291,12 @@ describe('preview a receipt withdrawal', () => {
       before,
     );
     store.putJob(make('arrived-after-preview', 'queued'));
+    store.putJob(make('new-visible', 'needs_review'));
+    store.putJob(make('other-visible', 'needs_review', 'unrelated'));
+    for (const id of ['new-visible', 'other-visible'])
+      assert.ok(approveJob(store, id, later, 'grd_1', 'fam_1').ok);
+    const measure = measureHiddenLessons(store, 'fam_1', receipt.id);
+    assert.equal(measure?.(), 0);
     const result = revokeConsentInStore(store, receipt.id, latest, 'grd_1', 'fam_1');
     assert.ok(result.ok);
     assert.equal(result.value.revokedEnrollments.length, 2);
@@ -281,6 +308,8 @@ describe('preview a receipt withdrawal', () => {
       'working',
     ]);
     assert.equal(store.getJob('visible')?.status, 'approved');
+    assert.equal(measure?.(), 2);
+    assert.equal(measureHiddenLessons(store, 'fam_1', receipt.id)?.(), 0);
     assert.equal(previewConsentWithdrawal(store, result.value.consent), undefined);
   });
   test('does not disclose a count when a linked enrollment belongs to another guardian', () => {
