@@ -1250,6 +1250,60 @@ describe('staged lesson conversion', () => {
     },
   );
 
+  it.each(['denied', 'cleared'])(
+    'warns before losing a pending conversion when tab storage is %s',
+    async (mode) => {
+      const keys: string[] = [];
+      const base = queueServer(async (_target, key) => {
+        keys.push(key);
+        throw Error('interrupted');
+      });
+      mount(async (url, init) => {
+        if (url === queuePath && init?.method === 'GET') {
+          keys.push(new Headers(init.headers).get('Idempotency-Key') ?? '');
+          return Response.json(await queued('my-profile').json());
+        }
+        return base(url, init);
+      });
+      await userEvent.type(await openConversion(), 'my-profile');
+      const original = Storage.prototype.setItem;
+      const write = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function (
+        this: Storage,
+        key,
+        value,
+      ) {
+        if (
+          mode === 'denied' &&
+          this === sessionStorage &&
+          key.startsWith('familiar.dev.pendingConversion.')
+        )
+          throw Error('private failure');
+        original.call(this, key, value);
+      });
+      try {
+        await userEvent.click(screen.getByRole('button', { name: 'Queue demo conversion' }));
+        const find = await screen.findByRole('button', { name: 'Find conversion receipt' });
+        const warning = /could not save the unconfirmed request/;
+        if (mode === 'cleared') {
+          expect(screen.queryByText(warning)).toBeNull();
+          fireEvent(window, new Event('pagehide'));
+          sessionStorage.clear();
+          fireEvent(window, new Event('pageshow'));
+        }
+        await screen.findByText(warning);
+        expect(screen.queryByText(/private failure/)).toBeNull();
+        expect(keys).toHaveLength(1);
+        await userEvent.click(find);
+        await screen.findByText(/Demo job job-7 was queued/);
+        expect(screen.queryByText(warning)).toBeNull();
+        expect(keys[0]).toBeTruthy();
+        expect(keys).toEqual([keys[0], keys[0]]);
+      } finally {
+        write.mockRestore();
+      }
+    },
+  );
+
   it('warns about unbound older attempts without reusing their target or key', async () => {
     const slot =
       'familiar.dev.pendingConversion.' + JSON.stringify(['/api', family, 'guardian', staged.id]);

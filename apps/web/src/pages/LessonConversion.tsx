@@ -40,6 +40,11 @@ function readAttempt(slot: string): Attempt | null {
   }
 }
 
+function isSaved(slot: string, attempt: Attempt) {
+  const saved = readAttempt(slot);
+  return saved?.key === attempt.key && saved.target === attempt.target;
+}
+
 function remember(slot: string, attempt: Attempt | null) {
   try {
     if (attempt) sessionStorage.setItem(slot, JSON.stringify(attempt));
@@ -199,6 +204,7 @@ function ConversionForm({
   const [attempt, setAttempt] = useState<Attempt | null>(() => readAttempt(slot));
   // The editable choice expires per visit. A sent request retains its own identity.
   const [choice, setChoice] = useState('');
+  const [unsaved, setUnsaved] = useState(false);
   const target = attempt?.target ?? choice;
   const active = useRef(false);
   const generation = useRef(0);
@@ -231,6 +237,12 @@ function ConversionForm({
       stop();
     };
   }, []);
+
+  useLayoutEffect(() => {
+    if (attempt && !jobId && visit !== null && !disabled) {
+      setUnsaved(!isSaved(slot, attempt));
+    }
+  }, [attempt, jobId, visit, disabled, slot, sending, checking]);
 
   useLayoutEffect(() => {
     setSuggestions(undefined);
@@ -431,7 +443,15 @@ function ConversionForm({
             {error && <p role="alert">{errorMessage(error.cause, t)}</p>}
             {attempt && !sending && (
               <>
-                <p role="status">{t(checking ? 'sources.checkQueue' : 'sources.queueUnknown')}</p>
+                <p role="status">
+                  {t(
+                    checking
+                      ? 'sources.checkQueue'
+                      : unsaved
+                        ? 'sources.queueUnsaved'
+                        : 'sources.queueUnknown',
+                  )}
+                </p>
                 <button
                   type="button"
                   disabled={visit === null || disabled || checking}

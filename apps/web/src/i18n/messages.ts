@@ -129,6 +129,8 @@ export const en = {
   'sources.findQueue': 'Find conversion receipt',
   'sources.queueLimit':
     'Your family has queued 10 lessons in the last minute. Try again in {seconds} s.',
+  'sources.queueUnsaved':
+    'This tab could not save the unconfirmed request. Find its receipt before closing this form, leaving or reloading. If you lose this form, check the review queue before sending again.',
   'sources.checkQueue': 'Checking for the original receipt…',
   'error.conversion_receipt_missing':
     'No matching receipt was found. The original request may still be processing. Check again or retry the same request.',
@@ -787,6 +789,8 @@ export const ja: Record<MessageKey, string> = {
   'sources.findQueue': '変換の受付結果を確認',
   'sources.queueLimit':
     'この家族では直近1分間に10件の教材を予約しました。{seconds}秒後にもう一度お試しください。',
+  'sources.queueUnsaved':
+    '受付未確認のリクエストをこのタブに保存できませんでした。閉じる前や移動・再読み込みの前に受付結果を確認してください。画面を離れた場合は、再送前にレビュー一覧を確認してください。',
   'sources.checkQueue': '元の受付結果を確認中…',
   'error.conversion_receipt_missing':
     '一致する受付結果が見つかりませんでした。処理中の可能性があります。もう一度確認するか、同じリクエストを再送してください。',
