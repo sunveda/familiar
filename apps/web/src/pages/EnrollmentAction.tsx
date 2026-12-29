@@ -9,6 +9,7 @@ import {
   type ReviewApiClient,
 } from '../api/client';
 import { errorMessage } from '../errors';
+import { ImpactCounts } from './ImpactCounts';
 import { useI18n } from '../i18n';
 
 export type EnrollmentOperation = EnrollmentSelection & {
@@ -82,15 +83,18 @@ export function focusControl(element: HTMLElement | null) {
   element?.focus();
 }
 
+type EnrollmentSnapshot = { current: EnrollmentImpact; previous?: EnrollmentImpact };
+
 // This read is advisory. A slow or unavailable preview must never delay removal.
 function AffectedLessons({ client, id }: { client: ReviewApiClient; id: string }) {
   const { t } = useI18n();
-  const [impact, setImpact] = useState<EnrollmentImpact | 'loading' | 'failed'>();
+  const [impact, setImpact] = useState<EnrollmentSnapshot | 'loading' | 'failed'>();
   async function check() {
     if (impact === 'loading') return;
     setImpact('loading');
     try {
-      setImpact(await client.previewEnrollmentImpact(id));
+      const current = await client.previewEnrollmentImpact(id);
+      setImpact(typeof impact === 'object' ? { current, previous: impact.current } : { current });
     } catch {
       setImpact('failed');
     }
@@ -108,17 +112,7 @@ function AffectedLessons({ client, id }: { client: ReviewApiClient; id: string }
       </button>
       <div role="status" aria-atomic="true">
         {impact === 'failed' && <p>{t('consent.lessonCheckFailed')}</p>}
-        {typeof impact === 'object' && (
-          <>
-            <dl className="withdrawal-impact">
-              <dt>{t('consent.impactConversions')}</dt>
-              <dd>{impact.conversions}</dd>
-              <dt>{t('consent.impactLessons')}</dt>
-              <dd>{impact.approvedLessons}</dd>
-            </dl>
-            <p>{t('consent.impactSnapshot')}</p>
-          </>
-        )}
+        {typeof impact === 'object' && <ImpactCounts {...impact} />}
       </div>
     </>
   );

@@ -1,13 +1,8 @@
-import { Fragment, useLayoutEffect, useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import type { ReviewApiClient, WithdrawalPreview } from '../api/client';
+import { ImpactCounts } from './ImpactCounts';
 import { useI18n } from '../i18n';
 import { observePageVisibility } from './pageVisibility';
-
-const metrics = [
-  ['enrollments', 'consent.impactEnrollments'],
-  ['conversions', 'consent.impactConversions'],
-  ['approvedLessons', 'consent.impactLessons'],
-] as const;
 
 type Snapshot = { current: WithdrawalPreview; previous?: WithdrawalPreview };
 
@@ -78,28 +73,7 @@ export function WithdrawalImpact({
       <div role="status" aria-atomic="true">
         {result === 'expired' && <p>{t('consent.impactExpired')}</p>}
         {result === 'failed' && <p>{t('consent.impactUnavailable')}</p>}
-        {typeof result === 'object' && (
-          <>
-            <dl className="withdrawal-impact">
-              {metrics.map(([field, label]) => (
-                <Fragment key={field}>
-                  <dt>{t(label)}</dt>
-                  <dd>
-                    {result.current[field]}
-                    {result.previous && result.current[field] !== result.previous[field] && (
-                      <small>{t('consent.previousCount', { count: result.previous[field] })}</small>
-                    )}
-                  </dd>
-                </Fragment>
-              ))}
-            </dl>
-            {result.previous &&
-              metrics.every(([field]) => result.current[field] === result.previous?.[field]) && (
-                <p>{t('consent.countsUnchanged')}</p>
-              )}
-            <p>{t('consent.impactSnapshot')}</p>
-          </>
-        )}
+        {typeof result === 'object' && <ImpactCounts {...result} />}
       </div>
       <button type="button" ref={focusCancel} onClick={onCancel}>
         {t('review.cancel')}

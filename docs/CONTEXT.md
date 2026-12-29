@@ -31,6 +31,8 @@ Repo: https://github.com/sunveda/familiar
 
 ## Current status (2026-12-30)
 
+- After [#222](https://github.com/sunveda/familiar/pull/222), the [single-enrollment prompt](web-client.md#inspect-consent-and-linked-enrollments) compares successive lesson and conversion estimates before revocation or deletion. Failed checks clear both estimates.
+
 - After [#221](https://github.com/sunveda/familiar/pull/221), [withdrawal confirmations](web-client.md#inspect-consent-and-linked-enrollments) can report the number of approved lessons removed from the family list. The preview remains optional.
 
 - After [#220](https://github.com/sunveda/familiar/pull/220), [Home progress](web-client.md#check-family-review-progress) opens rejected decisions directly. Older summaries with an incomplete breakdown show a manual check without a guessed count.
