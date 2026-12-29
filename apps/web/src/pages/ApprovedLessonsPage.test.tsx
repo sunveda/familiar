@@ -891,6 +891,62 @@ it('defers a hidden catalog read and stops checking when the guardian leaves it'
   expect(calls).toBe(1);
 });
 
+it('compares full refreshes before filters, including replacements with the same job ID', async () => {
+  let lessons = [newest, earlier];
+  mount(async (url) => (url === allLessons ? catalog(lessons) : response(familyId, [newest])));
+  await clickButton('Approved lessons');
+  await clickButton('Search all approved lessons');
+  await screen.findByText(earlier.jobId);
+  expect(screen.queryByText(/since the last check/)).toBeNull();
+  await userEvent.type(screen.getByRole('searchbox'), newest.jobId);
+  lessons = [newest, { ...earlier, sourceRef: 'library:other' }];
+  await clickButton('Refresh');
+  await screen.findByText('All lessons since the last check: 1 added, 1 removed.');
+  expect(screen.queryByText('New to the list')).toBeNull();
+  await clickButton('Clear all filters');
+  expect(screen.getByText('New to the list').closest('tr')).toHaveTextContent('library:other');
+  expect(screen.queryByText(earlier.sourceRef)).toBeNull();
+  await clickButton('Refresh');
+  await screen.findByText('All lessons since the last check: 0 added, 0 removed.');
+  expect(screen.queryByText('New to the list')).toBeNull();
+  lessons = [];
+  await clickButton('Refresh');
+  await screen.findByText('All lessons since the last check: 0 added, 2 removed.');
+  expect(screen.queryByRole('table')).toBeNull();
+});
+
+it('drops the last full comparison on visibility changes and failed refreshes', async () => {
+  const hide = visibility();
+  let lessons = [earlier];
+  let failed = false;
+  mount(async (url) => {
+    if (url !== allLessons) return response(familyId, [newest]);
+    return failed ? new Response(null, { status: 503 }) : catalog(lessons);
+  });
+  await clickButton('Approved lessons');
+  await clickButton('Refresh');
+  await screen.findByText(newest.jobId);
+  expect(screen.queryByText(/since the last check/)).toBeNull();
+  await clickButton('Search all approved lessons');
+  await screen.findByText(earlier.jobId);
+  lessons = [newest];
+  await clickButton('Refresh');
+  await screen.findByText('New to the list');
+  hide(true);
+  expect(screen.queryByText(/since the last check/)).toBeNull();
+  hide(false);
+  await screen.findByText(newest.jobId);
+  expect(screen.queryByText(/since the last check/)).toBeNull();
+  failed = true;
+  await clickButton('Refresh');
+  await screen.findByRole('alert');
+  failed = false;
+  lessons = [earlier];
+  await clickButton('Refresh');
+  await screen.findByText(earlier.jobId);
+  expect(screen.queryByText(/since the last check/)).toBeNull();
+});
+
 it('retains an exact filter if its source disappears and resets all filters locally', async () => {
   const near = { ...earlier, sourceRef: 'library:maths' };
   const same = { ...newest, jobId: 'another', approvedAt: '2026-11-30T00:00:00Z' };

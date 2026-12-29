@@ -31,6 +31,8 @@ Repo: https://github.com/sunveda/familiar
 
 ## Current status (2026-12-30)
 
+- [Approved lesson search](web-client.md) now compares consecutive full lists on manual refresh and marks newly listed approvals. Removed lessons appear only as a count.
+
 - After [#223](https://github.com/sunveda/familiar/pull/223), [single-enrollment confirmations](web-client.md#inspect-consent-and-linked-enrollments) show how many approved lessons actually left the family list during revocation or deletion. An unavailable count leaves the confirmation intact.
 
 - After [#222](https://github.com/sunveda/familiar/pull/222), the [single-enrollment prompt](web-client.md#inspect-consent-and-linked-enrollments) compares successive lesson and conversion estimates before revocation or deletion. Failed checks clear both estimates.
