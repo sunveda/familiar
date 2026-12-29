@@ -29,6 +29,10 @@ Repo: https://github.com/sunveda/familiar
 - **Auth:** stub tenancy only (`docs/auth-tenancy.md`). Production IdP / OIDC / JWT **blocked**
 - Safety rails required: consent records, enrollment scope, fail-closed family checks — see README + CONTRIBUTING
 
+## Current status (2026-12-30)
+
+- After [#219](https://github.com/sunveda/familiar/pull/219), [Home progress](web-client.md#check-family-review-progress) shows the last two checks side by side on request. The comparison clears with the summary and never counts an unavailable catalog check as zero.
+
 ## Current status (2026-12-28)
 
 - After [#218](https://github.com/sunveda/familiar/pull/218), [progress totals](api-contracts.md) include the unlisted count only on request. Older clients retain their strict response shape. The new client still supports older servers.
