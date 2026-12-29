@@ -525,8 +525,17 @@ export function createRouter(
           return;
         }
         const mutate = action === 'delete' ? deleteEnrollmentInStore : revokeEnrollmentInStore;
+        // Measure at the write boundary. A guardian's earlier preview may already be stale.
+        const measure =
+          req.headers['x-include-hidden-lessons'] === '1'
+            ? measureHiddenLessons(store, ctx.familyId, enrollment.consentRecordId, id)
+            : undefined;
         const result = mutate(store, id, nowIso(), ctx.guardianId, ctx.familyId);
-        if (result.ok) json(res, 200, { enrollment: enrollmentView(result.value.enrollment) });
+        if (result.ok)
+          json(res, 200, {
+            enrollment: enrollmentView(result.value.enrollment),
+            approvedLessonsHidden: measure?.(),
+          });
         else json(res, statusForFlowError(result.errorCode), { error: result.errorCode });
       });
       return;

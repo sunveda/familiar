@@ -166,6 +166,19 @@ export interface WithdrawalPreview {
   approvedLessons: number;
 }
 
+export interface EnrollmentRemoval {
+  at: string;
+  approvedLessonsHidden?: number;
+}
+
+function removalReceipt(at: string, body: unknown): EnrollmentRemoval {
+  // The confirmed action stands even if optional catalog evidence is absent or malformed.
+  const count = (body as { approvedLessonsHidden?: unknown }).approvedLessonsHidden;
+  return typeof count === 'number' && Number.isSafeInteger(count) && count >= 0
+    ? { at, approvedLessonsHidden: count }
+    : { at };
+}
+
 export interface ReviewApiClient {
   previewEnrollmentImpact(id: string): Promise<EnrollmentImpact>;
   previewWithdrawal(id: string): Promise<WithdrawalPreview>;
@@ -179,8 +192,8 @@ export interface ReviewApiClient {
     id: string,
   ): Promise<{ consent: ConsentRecordView; enrollments: EnrollmentView[] }>;
   activateSample(selected: EnrollmentSelection): Promise<void>;
-  deleteLinkedEnrollment(selected: EnrollmentSelection): Promise<string>;
-  revokeLinkedEnrollment(selected: EnrollmentSelection): Promise<string>;
+  deleteLinkedEnrollment(selected: EnrollmentSelection): Promise<EnrollmentRemoval>;
+  revokeLinkedEnrollment(selected: EnrollmentSelection): Promise<EnrollmentRemoval>;
   startEnrollment(consentId: string, key: string): Promise<EnrollmentView>;
   withdrawReceipt(
     selected: ConsentRecordView,
@@ -790,7 +803,9 @@ export function createReviewApiClient(opts: ClientOptions): ReviewApiClient {
     },
     async deleteLinkedEnrollment(selected) {
       const { id } = selected;
-      const { status, body } = await request('POST', '/v1/enrollments/' + enc(id) + '/delete');
+      const { status, body } = await request('POST', '/v1/enrollments/' + enc(id) + '/delete', {
+        includeHidden: true,
+      });
       const item = (body as { enrollment?: EnrollmentView } | null)?.enrollment;
       if (
         status !== 200 ||
@@ -800,11 +815,13 @@ export function createReviewApiClient(opts: ClientOptions): ReviewApiClient {
         !isReceiptTime(item.deletedAt)
       )
         throw new ApiError(502, 'invalid_deletion_receipt', null);
-      return item.deletedAt;
+      return removalReceipt(item.deletedAt, body);
     },
     async revokeLinkedEnrollment(selected) {
       const { id } = selected;
-      const { status, body } = await request('POST', '/v1/enrollments/' + enc(id) + '/revoke');
+      const { status, body } = await request('POST', '/v1/enrollments/' + enc(id) + '/revoke', {
+        includeHidden: true,
+      });
       const item = (body as { enrollment?: EnrollmentView } | null)?.enrollment;
       if (
         status !== 200 ||
@@ -815,7 +832,7 @@ export function createReviewApiClient(opts: ClientOptions): ReviewApiClient {
         item.deletedAt !== null
       )
         throw new ApiError(502, 'invalid_revocation_receipt', null);
-      return item.revokedAt;
+      return removalReceipt(item.revokedAt, body);
     },
     async previewEnrollmentImpact(id) {
       const { status, body } = await request('GET', '/v1/enrollments/' + enc(id) + '/impact');

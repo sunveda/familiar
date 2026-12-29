@@ -1055,6 +1055,13 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "X-Include-Hidden-Lessons",
+            "in": "header",
+            "required": false,
+            "description": "Request a count of approved lessons hidden by this operation on this enrollment.",
+            "schema": { "type": "string", "enum": ["1"] }
           }
         ],
         "responses": {
@@ -1065,7 +1072,7 @@
                 "schema": {
                   "allOf": [
                     {
-                      "$ref": "#/components/schemas/EnrollmentDetail"
+                      "$ref": "#/components/schemas/EnrollmentRemoval"
                     },
                     {
                       "properties": {
@@ -1172,6 +1179,13 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "X-Include-Hidden-Lessons",
+            "in": "header",
+            "required": false,
+            "description": "Request a count of approved lessons hidden by this operation on this enrollment.",
+            "schema": { "type": "string", "enum": ["1"] }
           }
         ],
         "responses": {
@@ -1182,7 +1196,7 @@
                 "schema": {
                   "allOf": [
                     {
-                      "$ref": "#/components/schemas/EnrollmentDetail"
+                      "$ref": "#/components/schemas/EnrollmentRemoval"
                     },
                     {
                       "properties": {
@@ -3243,6 +3257,19 @@
           }
         },
         "required": ["enrollments"],
+        "additionalProperties": false
+      },
+      "EnrollmentRemoval": {
+        "type": "object",
+        "properties": {
+          "enrollment": { "$ref": "#/components/schemas/EnrollmentStatusView" },
+          "approvedLessonsHidden": {
+            "description": "Verified count of approved lessons hidden for the selected enrollment. Omitted when unavailable or not requested.",
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": ["enrollment"],
         "additionalProperties": false
       },
       "EnrollmentDetail": {

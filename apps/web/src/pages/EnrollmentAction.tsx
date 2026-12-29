@@ -72,8 +72,19 @@ export const operationCopy = {
     done: 'consent.deletedOne',
   },
 } as const;
+export type EnrollmentConfirmation = { at: string | null; approvedLessonsHidden?: number };
+
+export function HiddenLessonCount({ count }: { count: number | undefined }) {
+  const { t } = useI18n();
+  return count === undefined ? null : (
+    <strong className="removed-lessons">
+      {t('consent.lessonsHidden')} ({count})
+    </strong>
+  );
+}
+
 type Result =
-  | { at: string | null; refreshNeeded?: boolean }
+  | (EnrollmentConfirmation & { refreshNeeded?: boolean })
   | { error: unknown }
   | 'cleanupFailed'
   | 'unknown'
@@ -128,7 +139,7 @@ export function EnrollmentAction({
   client: ReviewApiClient;
   operation: EnrollmentOperation;
   cancel: () => void;
-  complete: (at: string | null) => Promise<boolean>;
+  complete: (confirmation: EnrollmentConfirmation) => Promise<boolean>;
   setSubmitting: (busy: boolean) => void;
 }) {
   const { t } = useI18n();
@@ -167,15 +178,16 @@ export function EnrollmentAction({
     setSubmitting(true);
     setResult('sending');
     try {
-      let at: string | null = null;
+      let confirmation: EnrollmentConfirmation = { at: null };
       if (operation.action === 'activate') await client.activateSample(operation);
-      else if (operation.action === 'revoke') at = await client.revokeLinkedEnrollment(operation);
-      else at = await client.deleteLinkedEnrollment(operation);
+      else if (operation.action === 'revoke')
+        confirmation = await client.revokeLinkedEnrollment(operation);
+      else confirmation = await client.deleteLinkedEnrollment(operation);
       // Keep activation pending until the reread can confirm the selected grant.
-      if (action !== 'activate') setResult({ at });
+      if (action !== 'activate') setResult(confirmation);
       // A read failure cannot undo the server's confirmed write.
-      if (!(await complete(at).catch(() => false)))
-        setResult(action === 'activate' ? 'unknown' : { at, refreshNeeded: true });
+      if (!(await complete(confirmation).catch(() => false)))
+        setResult(action === 'activate' ? 'unknown' : { ...confirmation, refreshNeeded: true });
     } catch (error) {
       if (
         action === 'delete' &&
@@ -239,6 +251,7 @@ export function EnrollmentAction({
     return (
       <p className="enrollment-confirmation" role="status" ref={focusControl} tabIndex={-1}>
         {t(copy.done, { id })} {result.at && <time dateTime={result.at}>{result.at}</time>}
+        <HiddenLessonCount count={result.approvedLessonsHidden} />
         {result.refreshNeeded && <span>{t('consent.refreshConfirmed')}</span>}
       </p>
     );
