@@ -63,7 +63,8 @@ export type ReviewSelection =
       catalogSearch?: CatalogSearch;
     };
 
-export type ReviewQueue = 'pending' | 'queued' | 'cancelOnly' | 'stopped' | 'decided' | 'absent';
+export type ReviewQueue =
+  'pending' | 'queued' | 'cancelOnly' | 'stopped' | 'decided' | 'absent' | 'rejected';
 
 /** Selection stays in the current guardian session. Its origin determines the review controls. */
 export const ReviewNavigation = createContext<{

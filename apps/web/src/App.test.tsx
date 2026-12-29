@@ -184,10 +184,51 @@ describe('family progress', () => {
     );
     expect(screen.queryByRole('button', { name: /Show only lists/ })).toBeNull();
     await choose('Refresh');
-    await choose('Show only lists with changed counts (1)');
+    await choose('Show only lists with changed counts (2)');
+    expect(screen.getByRole('button', { name: 'Rejected lessons (1)' })).toBeEnabled();
     expect(
       screen.getByRole('button', { name: 'Approvals missing from the catalog (0)' }),
     ).toBeEnabled();
+    expect(reads).toBe(3);
+  });
+  it.each([
+    [undefined, 'Check rejected lessons'],
+    [2, 'Rejected lessons (3)'],
+  ] as const)(
+    'opens fresh rejected history with unlisted count %s without reading the catalog',
+    async (unlistedApprovals, label) => {
+      start();
+      const calls: string[] = [];
+      setup(async (url) => {
+        calls.push(url);
+        if (url === path + '/review-summary')
+          return Response.json({ ...summary, pastDecisions: 9, unlistedApprovals });
+        return Response.json({ familyId: summary.familyId, jobs: [] });
+      });
+      await choose('Check family progress');
+      await choose(label);
+      await screen.findByText('No rejected jobs.');
+      expect(screen.getByLabelText('Review decision')).toHaveValue('rejected');
+      expect(calls).toEqual([path + '/review-summary', path + '/jobs']);
+    },
+  );
+  it('compares rejections only when both breakdowns are known and keeps a drop to zero', async () => {
+    start();
+    let reads = 0;
+    setup(async () => Response.json({ ...summary, unlistedApprovals: [undefined, 0, 1][reads++] }));
+    await choose('Check family progress');
+    await choose('Refresh');
+    await choose('Compare the last two checks');
+    expect(screen.getByText('Rejected lessons (unknown → 1)')).toBeVisible();
+    expect(screen.queryByRole('button', { name: /Show only lists/ })).toBeNull();
+    await choose('Refresh');
+    await screen.findByText('Approvals missing from the catalog (1)');
+    expect(screen.queryByRole('button', { name: /Rejected lessons/ })).toBeNull();
+    await choose('Show only lists with changed counts (2)');
+    expect(screen.getByRole('button', { name: 'Rejected lessons (0)' })).toBeEnabled();
+    await userEvent.selectOptions(screen.getByLabelText('Language'), 'ja');
+    await choose('直近2回の確認結果を比較');
+    expect(screen.getByText('却下した教材（1 → 0）')).toBeVisible();
     expect(reads).toBe(3);
   });
   it('checks for missing approvals without interpreting rejections as missing lessons', async () => {

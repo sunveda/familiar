@@ -31,6 +31,8 @@ Repo: https://github.com/sunveda/familiar
 
 ## Current status (2026-12-30)
 
+- After [#220](https://github.com/sunveda/familiar/pull/220), [Home progress](web-client.md#check-family-review-progress) opens rejected decisions directly. Older summaries with an incomplete breakdown show a manual check without a guessed count.
+
 - After [#219](https://github.com/sunveda/familiar/pull/219), [Home progress](web-client.md#check-family-review-progress) shows the last two checks side by side on request. The comparison clears with the summary and never counts an unavailable catalog check as zero.
 
 ## Current status (2026-12-28)
