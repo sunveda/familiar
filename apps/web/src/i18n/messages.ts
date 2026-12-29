@@ -16,6 +16,9 @@ export const en = {
   'dates.utcDay': 'UTC date: {day}',
   'dates.invalidRange':
     'Start date must be on or before the end date. Use years from 0001 through 9999.',
+  'approved.refreshChanges': 'All lessons since the last check: {added} added, {removed} removed.',
+  'approved.added': 'New to the list',
+  'approved.onlyAdded': 'Only newly listed approvals',
   'approved.matches': 'Matching lessons: {shown} of {total}',
   'approved.groupView': 'Approvals to show',
   'approved.allMatches': 'All matching approvals',
@@ -666,6 +669,9 @@ export const ja: Record<MessageKey, string> = {
   'dates.utcDay': 'UTCの日付：{day}',
   'dates.invalidRange':
     '開始日は終了日以前にしてください。年は0001年から9999年の範囲で指定してください。',
+  'approved.refreshChanges': '前回の確認からの一覧全体の変更：追加{added}件、掲載終了{removed}件。',
+  'approved.added': '新たに掲載',
+  'approved.onlyAdded': '新たに掲載された教材のみ',
   'approved.matches': '全{total}件中{shown}件が一致しました',
   'approved.groupView': '表示する承認',
   'approved.allMatches': '条件に合うすべての承認',

@@ -205,6 +205,23 @@ function CompareDecisions({
   );
 }
 
+type CatalogPage = ApprovedLessonPage & {
+  changes?: { added: Set<string>; removed: number };
+  additionsOnly?: boolean;
+};
+
+function approvalKey({ jobId, sourceRef, approvedAt }: ApprovedLesson) {
+  return JSON.stringify([jobId, sourceRef, approvedAt]);
+}
+
+function compareCatalog(previous: Set<string>, lessons: ApprovedLesson[]) {
+  const added = new Set<string>();
+  for (const lesson of lessons) {
+    if (!previous.has(approvalKey(lesson))) added.add(lesson.jobId);
+  }
+  return { added, removed: previous.size - (lessons.length - added.size) };
+}
+
 function Catalog({
   client,
   heading,
@@ -234,12 +251,12 @@ function Catalog({
     returnToLesson.current = undefined;
     if (search) setSearch({ ...search, ...fields });
   }
-  const [result, setResult] = useState<ApprovedLessonPage | { error: unknown }>();
+  const [result, setResult] = useState<CatalogPage | { error: unknown }>();
   const [selectedLesson, setSelectedLesson] = useState<ApprovedLesson>();
   const [busy, setBusy] = useState(false);
   const writing = useRef(false);
   const [outcome, setOutcome] = useState<{ hidden: string } | { uncertain: ApprovedLesson }>();
-  const reload = useRef<(() => void) | undefined>(undefined);
+  const reload = useRef<((previous?: Set<string>) => void) | undefined>(undefined);
   const hiddenIds = useRef(new Set<string>());
   const question = useRef<HTMLHeadingElement>(null);
   const returnHide = useRef<string | undefined>(undefined);
@@ -290,7 +307,7 @@ function Catalog({
 
   useEffect(() => {
     let generation = 0;
-    function showVerifiedPage(page: ApprovedLessonPage) {
+    function showVerifiedPage(page: CatalogPage) {
       if (page.lessons.some((row) => hiddenIds.current.has(row.jobId)))
         throw new ApiError(502, 'invalid_catalog_removal', null);
       // Check the full response before applying local search filters or restoring focus.
@@ -305,11 +322,16 @@ function Catalog({
       }
       setResult(page);
     }
-    async function read(request: number) {
+    async function read(request: number, previous?: Set<string>) {
       try {
         if (searching) {
           const lessons = await client.listApprovedLessons();
-          if (request === generation) showVerifiedPage({ lessons, nextCursor: null });
+          if (request === generation)
+            showVerifiedPage({
+              lessons,
+              nextCursor: null,
+              changes: previous && compareCatalog(previous, lessons),
+            });
           return;
         }
         const anchor = anchors.at(-1);
@@ -330,7 +352,7 @@ function Catalog({
     // newer read has already finished when the old request resolves.
     const stop = observePageVisibility((visible) => {
       generation++;
-      reload.current = visible ? () => void read(++generation) : undefined;
+      reload.current = visible ? (previous) => void read(++generation, previous) : undefined;
       if (visible && !writing.current) void read(generation);
       else {
         setResult(undefined);
@@ -374,6 +396,7 @@ function Catalog({
   const matches = searching
     ? page?.lessons.filter(({ jobId, sourceRef, approvedAt }) => {
         if (comparison) return sourceRef === comparison.sourceRef;
+        if (page.additionsOnly && !page.changes?.added.has(jobId)) return false;
         if (search.exactSource && sourceRef !== search.exactSource) return false;
         if (search.repeatedOnly && (approvals.get(sourceRef) ?? 0) < 2) return false;
         if (query && !jobId.includes(query) && !sourceRef.includes(query)) return false;
@@ -497,7 +520,13 @@ function Catalog({
         <button
           type="button"
           disabled={!result}
-          onClick={() => showPage(searching ? [...anchors] : [])}
+          onClick={() => {
+            if (!searching) return showPage([]);
+            setOutcome(undefined);
+            setResult(undefined);
+            reload.current?.(page && new Set(page.lessons.map(approvalKey)));
+            heading.current?.focus();
+          }}
         >
           {t(!searching && anchors.length ? 'approved.newest' : 'consent.refresh')}
         </button>
@@ -677,7 +706,8 @@ function Catalog({
             search.through ||
             search.exactSource ||
             search.repeatedOnly ||
-            search.latestOnly) && (
+            search.latestOnly ||
+            page?.additionsOnly) && (
             <button
               type="button"
               onClick={() => {
@@ -689,6 +719,10 @@ function Catalog({
                   repeatedOnly: false,
                   latestOnly: false,
                 });
+                if (page?.additionsOnly)
+                  setResult((current) =>
+                    current === page ? { ...page, additionsOnly: false } : current,
+                  );
                 searchInput.current?.focus();
               }}
             >
@@ -696,6 +730,27 @@ function Catalog({
             </button>
           )}
         </>
+      )}
+      {page?.changes && (
+        <p aria-live="polite">
+          {t('approved.refreshChanges', {
+            added: page.changes.added.size,
+            removed: page.changes.removed,
+          })}
+        </p>
+      )}
+      {!comparison && !!page?.changes?.added.size && (
+        <button
+          type="button"
+          aria-pressed={!!page.additionsOnly}
+          onClick={() =>
+            setResult((current) =>
+              current === page ? { ...page, additionsOnly: !page.additionsOnly } : current,
+            )
+          }
+        >
+          {t('approved.onlyAdded')}
+        </button>
       )}
       {searching && page && !!visible?.length && (
         <p role="status">
@@ -734,6 +789,11 @@ function Catalog({
                       <strong className="comparison-start" ref={startMarker} tabIndex={-1}>
                         {t('approved.startHere')}
                       </strong>
+                    </div>
+                  )}
+                  {page?.changes?.added.has(lesson.jobId) && (
+                    <div>
+                      <strong>{t('approved.added')}</strong>
                     </div>
                   )}
                   <span>{lesson.sourceRef}</span>
