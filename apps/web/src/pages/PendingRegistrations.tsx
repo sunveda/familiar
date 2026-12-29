@@ -26,12 +26,14 @@ export function PendingRegistrations({
   draft,
   fillDraft,
   checkReference,
+  findReceipt,
   syncSearch,
 }: {
   references: string[];
   draft: string;
   fillDraft: (ref: string) => void;
   checkReference: (ref: string) => void;
+  findReceipt: (ref: string) => Promise<void>;
   syncSearch: ((jobs: IngestJob[]) => void) | undefined;
 }) {
   const { t } = useI18n();
@@ -96,6 +98,7 @@ export function PendingRegistrations({
         });
   return (
     <>
+      <p>{t('sources.lookupHint')}</p>
       <p>{t('sources.checkPendingHint')}</p>
       {syncSearch && <p>{t('sources.checkUpdatesSearch')}</p>}
       <button type="button" aria-disabled={state === 'loading'} onClick={() => void checkAll()}>
@@ -156,6 +159,9 @@ export function PendingRegistrations({
       <ul className="review-list">
         {visible.map((reference) => (
           <li key={reference}>
+            <button type="button" onClick={() => void findReceipt(reference)}>
+              {t('sources.lookupPending', { reference })}
+            </button>
             <button
               type="button"
               disabled={!!draft && draft !== reference}
