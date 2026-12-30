@@ -31,6 +31,8 @@ Repo: https://github.com/sunveda/familiar
 
 ## Current status (2026-12-30)
 
+- After [#251](https://github.com/sunveda/familiar/pull/251), guardians can [find recorded events](web-client.md#inspect-recorded-job-activity) by UTC date across all types or within a selected type. Dates stay local to the open history. Receipt matching and visibility still use the complete list.
+
 - After [#250](https://github.com/sunveda/familiar/pull/250), [job activity](web-client.md#inspect-recorded-job-activity) can return focus to the exact shortcut or cleared search field that opened a record. Returning makes no request. The return position expires with the open history.
 
 - After [#249](https://github.com/sunveda/familiar/pull/249), guardians can [browse recorded activity by event type](web-client.md#inspect-recorded-job-activity). The local index uses full history positions and clears when the history is refreshed or closed.
