@@ -9,6 +9,15 @@ import type { JobActivityEvent } from '../api/types';
 import { errorMessage } from '../errors';
 import { useI18n } from '../i18n';
 
+// WebKit may move keyboard focus without scrolling the target into view
+// after a shortcut spans several screens of the same history.
+function reveal(target: HTMLElement) {
+  target.focus();
+  target.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+}
+
+type FocusEntry = (index: number, trigger: HTMLElement) => void;
+
 const comparedFields = ['id', 'kind', 'at'] as const;
 type Difference = { index: number; fields: (typeof comparedFields)[number][] };
 
@@ -85,7 +94,7 @@ function EventLookup({
   focusEntry,
 }: {
   positions: Map<string, number[]>;
-  focusEntry: (index: number) => void;
+  focusEntry: FocusEntry;
 }) {
   const { t } = useI18n();
   const hint = useId();
@@ -112,7 +121,7 @@ function EventLookup({
         }
         setError(undefined);
         input.value = '';
-        focusEntry(index);
+        focusEntry(index, input);
       }}
     >
       <label>
@@ -143,7 +152,7 @@ function ActivityByKind({
   focusEntry,
 }: {
   events: JobActivityEvent[];
-  focusEntry: (index: number) => void;
+  focusEntry: FocusEntry;
 }) {
   const { t } = useI18n();
   const [occurrence, setOccurrence] = useState(0);
@@ -201,7 +210,7 @@ function ActivityByKind({
             </select>
           </label>
           {index !== undefined && (
-            <button type="button" onClick={() => focusEntry(index)}>
+            <button type="button" onClick={(e) => focusEntry(index, e.currentTarget)}>
               {t('activity.showPosition')}
             </button>
           )}
@@ -224,9 +233,21 @@ export function JobActivity({
   const id = useId();
   const refresh = useRef<HTMLButtonElement>(null);
   const list = useRef<HTMLOListElement>(null);
-  function focusEntry(index: number) {
+  const [jump, setJump] = useState<{ index: number; trigger: HTMLElement }>();
+  const focusEntry: FocusEntry = (index, trigger) => {
     const row = list.current?.children.item(index);
-    if (row instanceof HTMLLIElement) row.focus();
+    if (!(row instanceof HTMLLIElement)) return;
+    setJump({ index, trigger });
+    reveal(row);
+  };
+  function returnToShortcut() {
+    const source = jump?.trigger;
+    // Preserve a panel the guardian closed after inspecting a row.
+    const closed = source?.closest('details:not([open])');
+    const target = closed ? closed.querySelector('summary') : source;
+    const destination = target?.isConnected ? target : refresh.current;
+    if (destination) reveal(destination);
+    setJump(undefined);
   }
   const [open, setOpen] = useState(false);
   const [attempt, setAttempt] = useState(0);
@@ -284,6 +305,7 @@ export function JobActivity({
         aria-controls={id}
         aria-expanded={open}
         onClick={() => {
+          setJump(undefined);
           setResult(undefined);
           setOpen(!open);
         }}
@@ -298,6 +320,7 @@ export function JobActivity({
             aria-disabled={pending}
             onClick={() => {
               if (pending) return;
+              setJump(undefined);
               setResult(events ? { pending: true, previous: events } : { pending: true });
               setAttempt((n) => n + 1);
             }}
@@ -350,7 +373,7 @@ export function JobActivity({
               {(matching || jumpAdded || jumpDifference) && result.events.length > 1 && (
                 <div className="row">
                   {jumpDifference && (
-                    <button type="button" onClick={() => focusEntry(difference)}>
+                    <button type="button" onClick={(e) => focusEntry(difference, e.currentTarget)}>
                       {t('activity.jumpDifference', {
                         position: difference + 1,
                         total: result.events.length,
@@ -358,7 +381,7 @@ export function JobActivity({
                     </button>
                   )}
                   {jumpAdded && (
-                    <button type="button" onClick={() => focusEntry(addedIndex)}>
+                    <button type="button" onClick={(e) => focusEntry(addedIndex, e.currentTarget)}>
                       {t('activity.jumpAdded', {
                         position: addedIndex + 1,
                         total: result.events.length,
@@ -368,7 +391,7 @@ export function JobActivity({
                   {matching && (
                     <button
                       type="button"
-                      onClick={() => focusEntry(result.events.indexOf(matching))}
+                      onClick={(e) => focusEntry(result.events.indexOf(matching), e.currentTarget)}
                     >
                       {t('activity.jumpDecision', {
                         position: result.events.indexOf(matching) + 1,
@@ -377,7 +400,10 @@ export function JobActivity({
                     </button>
                   )}
                   {typeof hide === 'object' && (
-                    <button type="button" onClick={() => focusEntry(result.events.indexOf(hide))}>
+                    <button
+                      type="button"
+                      onClick={(e) => focusEntry(result.events.indexOf(hide), e.currentTarget)}
+                    >
                       {t('activity.jumpHide', {
                         position: result.events.indexOf(hide) + 1,
                         total: result.events.length,
@@ -398,7 +424,11 @@ export function JobActivity({
                   <p>{t('activity.changeHint')}</p>
                   <div className="row">
                     {differences.map(({ index, fields }) => (
-                      <button key={index} type="button" onClick={() => focusEntry(index)}>
+                      <button
+                        key={index}
+                        type="button"
+                        onClick={(e) => focusEntry(index, e.currentTarget)}
+                      >
                         {t('activity.inspectChange', { position: index + 1 })} ·{' '}
                         {fields.map((field) => t(`activity.field.${field}`)).join(' · ')}
                       </button>
@@ -417,7 +447,11 @@ export function JobActivity({
                       </p>
                       <div className="row">
                         {indices.map((index) => (
-                          <button key={index} type="button" onClick={() => focusEntry(index)}>
+                          <button
+                            key={index}
+                            type="button"
+                            onClick={(e) => focusEntry(index, e.currentTarget)}
+                          >
                             {t('activity.inspectPosition', {
                               position: index + 1,
                               total: result.events.length,
@@ -432,7 +466,26 @@ export function JobActivity({
               {result.events.length > 0 && (
                 <ol ref={list}>
                   {result.events.map((event, index) => (
-                    <li key={index} tabIndex={-1}>
+                    <li
+                      key={index}
+                      tabIndex={-1}
+                      aria-keyshortcuts={jump?.index === index ? 'Escape' : undefined}
+                      onKeyDown={(e) => {
+                        if (
+                          jump?.index !== index ||
+                          e.key !== 'Escape' ||
+                          e.nativeEvent.isComposing ||
+                          e.altKey ||
+                          e.ctrlKey ||
+                          e.metaKey ||
+                          e.shiftKey
+                        )
+                          return;
+                        e.preventDefault();
+                        e.stopPropagation();
+                        returnToShortcut();
+                      }}
+                    >
                       {(positions.get(event.id)?.length ?? 0) > 1 && (
                         <strong>{t('activity.sharedId')} · </strong>
                       )}
@@ -461,6 +514,11 @@ export function JobActivity({
               {result.events.length > 1 && (
                 <button type="button" onClick={() => refresh.current?.focus()}>
                   {t('activity.back')}
+                </button>
+              )}
+              {jump && (
+                <button type="button" onClick={returnToShortcut}>
+                  {t('activity.returnShortcut')}
                 </button>
               )}
             </>
