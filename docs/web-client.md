@@ -282,6 +282,8 @@ For a worker error, check that the review service can run `python3` (3.11 or lat
 
 ### Check family review progress
 
+Use Enter or Space on **Check family progress**. Focus stays on the same button as it changes to **Refresh**. Pressing it again during a check makes no extra request. Tab to **Hide summary** to clear the pending check. Finishing the request leaves focus where you moved it.
+
 Choose **Rejected lessons** to open **Past decisions** filtered to **Rejected**. The list reads current jobs without a catalog request. The count is the number of past decisions left after subtracting eligible approvals and approvals missing from the catalog. It counts decisions, so a source can appear more than once. When an older server leaves that breakdown unknown, use **Check rejected lessons**. Unknown counts never contribute to a change. A known decrease to zero is visible in the comparison and changed lists.
 
 If either check lacks the split between rejected lessons and approvals missing from the catalog, Home identifies which check lacked it. Changes to these two counts stay unknown, even when other counts changed. Identical totals from two incomplete checks only establish that the comparable counts stayed the same. The notice clears after two consecutive complete checks or when you hide the summary.
