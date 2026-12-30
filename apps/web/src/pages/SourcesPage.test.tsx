@@ -672,7 +672,7 @@ describe('lesson sources', () => {
     }
     const panel = 'Unconfirmed registrations (2)';
     await click(panel);
-    for (const change of ['stop', 'filter', 'hide', 'exact', 'close']) {
+    for (const change of ['stop', 'filter', 'hide', 'exact', 'draft', 'close']) {
       const before = reads.length;
       await click('Check visible receipts (2)');
       await screen.findByText('Checked 0 of 2 visible receipts.');
@@ -686,6 +686,12 @@ describe('lesson sources', () => {
           window.dispatchEvent(new Event('pagehide'));
           window.dispatchEvent(new Event('pageshow'));
         });
+      if (change === 'draft') {
+        await click('Show this draft in unconfirmed registrations');
+        expect(screen.getByLabelText('Search unconfirmed references')).toHaveValue('library:other');
+        expect(screen.getByText('Check visible receipts (1)')).toBeVisible();
+        await click('Clear unconfirmed filters');
+      }
       if (change === 'exact') {
         await userEvent.click(screen.getByLabelText('Match the entire unconfirmed reference'));
         expect(screen.queryByText('Check visible receipts (2)')).toBeNull();
@@ -725,8 +731,21 @@ describe('lesson sources', () => {
     }
     fireEvent.change(draft, { target: { value: 'library:separate' } });
     const menu = 'Unconfirmed registrations (2)';
-    await click(menu);
+    const locate = 'Show this draft in unconfirmed registrations';
     const original = [...calls];
+    expect(screen.queryByText(locate)).toBeNull();
+    fireEvent.change(draft, { target: { value: other.toUpperCase() } });
+    expect(screen.queryByText(locate)).toBeNull();
+    fireEvent.change(draft, { target: { value: '  ' + other + '  ' } });
+    await click(locate);
+    expect(screen.getByLabelText('Search unconfirmed references')).toHaveFocus();
+    expect(screen.getByLabelText('Search unconfirmed references')).toHaveValue(other);
+    expect(screen.getByLabelText('Match the entire unconfirmed reference')).toBeChecked();
+    expect(screen.getByText('Check visible receipts (1)')).toBeVisible();
+    expect(draft).toHaveValue('  ' + other + '  ');
+    expect(calls).toEqual(original);
+    await click(menu);
+    await click(menu);
     const label = 'Search unconfirmed references';
     const search = screen.getByRole('searchbox', { name: label });
     const exact = screen.getByLabelText('Match the entire unconfirmed reference');
@@ -755,6 +774,14 @@ describe('lesson sources', () => {
     await userEvent.selectOptions(filter, 'queued');
     expect(screen.getByText(/No references match these filters/)).toBeVisible();
     expect(screen.queryByText('Check ' + other)).toBeNull();
+    await click(locate);
+    expect(filter).toHaveValue('all');
+    expect(search).toHaveFocus();
+    expect(search).toHaveValue(other);
+    expect(exact).toBeChecked();
+    expect(screen.getByText('Check ' + other)).toBeVisible();
+    fireEvent.change(draft, { target: { value: 'library:separate' } });
+    expect(search).toHaveValue(other);
     await click('Clear unconfirmed filters');
     expect(search).toHaveFocus();
     expect(search).toHaveValue('');

@@ -31,6 +31,8 @@ Repo: https://github.com/sunveda/familiar
 
 ## Current status (2026-12-30)
 
+- After [#234](https://github.com/sunveda/familiar/pull/234), [Lesson sources](web-client.md#register-and-stage-a-lesson-source) can locate a pending draft without a service request. The shortcut preserves retry keys and family history counts.
+
 - After [#233](https://github.com/sunveda/familiar/pull/233), [unconfirmed registrations](web-client.md#register-and-stage-a-lesson-source) can be narrowed to one exact reference before a receipt check. Changing the match mode retires an in-flight check.
 
 - After [#232](https://github.com/sunveda/familiar/pull/232), guardians can [navigate receipt results](web-client.md#register-and-stage-a-lesson-source) by status without network reads or confirming a registration.

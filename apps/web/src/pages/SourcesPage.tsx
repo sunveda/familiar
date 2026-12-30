@@ -1,5 +1,6 @@
 import { RegistrationBreakdown } from './RegistrationBreakdown';
 import { useContext, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { isExternalSourceRef } from '../../../../packages/shared/src/source-ref';
 import { ApiError } from '../api/client';
 import type { IngestJob } from '../api/ingest';
@@ -76,6 +77,7 @@ function Sources() {
   const [showPending, setShowPending] = useState(
     () => !!navigation?.showPendingSources && pendingRegistrations.size > 0,
   );
+  const locateDraft = useRef<(() => void) | null>(null);
   const referenceHint = useId();
   const validSource = isExternalSourceRef(source);
   const invalidSource = !!source.trim() && !validSource;
@@ -417,6 +419,7 @@ function Sources() {
           </button>
           {showPending && (
             <PendingRegistrations
+              ref={locateDraft}
               references={[...pendingRegistrations.keys()]}
               draft={source.trim()}
               fillDraft={setSource}
@@ -451,6 +454,17 @@ function Sources() {
         {!busy && pendingRegistrations.has(source.trim()) && (
           <>
             <p role="status">{t('sources.registrationRetry')}</p>
+            <button
+              type="button"
+              disabled={disabled}
+              onClick={() => {
+                // Mount before moving focus. Reuse an open panel's history snapshot.
+                if (!showPending) flushSync(() => setShowPending(true));
+                locateDraft.current?.();
+              }}
+            >
+              {t('sources.locateDraft')}
+            </button>
             <button type="button" onClick={() => void findReceipt()}>
               {t('sources.lookup')}
             </button>
