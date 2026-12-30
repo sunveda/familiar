@@ -642,6 +642,7 @@ export const en = {
   'review.showing': 'Showing {count} of {total} jobs',
   'review.backFilters': 'Back to filters',
   'review.decided': 'Past decisions',
+  'review.clearPair': 'Clear only source and enrollment',
   'review.pairDecisions': 'Check past decisions for this pair',
   'review.pairStops': 'Check stopped conversions for this pair',
   'review.pairHint':
@@ -1420,6 +1421,7 @@ export const ja: Record<MessageKey, string> = {
   'review.showing': '全{total}件中{count}件を表示',
   'review.backFilters': '絞り込みに戻る',
   'review.decided': '過去の判断',
+  'review.clearPair': '参照元と登録IDのみ解除',
   'review.pairDecisions': '同じ参照元・登録IDの過去の判断を確認',
   'review.pairStops': '同じ参照元・登録IDの失敗と取り消しを確認',
   'review.pairHint':
