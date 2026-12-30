@@ -19,7 +19,13 @@ export type CatalogSearch = {
   multipleUtcDates?: boolean;
   minimumUtcDates?: number;
   groupBySource?: 'all' | 'newest' | 'oldest';
-  expandedFrom?: { groupBySource: 'newest' | 'oldest'; exactSource: string } | null;
+  expandedFrom?: {
+    groupBySource: 'newest' | 'oldest';
+    exactSource: string;
+    from?: string;
+    through?: string;
+    requireTwoMatches?: boolean;
+  } | null;
   exactSource?: string;
   compareApproval?: ApprovedLesson | null;
   compareWith?: ApprovedLesson | null;

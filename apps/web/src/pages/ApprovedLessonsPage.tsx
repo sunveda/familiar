@@ -34,7 +34,15 @@ export function ApprovedLessonsPage() {
 }
 
 type MatchDates = { from: string; through: string; days: Map<string, number> };
-function ApprovalDays({ source, dates }: { source: string; dates: MatchDates }) {
+function ApprovalDays({
+  source,
+  dates,
+  onDay,
+}: {
+  source: string;
+  dates: MatchDates;
+  onDay: (day: string) => void;
+}) {
   const { t } = useI18n();
   const [open, setOpen] = useState(false);
   const label = t('approved.dailyCounts') + ' · ' + source;
@@ -47,11 +55,28 @@ function ApprovalDays({ source, dates }: { source: string; dates: MatchDates }) 
       </button>
       {open && (
         <ul aria-label={label}>
-          {Array.from(dates.days, ([date, count]) => (
-            <li key={date}>
-              {t(count === 1 ? 'approved.oneOnDate' : 'approved.manyOnDate', { date, count })}
-            </li>
-          ))}
+          {Array.from(dates.days, ([date, count]) => {
+            const text = t(count === 1 ? 'approved.oneOnDate' : 'approved.manyOnDate', {
+              date,
+              count,
+            });
+            // Offsets at the calendar boundaries can produce a day outside the date inputs.
+            return (
+              <li key={date}>
+                {/^(?!0000)\d{4}-\d{2}-\d{2}$/.test(date) ? (
+                  <button
+                    type="button"
+                    aria-label={text + ' · ' + source}
+                    onClick={() => onDay(date)}
+                  >
+                    {text}
+                  </button>
+                ) : (
+                  text
+                )}
+              </li>
+            );
+          })}
         </ul>
       )}
     </>
@@ -517,23 +542,31 @@ function Catalog({
       );
     }
   }
+  function openMatches(source: string, day?: string) {
+    if (!search || grouping === 'all') return;
+    updateSearch({
+      exactSource: source,
+      groupBySource: 'all',
+      // One day of a qualifying group can contain just one approval.
+      ...(day && { from: day, through: day, requireTwoMatches: false }),
+      expandedFrom: {
+        groupBySource: grouping,
+        exactSource: search.exactSource ?? '',
+        ...(day && {
+          from: search.from,
+          through: search.through,
+          requireTwoMatches: !!search.requireTwoMatches,
+        }),
+      },
+    });
+    sourceFilter.current?.focus();
+  }
   function expandMatches(source: string) {
     const total = matchedCounts.get(source);
     if (!total || total < 2 || grouping === 'all') return null;
     const label = t('approved.expandMatches', { total });
     return (
-      <button
-        type="button"
-        aria-label={label + ' · ' + source}
-        onClick={() => {
-          updateSearch({
-            exactSource: source,
-            groupBySource: 'all',
-            expandedFrom: { groupBySource: grouping, exactSource: search?.exactSource ?? '' },
-          });
-          sourceFilter.current?.focus();
-        }}
-      >
+      <button type="button" aria-label={label + ' · ' + source} onClick={() => openMatches(source)}>
         {label}
       </button>
     );
@@ -1094,6 +1127,7 @@ function Catalog({
                         <ApprovalDays
                           source={lesson.sourceRef}
                           dates={matchDates.get(lesson.sourceRef)!}
+                          onDay={(day) => openMatches(lesson.sourceRef, day)}
                         />
                       )}
                       {expandMatches(lesson.sourceRef)}

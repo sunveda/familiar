@@ -1123,6 +1123,65 @@ it.each(['Newest', 'Oldest'])(
 );
 
 it.each(['Newest', 'Oldest'])(
+  'opens an exact UTC day from %s groups and restores the range and two-match requirement',
+  async (mode) => {
+    const calls: string[] = [];
+    const prior = { ...earlier, sourceRef: newest.sourceRef };
+    const offset = { ...prior, jobId: 'same', approvedAt: '2026-11-30T00:15:00+09:00' };
+    const near = {
+      ...prior,
+      jobId: 'case',
+      sourceRef: 'library:Math',
+      approvedAt: '2026-11-29T07:00:00Z',
+    };
+    const first = { ...prior, jobId: 'first', approvedAt: '2026-11-11T00:00:00Z' };
+    mount(async (url) => {
+      calls.push(url);
+      return url === allLessons
+        ? catalog([newest, offset, prior, near, first])
+        : response(familyId, [newest]);
+    });
+    await clickButton('Approved lessons');
+    await clickButton('Search all approved lessons');
+    await screen.findByText('Matching lessons: 5 of 5');
+    const from = screen.getByLabelText('Approved from (UTC)');
+    const through = screen.getByLabelText('Approved through (UTC)');
+    fireEvent.change(from, { target: { value: '2026-11-10' } });
+    fireEvent.change(through, { target: { value: '2026-12-01' } });
+    await userEvent.click(screen.getByLabelText(mode + ' match per source'));
+    await userEvent.click(screen.getByRole('checkbox'));
+    const two = 'Require two matching approvals per source';
+    await clickButton(two);
+    await clickButton('Only matches on multiple UTC dates');
+    await userEvent.selectOptions(screen.getByLabelText('Minimum matching UTC dates'), '3');
+    for (const [date, text, ids] of [
+      ['2026-11-29', '2 approvals', ['same', 'older']],
+      ['2026-11-30', '1 approval', ['recent']],
+    ] as const) {
+      await clickButton('Matching approvals by UTC date · library:math');
+      const day = screen.getByRole('button', { name: date + ' · ' + text + ' · library:math' });
+      day.focus();
+      await userEvent.keyboard('{Enter}');
+      expect(screen.getByLabelText('Exact source reference')).toHaveFocus();
+      expect(screen.getByLabelText('Exact source reference')).toHaveValue('library:math');
+      expect(from).toHaveValue(date);
+      expect(through).toHaveValue(date);
+      expect(screen.getByRole('button', { name: two })).toHaveAttribute('aria-pressed', 'false');
+      expect(screen.getByText('Matching lessons: ' + ids.length + ' of 5')).toBeVisible();
+      for (const id of ids) expect(screen.getByText(id)).toBeVisible();
+      await clickButton('Back to grouped matches');
+      expect(screen.getByLabelText(mode + ' match per source')).toHaveFocus();
+      expect(screen.getByLabelText('Exact source reference')).toHaveValue('');
+      expect(screen.getByLabelText('Minimum matching UTC dates')).toHaveValue('3');
+      expect(screen.getByRole('button', { name: two })).toHaveAttribute('aria-pressed', 'true');
+      expect(from).toHaveValue('2026-11-10');
+      expect(through).toHaveValue('2026-12-01');
+    }
+    expect(calls).toEqual([endpoint(familyId), allLessons]);
+  },
+);
+
+it.each(['Newest', 'Oldest'])(
   'requires a minimum number of distinct matching UTC dates in %s groups',
   async (mode) => {
     const prior = { ...earlier, sourceRef: newest.sourceRef };
