@@ -2028,7 +2028,7 @@ describe('recorded job activity', () => {
       const ja = locale === 'ja';
       const events = [
         audit,
-        { ...audit, id: 'second', kind: 'convert_queued' },
+        { ...audit, id: 'second', kind: 'convert_queued', at: '2026-11-30T08:59:59.999999+09:00' },
         audit,
         { ...audit, id: 'fourth', kind: 'review_approved' },
       ];
@@ -2090,6 +2090,30 @@ describe('recorded job activity', () => {
       expect(area.getByRole('button', { name: go })).toHaveFocus();
       expect(choose).toHaveValue('1');
       expect(area.queryByRole('button', { name: back })).toBeNull();
+      const from = area.getByLabelText(ja ? '記録開始日（UTC）' : 'Recorded from (UTC)');
+      const through = area.getByLabelText(ja ? '記録終了日（UTC）' : 'Recorded through (UTC)');
+      fireEvent.change(through, { target: { value: '2026-11-29' } });
+      expect(area.getByText(ja ? /全4件中0件が該当/ : /0 of 4 entries match/)).toBeVisible();
+      expect(area.queryByRole('button', { name: go })).toBeNull();
+      expect(kind).toHaveValue('convert_refused');
+      await userEvent.selectOptions(kind, '');
+      fireEvent.change(from, { target: { value: '2026-11-29' } });
+      const matches = area.getByRole('combobox', { name: position });
+      expect(matches).toHaveValue('0');
+      expect(matches).toHaveTextContent(ja ? '全4件中2件目' : '2 of 4');
+      await userEvent.click(area.getByRole('button', { name: go }));
+      expect(rows[1]).toHaveFocus();
+      expect(rows[1]).toHaveTextContent('2026-11-29');
+      expect(area.getAllByRole('listitem')).toHaveLength(4);
+      fireEvent.change(from, { target: { value: '2026-11-30' } });
+      expect(from).toHaveAttribute('aria-invalid', 'true');
+      expect(area.queryByRole('combobox', { name: position })).toBeNull();
+      await userEvent.click(
+        area.getByRole('button', { name: ja ? '日付をクリア' : 'Clear dates' }),
+      );
+      expect(from).toHaveFocus();
+      expect(through).toHaveValue('');
+      fireEvent.change(from, { target: { value: '2026-11-30' } });
       await userEvent.selectOptions(kind, 'review_approved');
       await userEvent.click(area.getByRole('button', { name: go }));
       expect(rows[3]).toHaveFocus();
@@ -2099,6 +2123,7 @@ describe('recorded job activity', () => {
         area.getByRole('button', { name: ja ? '履歴を更新' : 'Refresh activity' }),
       );
       expect(await area.findByRole('combobox', { name })).toHaveValue('');
+      expect(area.getByLabelText(ja ? '記録開始日（UTC）' : 'Recorded from (UTC)')).toHaveValue('');
       expect(area.queryByRole('combobox', { name: position })).toBeNull();
       expect(area.queryByRole('button', { name: go })).toBeNull();
       expect(area.queryByRole('button', { name: back })).toBeNull();

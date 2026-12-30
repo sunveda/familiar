@@ -8,6 +8,7 @@ import { ApiError, type ReviewApiClient } from '../api/client';
 import type { JobActivityEvent } from '../api/types';
 import { errorMessage } from '../errors';
 import { useI18n } from '../i18n';
+import { DateFields, RecordedTime, utcWindow } from './DateFields';
 
 // WebKit may move keyboard focus without scrolling the target into view
 // after a shortcut spans several screens of the same history.
@@ -157,20 +158,35 @@ function ActivityByKind({
   const { t } = useI18n();
   const [occurrence, setOccurrence] = useState(0);
   const [selected, setSelected] = useState('');
-  const positions = useMemo(() => {
+  const [dates, setDates] = useState({ from: '', through: '' });
+  const { positions, all, range } = useMemo(() => {
+    const range = utcWindow(dates);
+    const all: number[] = [];
     const groups = new Map<JobActivityEvent['kind'], number[]>();
-    events.forEach(({ kind }, index) => {
-      const found = groups.get(kind);
-      if (found) found.push(index);
-      else groups.set(kind, [index]);
+    events.forEach(({ kind, id, at }, index) => {
+      // Keep the selected kind available even when the date window contains no matches.
+      const found = groups.get(kind) ?? [];
+      groups.set(kind, found);
+      if (!range.includes(id, at)) return;
+      found.push(index);
+      all.push(index);
     });
-    return [...groups];
-  }, [events]);
+    return { positions: [...groups], all, range };
+  }, [events, dates]);
   const group = positions.find(([kind]) => kind === selected);
-  const indices = group?.[1];
+  const indices = range.invalid ? undefined : (group?.[1] ?? (range.active ? all : undefined));
   const index = indices?.[occurrence];
   return (
     <div>
+      <DateFields
+        kind="activity"
+        dates={dates}
+        invalidRange={range.invalid}
+        update={(fields) => {
+          setDates((current) => ({ ...current, ...fields }));
+          setOccurrence(0);
+        }}
+      />
       <label>
         {t('activity.browseKind')}
         <select
@@ -181,7 +197,7 @@ function ActivityByKind({
             setOccurrence(0);
           }}
         >
-          <option value="">{t('activity.chooseKind')}</option>
+          <option value="">{t(range.active ? 'activity.anyKind' : 'activity.chooseKind')}</option>
           {positions.map(([kind, rows]) => (
             <option key={kind} value={kind}>
               {t(`activity.${kind}`)} ({rows.length})
@@ -189,26 +205,28 @@ function ActivityByKind({
           ))}
         </select>
       </label>
-      {indices && group && (
+      {indices && (
         <div className="row">
           <p role="status">
-            {t(`activity.${group[0]}`)} ·{' '}
+            {group ? t(`activity.${group[0]}`) : t('activity.anyKind')} ·{' '}
             {t('activity.kindMatches', { count: indices.length, total: events.length })}
           </p>
-          <label>
-            {t('activity.choosePosition')}
-            <select
-              autoComplete="off"
-              value={occurrence}
-              onChange={(e) => setOccurrence(Number(e.currentTarget.value))}
-            >
-              {indices.map((position, i) => (
-                <option key={position} value={i}>
-                  {t('activity.kindPosition', { position: position + 1, total: events.length })}
-                </option>
-              ))}
-            </select>
-          </label>
+          {indices.length > 0 && (
+            <label>
+              {t('activity.choosePosition')}
+              <select
+                autoComplete="off"
+                value={occurrence}
+                onChange={(e) => setOccurrence(Number(e.currentTarget.value))}
+              >
+                {indices.map((position, i) => (
+                  <option key={position} value={i}>
+                    {t('activity.kindPosition', { position: position + 1, total: events.length })}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
           {index !== undefined && (
             <button type="button" onClick={(e) => focusEntry(index, e.currentTarget)}>
               {t('activity.showPosition')}
@@ -493,7 +511,7 @@ export function JobActivity({
                       {change?.kind === 'added' && index >= change.start && (
                         <strong>{t('activity.added')} · </strong>
                       )}
-                      {t(`activity.${event.kind}`)} · <time dateTime={event.at}>{event.at}</time> ·{' '}
+                      {t(`activity.${event.kind}`)} · <RecordedTime timestamp={event.at} /> ·{' '}
                       {t('activity.eventId')} {event.id}
                       {event === hide && (
                         <>

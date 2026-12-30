@@ -42,6 +42,7 @@ export function RecordedTime({ timestamp }: { timestamp: string }) {
 }
 
 const dateLabels = {
+  activity: ['activity.from', 'activity.through'],
   approved: ['approved.from', 'approved.through'],
   updated: ['review.updatedFrom', 'review.updatedThrough'],
   requested: ['review.requestedFrom', 'review.requestedThrough'],
@@ -56,7 +57,7 @@ export function DateFields({
   dates: DateRange;
   invalidRange: boolean;
   update: (fields: Partial<DateRange>) => void;
-  kind: 'approved' | 'updated' | 'requested';
+  kind: keyof typeof dateLabels;
 }) {
   const { t } = useI18n();
   const fromInput = useRef<HTMLInputElement>(null);
