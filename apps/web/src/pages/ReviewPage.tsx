@@ -69,6 +69,10 @@ function historyJobs(jobs: GuardianJobView[], view: 'decided' | 'stopped') {
   );
 }
 
+function dateCounts(requested: number, updated: number, both: number) {
+  return { requested, updated, both, distinct: requested + updated - both };
+}
+
 // Only project a range when requested. Computing both filtered lists for
 // every row on initial render would make long histories expensive.
 function JobDayAction({
@@ -752,11 +756,11 @@ function Queue({
     const updates = groupFor(requester, inRange('updatedAt', window)).visible;
     if (!requests || !updates) return null;
     const updatedIds = new Set(updates.map((job) => job.id));
-    return {
-      requested: requests.length,
-      updated: updates.length,
-      both: requests.filter((job) => updatedIds.has(job.id)).length,
-    };
+    return dateCounts(
+      requests.length,
+      updates.length,
+      requests.filter((job) => updatedIds.has(job.id)).length,
+    );
   }
   const restored = originalDates && projectedCounts(originalDates);
   function includeDays(boundary: keyof DateRange) {
@@ -809,11 +813,14 @@ function Queue({
     return (
       <>
         <p aria-live="polite" aria-atomic="true">
-          {t('review.dateCounts', {
-            requested: useUpdated ? otherJobs.size : dateMatches.length,
-            updated: useUpdated ? dateMatches.length : otherJobs.size,
-            both,
-          })}
+          {t(
+            'review.dateCounts',
+            dateCounts(
+              useUpdated ? otherJobs.size : dateMatches.length,
+              useUpdated ? dateMatches.length : otherJobs.size,
+              both,
+            ),
+          )}
         </p>
         {(both > 0 || differencesOnly) && (
           <label className="approval-filter">

@@ -653,11 +653,11 @@ export const en = {
   'review.show': 'Show jobs',
   'review.jumpResults': 'Jump to results ({count} of {total})',
   'review.dateCounts':
-    'In this UTC range · Requested {requested} · Updated {updated} · In both lists {both}',
+    'In this UTC range · Requested {requested} · Updated {updated} · In both lists {both} · Distinct jobs {distinct}',
   'review.expandedCounts':
-    'After expanding · Requested {requested} · Updated {updated} · In both lists {both}',
+    'After expanding · Requested {requested} · Updated {updated} · In both lists {both} · Distinct jobs {distinct}',
   'review.restoredCounts':
-    'After restoring · Requested {requested} · Updated {updated} · In both lists {both}',
+    'After restoring · Requested {requested} · Updated {updated} · In both lists {both} · Distinct jobs {distinct}',
   'review.jumpRequests': 'Jump to request-only jobs ({count})',
   'review.jumpUpdates': 'Jump to update-only jobs ({count})',
   'review.firstDifference': 'Jump to jobs only in this list ({count})',
@@ -1486,11 +1486,11 @@ export const ja: Record<MessageKey, string> = {
   'review.show': '表示するジョブ',
   'review.jumpResults': '結果に移動（全{total}件中{count}件）',
   'review.dateCounts':
-    'この期間内（UTC）に依頼 {requested}件 · 更新 {updated}件 · 両方に該当 {both}件',
+    'この期間内（UTC）に依頼 {requested}件 · 更新 {updated}件 · 両方に該当 {both}件 · 重複を除く合計 {distinct}件',
   'review.expandedCounts':
-    '期間を広げた場合 · 依頼 {requested}件 · 更新 {updated}件 · 両方に該当 {both}件',
+    '期間を広げた場合 · 依頼 {requested}件 · 更新 {updated}件 · 両方に該当 {both}件 · 重複を除く合計 {distinct}件',
   'review.restoredCounts':
-    '元の期間に戻した場合 · 依頼 {requested}件 · 更新 {updated}件 · 両方に該当 {both}件',
+    '元の期間に戻した場合 · 依頼 {requested}件 · 更新 {updated}件 · 両方に該当 {both}件 · 重複を除く合計 {distinct}件',
   'review.jumpRequests': '依頼日時の一覧だけのジョブに移動（{count}件）',
   'review.jumpUpdates': '最終更新日時の一覧だけのジョブに移動（{count}件）',
   'review.firstDifference': 'この一覧だけのジョブに移動（{count}件）',
