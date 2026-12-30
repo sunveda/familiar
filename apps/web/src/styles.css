@@ -114,6 +114,13 @@ textarea {
   flex-wrap: wrap;
   gap: 8px;
 }
+.review-date-preview {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  max-width: 100%;
+}
 .warn {
   border-left: 4px solid #c60;
   padding: 4px 12px;

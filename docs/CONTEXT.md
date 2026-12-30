@@ -31,6 +31,8 @@ Repo: https://github.com/sunveda/familiar
 
 ## Current status (2026-12-30)
 
+- After [#273](https://github.com/sunveda/familiar/pull/273), guardians can [preview both list counts](web-client.md#find-jobs-for-one-source-or-enrollment) before expanding the UTC range. The preview uses the loaded jobs, active filters and catalog groups.
+
 - After [#272](https://github.com/sunveda/familiar/pull/272), guardians can [include several earlier or later days](web-client.md#find-jobs-for-one-source-or-enrollment) from the current results at once. The date comparison counts distinct UTC days, respects filters and keeps the original range available.
 
 - After [#271](https://github.com/sunveda/familiar/pull/271), guardians can [restore the original UTC dates](web-client.md#find-jobs-for-one-source-or-enrollment) after adding several job days across both lists. The page retains just one original range locally.
