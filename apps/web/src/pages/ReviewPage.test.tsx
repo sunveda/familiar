@@ -558,6 +558,57 @@ describe('guardian review', () => {
     expect(calls).toBe(1);
   });
 
+  it('combines distinct visible UTC days once, preserving the original boundaries and ignoring other guardians', async () => {
+    const sample = { ...job, status: 'cancelled', previewReady: false };
+    const jobs = [
+      { ...sample, id: 'one', createdAt: '2026-11-27T00:01:00+09:00' },
+      { ...sample, id: 'two', createdAt: '2026-11-27T03:00:00Z' },
+      { ...sample, id: 'same-day', createdAt: '2026-11-26T07:15:00Z' },
+      {
+        ...sample,
+        id: 'excluded',
+        requestedByGuardianId: 'other',
+        createdAt: '2026-11-20T00:00:00Z',
+      },
+      { ...sample, id: 'later', updatedAt: '2026-11-29T21:15:00-05:00' },
+      { ...sample, id: 'last', updatedAt: '2026-11-29T05:00:00Z' },
+    ];
+    let calls = 0;
+    mount(async (url) => {
+      if (url === pendingPath) return json({ familyId: 'family', jobs: [], nextCursor: null });
+      if (url !== queuePath) throw Error(url);
+      calls++;
+      return json({ familyId: 'family', jobs });
+    });
+    await userEvent.selectOptions(screen.getByLabelText('Show jobs'), 'stopped');
+    await screen.findByRole('button', { name: 'one' });
+    await userEvent.selectOptions(
+      screen.getByLabelText('Exact requesting guardian ID'),
+      'guardian',
+    );
+    for (const name of ['Updated from (UTC)', 'Updated through (UTC)'])
+      fireEvent.change(screen.getByLabelText(name), { target: { value: '2026-11-28' } });
+    const button = (name: string) => screen.getByRole('button', { name });
+    const earlier = 'Include 2 earlier request days · UTC start 2026-11-26';
+    button(earlier).focus();
+    await userEvent.keyboard('{Enter}');
+    expect(screen.getByLabelText('Filter and sort by')).toHaveFocus();
+    expect(screen.getByLabelText('Updated from (UTC)')).toHaveValue('2026-11-26');
+    expect(screen.getByLabelText('Updated through (UTC)')).toHaveValue('2026-11-28');
+    expect(screen.queryByRole('button', { name: earlier })).toBeNull();
+    expect(screen.getAllByText('In both lists')).toHaveLength(3);
+    await userEvent.click(button('Show jobs by request time'));
+    await userEvent.click(button('Include 2 later update days · UTC end 2026-11-30'));
+    expect(screen.getByLabelText('Requested from (UTC)')).toHaveValue('2026-11-26');
+    expect(screen.getByLabelText('Requested through (UTC)')).toHaveValue('2026-11-30');
+    expect(screen.getAllByText('In both lists')).toHaveLength(5);
+    expect(screen.queryByRole('button', { name: 'excluded' })).toBeNull();
+    await userEvent.click(button('Restore original UTC dates · 2026-11-28 – 2026-11-28'));
+    expect(screen.getByLabelText('Requested from (UTC)')).toHaveValue('2026-11-28');
+    expect(screen.getByLabelText('Requested through (UTC)')).toHaveValue('2026-11-28');
+    expect(calls).toBe(1);
+  });
+
   it('restores an open UTC range and forgets the shortcut after manual changes or a reset', async () => {
     const early = {
       ...job,
