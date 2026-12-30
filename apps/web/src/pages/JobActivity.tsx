@@ -73,6 +73,63 @@ function laterHide(events: JobActivityEvent[], approval: JobActivityEvent) {
   return hide;
 }
 
+// The lookup is mounted only while this successful read is visible. Neither the
+// query nor a match belongs to a later refresh, retry, job or family.
+function EventLookup({
+  events,
+  focusEntry,
+}: {
+  events: JobActivityEvent[];
+  focusEntry: (index: number) => void;
+}) {
+  const { t } = useI18n();
+  const hint = useId();
+  const field = useRef<HTMLInputElement>(null);
+  const [error, setError] = useState<
+    'activity.enterId' | 'activity.noId' | 'activity.repeatedId'
+  >();
+  return (
+    <form
+      autoComplete="off"
+      onSubmit={(e) => {
+        e.preventDefault();
+        const input = field.current;
+        if (!input) return;
+        const id = input.value;
+        const index = events.findIndex((event) => event.id === id);
+        if (index < 0 || events.some((event, i) => i !== index && event.id === id)) {
+          setError(
+            !id.trim() ? 'activity.enterId' : index < 0 ? 'activity.noId' : 'activity.repeatedId',
+          );
+          input.focus();
+          return;
+        }
+        setError(undefined);
+        input.value = '';
+        focusEntry(index);
+      }}
+    >
+      <label>
+        {t('activity.lookupId')}
+        <input
+          type="search"
+          autoComplete="off"
+          autoCapitalize="none"
+          spellCheck={false}
+          ref={field}
+          onChange={() => setError(undefined)}
+          aria-invalid={!!error}
+          aria-describedby={hint}
+        />
+      </label>
+      <p id={hint} role="status">
+        {t(error ?? 'activity.localLookup')}
+      </p>
+      <button type="submit">{t('activity.find')}</button>
+    </form>
+  );
+}
+
 export function JobActivity({
   client,
   jobId,
@@ -236,20 +293,13 @@ export function JobActivity({
                   )}
                 </div>
               )}
+              {result.events.length > 1 && (
+                <EventLookup events={result.events} focusEntry={focusEntry} />
+              )}
               {result.events.length > 0 && (
                 <ol ref={list}>
                   {result.events.map((event, index) => (
-                    <li
-                      key={index}
-                      tabIndex={
-                        event === matching ||
-                        event === hide ||
-                        index === addedIndex ||
-                        index === difference
-                          ? -1
-                          : undefined
-                      }
-                    >
+                    <li key={index} tabIndex={-1}>
                       {index === difference && <strong>{t('activity.difference')} · </strong>}
                       {change?.kind === 'added' && index >= change.start && (
                         <strong>{t('activity.added')} · </strong>

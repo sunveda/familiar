@@ -1666,6 +1666,73 @@ describe('recorded job activity', () => {
   );
 
   it.each(['en', 'ja'] as const)(
+    'locates an exact event in the open history without sending or retaining the query in %s',
+    async (locale) => {
+      const ja = locale === 'ja';
+      const calls: string[] = [];
+      const decided = { ...job, status: 'approved', previewReady: false };
+      const target = { ...audit, id: 'id/Other#42' };
+      mount(async (url, init) => {
+        calls.push(init?.method + ' ' + url);
+        if (url === pendingPath) return json({ familyId: 'family', jobs: [], nextCursor: null });
+        if (url === queuePath) return json({ familyId: 'family', jobs: [decided] });
+        if (url.endsWith('/job%2Fa')) return json(decided);
+        if (url === activityPath) return receipt([audit, target, audit]);
+        throw Error(url);
+      }, locale);
+      await userEvent.selectOptions(
+        screen.getByLabelText(ja ? '表示するジョブ' : 'Show jobs'),
+        'decided',
+      );
+      await userEvent.click(await screen.findByRole('button', { name: job.id }));
+      await userEvent.click(
+        await screen.findByRole('button', {
+          name: ja ? 'ジョブの履歴を表示' : 'Show job activity',
+        }),
+      );
+      const area = within(
+        screen.getByRole('region', { name: ja ? 'ジョブの記録' : 'Recorded job activity' }),
+      );
+      const label = ja ? 'イベントID（完全一致）' : 'Exact event ID';
+      const input = await area.findByLabelText(label);
+      expect(input).toHaveAttribute('autocomplete', 'off');
+      expect(input).not.toHaveAttribute('name');
+      const initial = calls.length;
+      const go = area.getByRole('button', { name: ja ? '記録へ移動' : 'Go to event' });
+      for (const value of ['', 'id/other#42', 'id/Other', audit.id]) {
+        fireEvent.change(input, { target: { value } });
+        await userEvent.click(go);
+        expect(input).toHaveFocus();
+        expect(input).toHaveAttribute('aria-invalid', 'true');
+        expect(area.getByRole('status')).toHaveTextContent(
+          !value
+            ? ja
+              ? /入力してください/
+              : /Enter an event/
+            : value === audit.id
+              ? ja
+                ? /複数/
+                : /Multiple/
+              : ja
+                ? /一致する記録がありません/
+                : /No exact/,
+        );
+      }
+      fireEvent.change(input, { target: { value: target.id } });
+      await userEvent.keyboard('{Enter}');
+      expect(area.getAllByRole('listitem')[1]).toHaveFocus();
+      expect(input).toHaveValue('');
+      expect(input).toHaveAttribute('aria-invalid', 'false');
+      expect(calls).toHaveLength(initial);
+      fireEvent.change(input, { target: { value: 'private' } });
+      await userEvent.click(
+        area.getByRole('button', { name: ja ? '履歴を更新' : 'Refresh activity' }),
+      );
+      expect(await area.findByLabelText(label)).toHaveValue('');
+      expect(calls.slice(initial)).toEqual(['GET ' + activityPath]);
+    },
+  );
+  it.each(['en', 'ja'] as const)(
     'compares only consecutive successful activity reads in %s',
     async (locale) => {
       const ja = locale === 'ja';

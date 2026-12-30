@@ -390,6 +390,8 @@ Open a job in **Review**, including one in **Past decisions** or **Approved less
 
 An empty list means the service has no qualifying events for that job. If the read fails, choose **Retry activity**. An older review service may report that activity is unavailable. **Hide job activity** closes the list. Opening it again reads the current records.
 
+In a list of two or more events, enter an **Exact event ID** and press Enter or choose **Go to event**. A unique, case-sensitive match moves focus to that row and clears the field. An unknown or repeated ID keeps focus in the field. This searches only the displayed history and sends no request. It cannot verify a receipt or the current catalog status. Refreshing, retrying or closing the history discards the search.
+
 Choose **Refresh activity** to compare the open list with its previous successful read. New rows are marked only when the earlier entries and their order are intact and every ID is unique. Replacements, removals, reordering or an ambiguous extension prompt a full review. Hiding the history or a failed read clears the comparison. An added record can describe an older event. Check the displayed time separately.
 
 When a refreshed list differs at an existing position, **First difference** marks the earliest position where the event ID, kind or timestamp differs. For a longer list, use **Go to first difference** or the existing decision or hide shortcut at that position. **Back to activity controls** returns to the refresh or retry button. These shortcuts make no requests. Compare the previous and current counts and review the entire list. A changed position alone does not establish why the entries differ.
