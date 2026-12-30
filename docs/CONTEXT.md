@@ -31,6 +31,8 @@ Repo: https://github.com/sunveda/familiar
 
 ## Current status (2026-12-30)
 
+- After [#236](https://github.com/sunveda/familiar/pull/236), guardians can [choose a comparison by job and time](web-client.md#compare-two-approvals) from the same source. Switching uses the loaded catalog and clears earlier decision results.
+
 - After [#235](https://github.com/sunveda/familiar/pull/235), [approval comparisons](web-client.md#compare-two-approvals) identify your own conversion requests. A single match can receive keyboard focus without another read or disclosure of guardian IDs.
 
 - After [#234](https://github.com/sunveda/familiar/pull/234), [Lesson sources](web-client.md#register-and-stage-a-lesson-source) can locate a pending draft without a service request. The shortcut preserves retry keys and family history counts.

@@ -458,9 +458,10 @@ function Catalog({
   const startingApproval = exactMatch(comparison);
   const partner = exactMatch(search?.compareWith);
   const paired = startingApproval && partner && partner !== startingApproval;
-  const alternatives = paired
-    ? matches?.filter((lesson) => lesson !== startingApproval)
-    : undefined;
+  const alternatives =
+    startingApproval && (!search?.compareWith || paired)
+      ? matches?.filter((lesson) => lesson !== startingApproval)
+      : undefined;
   const index = partner && alternatives ? alternatives.indexOf(partner) : -1;
   const previous = alternatives?.[index - 1];
   const next = alternatives?.[index + 1];
@@ -589,6 +590,31 @@ function Catalog({
       {comparison && (
         <>
           <p>{t(paired ? 'approved.pairHint' : 'approved.compareHint')}</p>
+          {alternatives && alternatives.length > 1 && (
+            <label>
+              {t('approved.choosePartner')}
+              <select
+                value={partner?.jobId ?? ''}
+                onChange={(event) => {
+                  const selected = alternatives.find(
+                    (lesson) => lesson.jobId === event.target.value,
+                  );
+                  if (selected) updateSearch({ compareWith: selected });
+                }}
+              >
+                {!partner && (
+                  <option value="" disabled>
+                    {t('approved.pickApproval')}
+                  </option>
+                )}
+                {alternatives.map(({ jobId, approvedAt }) => (
+                  <option key={jobId} value={jobId}>
+                    {jobId} · {approvedAt}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
           {partner && alternatives && alternatives.length > 1 && (
             <>
               <p role="status">
