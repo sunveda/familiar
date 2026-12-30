@@ -33,6 +33,8 @@ export function ApprovedLessonsPage() {
   );
 }
 
+// A UTC offset can move a recorded timestamp outside the date inputs' range.
+const selectableDay = /^(?!0000)\d{4}-\d{2}-\d{2}$/;
 type MatchDates = { from: string; through: string; days: Map<string, number> };
 function ApprovalDays({
   source,
@@ -60,10 +62,9 @@ function ApprovalDays({
               date,
               count,
             });
-            // Offsets at the calendar boundaries can produce a day outside the date inputs.
             return (
               <li key={date}>
-                {/^(?!0000)\d{4}-\d{2}-\d{2}$/.test(date) ? (
+                {selectableDay.test(date) ? (
                   <button
                     type="button"
                     aria-label={text + ' · ' + source}
@@ -481,6 +482,20 @@ function Catalog({
       approvals.set(sourceRef, (approvals.get(sourceRef) ?? 0) + 1);
     }
   }
+  // A day opened from a group keeps its original bounds. Recompute neighbors
+  // from current eligible lessons so a refresh or search never revives a stale date.
+  const parent = search?.expandedFrom;
+  const selectedDay =
+    search?.exactSource &&
+    search.from === search.through &&
+    parent?.from !== undefined &&
+    parent.through !== undefined &&
+    selectableDay.test(search.from) &&
+    (!parent.from || search.from >= parent.from) &&
+    (!parent.through || search.from <= parent.through)
+      ? search.from
+      : undefined;
+  const days = new Map<string, number>();
   const filtered = searching
     ? page?.lessons.filter(({ jobId, sourceRef, approvedAt }) => {
         if (comparison) return sourceRef === comparison.sourceRef;
@@ -488,6 +503,15 @@ function Catalog({
         if (search.exactSource && sourceRef !== search.exactSource) return false;
         if (search.repeatedOnly && (approvals.get(sourceRef) ?? 0) < 2) return false;
         if (query && !jobId.includes(query) && !sourceRef.includes(query)) return false;
+        if (selectedDay && parent) {
+          const day = recordedUtcDay(approvedAt);
+          if (
+            selectableDay.test(day) &&
+            (!parent.from || day >= parent.from) &&
+            (!parent.through || day <= parent.through)
+          )
+            days.set(day, (days.get(day) ?? 0) + 1);
+        }
         return range.includes(jobId, approvedAt);
       })
     : page?.lessons;
@@ -500,6 +524,19 @@ function Catalog({
   const thresholds = new Set([2]);
   const matchDates = new Map<string, MatchDates>();
   const requireTwo = search?.repeatedOnly && search.requireTwoMatches;
+  let earlierDay: string | undefined;
+  let laterDay: string | undefined;
+  if (selectedDay) {
+    for (const [day, count] of days) {
+      if (requireTwo && count < 2) continue;
+      if (day < selectedDay && (!earlierDay || day > earlierDay)) earlierDay = day;
+      if (day > selectedDay && (!laterDay || day < laterDay)) laterDay = day;
+    }
+  }
+  function moveToDay(day: string) {
+    updateSearch({ from: day, through: day });
+    sourceFilter.current?.focus();
+  }
   let matches = filtered;
   if (filtered && !comparison && (grouping !== 'all' || requireTwo)) {
     // The catalog is newest first, then lowest job ID. Replace the oldest
@@ -871,6 +908,16 @@ function Catalog({
                 ))}
               </select>
             </label>
+          )}
+          {earlierDay && (
+            <button type="button" onClick={() => moveToDay(earlierDay)}>
+              {t('approved.earlierDay', { date: earlierDay })}
+            </button>
+          )}
+          {laterDay && (
+            <button type="button" onClick={() => moveToDay(laterDay)}>
+              {t('approved.laterDay', { date: laterDay })}
+            </button>
           )}
           {search.expandedFrom && (
             <button
