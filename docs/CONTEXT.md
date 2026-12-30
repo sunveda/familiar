@@ -31,6 +31,8 @@ Repo: https://github.com/sunveda/familiar
 
 ## Current status (2026-12-30)
 
+- After [#252](https://github.com/sunveda/familiar/pull/252), [job activity](web-client.md#inspect-recorded-job-activity) points out adjacent records with equal or decreasing times. Receipt checks and API order stay unchanged.
+
 - After [#251](https://github.com/sunveda/familiar/pull/251), guardians can [find recorded events](web-client.md#inspect-recorded-job-activity) by UTC date across all types or within a selected type. Dates stay local to the open history. Receipt matching and visibility still use the complete list.
 
 - After [#250](https://github.com/sunveda/familiar/pull/250), [job activity](web-client.md#inspect-recorded-job-activity) can return focus to the exact shortcut or cleared search field that opened a record. Returning makes no request. The return position expires with the open history.
