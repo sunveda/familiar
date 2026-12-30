@@ -1721,9 +1721,25 @@ describe('recorded job activity', () => {
           }),
         );
         expect(rows[n - 1]).toHaveFocus();
+        expect(rows[n - 1]).toHaveAttribute('aria-keyshortcuts', 'Escape');
+        await userEvent.keyboard('{Escape}');
+        expect(
+          area.getByRole('button', {
+            name: ja ? '全6件中' + n + '件目へ' : 'Go to entry ' + n + ' of 6',
+          }),
+        ).toHaveFocus();
         expect(area.getByRole('alert')).toBeVisible();
         expect(area.queryByText(matched)).toBeNull();
       }
+      await userEvent.click(
+        area.getByRole('button', { name: ja ? '全6件中4件目へ' : 'Go to entry 4 of 6' }),
+      );
+      await userEvent.click(summary);
+      await userEvent.click(
+        area.getByRole('button', { name: ja ? '直前の移動元に戻る' : 'Return to last shortcut' }),
+      );
+      expect(summary).toHaveFocus();
+      expect(summary.closest('details')).not.toHaveAttribute('open');
       expect(calls).toHaveLength(before);
       await userEvent.click(
         area.getByRole('button', { name: ja ? '履歴を再取得' : 'Retry activity' }),
@@ -1793,6 +1809,9 @@ describe('recorded job activity', () => {
       expect(area.getAllByRole('listitem')[1]).toHaveFocus();
       expect(input).toHaveValue('');
       expect(input).toHaveAttribute('aria-invalid', 'false');
+      await userEvent.keyboard('{Escape}');
+      expect(input).toHaveFocus();
+      expect(input).toHaveValue('');
       expect(calls).toHaveLength(initial);
       fireEvent.change(input, { target: { value: 'private' } });
       await userEvent.click(
@@ -2064,6 +2083,13 @@ describe('recorded job activity', () => {
       expect(rows).toHaveLength(4);
       expect(rows[2]).toHaveFocus();
       expect(rows[2]).toHaveTextContent(ja ? '同じIDの記録あり' : 'Shared event ID');
+      const back = ja ? '直前の移動元に戻る' : 'Return to last shortcut';
+      await userEvent.keyboard('{Shift>}{Escape}{/Shift}');
+      expect(rows[2]).toHaveFocus();
+      await userEvent.click(area.getByRole('button', { name: back }));
+      expect(area.getByRole('button', { name: go })).toHaveFocus();
+      expect(choose).toHaveValue('1');
+      expect(area.queryByRole('button', { name: back })).toBeNull();
       await userEvent.selectOptions(kind, 'review_approved');
       await userEvent.click(area.getByRole('button', { name: go }));
       expect(rows[3]).toHaveFocus();
@@ -2075,6 +2101,7 @@ describe('recorded job activity', () => {
       expect(await area.findByRole('combobox', { name })).toHaveValue('');
       expect(area.queryByRole('combobox', { name: position })).toBeNull();
       expect(area.queryByRole('button', { name: go })).toBeNull();
+      expect(area.queryByRole('button', { name: back })).toBeNull();
       expect(calls.slice(start)).toEqual(['GET ' + activityPath]);
     },
   );

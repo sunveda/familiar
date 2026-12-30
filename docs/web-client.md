@@ -390,6 +390,8 @@ Open a job in **Review**, including one in **Past decisions** or **Approved less
 
 An empty list means the service has no qualifying events for that job. If the read fails, choose **Retry activity**. An older review service may report that activity is unavailable. **Hide job activity** closes the list. Opening it again reads the current records.
 
+After jumping to an activity entry, press Escape on the focused row or choose **Return to last shortcut** below the list. Focus returns to the initiating button or the cleared **Exact event ID** field. If you collapsed a comparison or duplicate group, focus returns to its heading. **Back to activity controls** still goes to the refresh or retry button. A new jump replaces the return position. Refreshing, retrying or hiding the list clears it. This is local navigation and does not change receipt matching.
+
 Choose **Find by event type** to see how many records of each type are in the open history. Choose a type and a **Position in history**, then **Go to selected entry**. Positions use the full list in its original order, including duplicate IDs and tied times. This is a local navigation aid. It leaves the receipt checks and every row in place. Refreshing or closing the list clears the selection.
 
 In a list of two or more events, enter an **Exact event ID** and press Enter or choose **Go to event**. A unique, case-sensitive match moves focus to that row and clears the field. An unknown or repeated ID keeps focus in the field. This searches only the displayed history and sends no request. It cannot verify a receipt or the current catalog status. Refreshing, retrying or closing the history discards the search.
