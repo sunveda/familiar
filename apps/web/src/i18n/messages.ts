@@ -509,6 +509,8 @@ export const en = {
   'home.rejected': 'Rejected lessons ({count})',
   'home.rejectedPair': 'Rejected lessons ({count})',
   'home.checkRejected': 'Check rejected lessons',
+  'home.failed': 'Failed conversions ({count})',
+  'home.cancelled': 'Cancelled conversions ({count})',
   'home.stopped': 'Stopped conversions ({count})',
   'home.progressHint':
     'Open a list to see its current status. Past decisions include approvals and rejections. Withdrawing consent removes affected lessons from the catalog and keeps their history.',
@@ -1292,6 +1294,8 @@ export const ja: Record<MessageKey, string> = {
   'home.rejected': '却下した教材（{count}件）',
   'home.rejectedPair': '却下した教材（{count}）',
   'home.checkRejected': '却下した教材を確認',
+  'home.failed': '失敗した変換（{count}件）',
+  'home.cancelled': '取り消しになった変換（{count}件）',
   'home.stopped': '失敗・取り消しになった変換（{count}件）',
   'home.progressHint':
     '一覧を開くと最新の状況を確認できます。過去の判断には承認と却下が含まれます。同意を撤回すると、対象の教材は承認済み教材の一覧から外れますが、判断の履歴は残ります。',

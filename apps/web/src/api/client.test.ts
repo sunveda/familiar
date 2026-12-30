@@ -531,6 +531,7 @@ it('requests the optional approval breakdown only on summary reads and accepts o
   const [url, init] = f.mock.calls[0] as unknown as [string, RequestInit];
   expect(url).toBe('/api/v1/families/' + auth.familyId + '/review-summary');
   expect(new Headers(init.headers).get('X-Include-Unlisted-Approvals')).toBe('1');
+  expect(new Headers(init.headers).get('X-Include-Stop-Counts')).toBe('1');
   expect(init.cache).toBe('no-store');
 });
 it.each([
@@ -566,6 +567,11 @@ it.each([
   { pastDecisions: undefined },
   { pastDecisions: 0.1 },
   { pastDecisions: 1, approved: 2 },
+  { failedConversions: -1 },
+  { failedConversions: 1, stoppedConversions: 0 },
+  { failedConversions: 0.5, stoppedConversions: 1 },
+  { failedConversions: null },
+  { failedConversions: '0' },
   { stoppedConversions: -1 },
   { stoppedConversions: undefined },
   { approved: '2' },

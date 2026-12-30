@@ -34,6 +34,8 @@ const progressLists = [
   ['rejected', 'home.rejected', 'rejected'],
   ['unlistedApprovals', 'home.unlisted', 'absent'],
   ['stoppedConversions', 'home.stopped', 'stopped'],
+  ['failedConversions', 'home.failed', 'failed'],
+  ['cancelledConversions', 'home.cancelled', 'cancelled'],
 ] as const;
 
 // Past decisions contain only approvals and rejections. Older servers may omit
@@ -42,6 +44,13 @@ function progressCounts(summary: ReviewSummary) {
   const { pastDecisions, approved, unlistedApprovals } = summary;
   return {
     ...summary,
+    failedConversions: summary.stoppedConversions === 0 ? 0 : summary.failedConversions,
+    cancelledConversions:
+      summary.stoppedConversions === 0
+        ? 0
+        : summary.failedConversions === undefined
+          ? undefined
+          : summary.stoppedConversions - summary.failedConversions,
     rejected:
       unlistedApprovals === undefined ? undefined : pastDecisions - approved - unlistedApprovals,
   };
@@ -49,6 +58,8 @@ function progressCounts(summary: ReviewSummary) {
 
 function optionalList(key: (typeof progressLists)[number][0]) {
   return (
+    key === 'failedConversions' ||
+    key === 'cancelledConversions' ||
     key === 'rejected' ||
     key === 'myCancellationOnly' ||
     key === 'repeatedApprovalSources' ||

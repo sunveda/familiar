@@ -143,6 +143,7 @@ export interface ReviewSummary {
   unlistedApprovals?: number;
   needsReview: number;
   stoppedConversions: number;
+  failedConversions?: number;
   pastDecisions: number;
   approved: number;
 }
@@ -283,6 +284,7 @@ export function createStubRequest(opts: ClientOptions) {
       payload,
       reviewedSha256,
       includeUnlisted = false,
+      includeStops = false,
       includeHidden = false,
       includeCancelled = false,
       includeStages = false,
@@ -292,6 +294,7 @@ export function createStubRequest(opts: ClientOptions) {
       payload?: object;
       reviewedSha256?: string;
       includeUnlisted?: boolean;
+      includeStops?: boolean;
       includeHidden?: boolean;
       includeCancelled?: boolean;
       includeStages?: boolean;
@@ -311,6 +314,7 @@ export function createStubRequest(opts: ClientOptions) {
           ...(includeHidden && { 'X-Include-Hidden-Lessons': '1' }),
           ...(includeStages && { 'X-Include-Conversion-Stages': '1' }),
           ...(includeCancelled && { 'X-Include-Cancelled-Conversions': '1' }),
+          ...(includeStops && { 'X-Include-Stop-Counts': '1' }),
           ...(includeUnlisted && { 'X-Include-Unlisted-Approvals': '1' }),
           ...(key && { 'Idempotency-Key': key }),
           ...(reviewedSha256 !== undefined && { 'X-Reviewed-Job-SHA256': reviewedSha256 }),
@@ -646,7 +650,7 @@ export function createReviewApiClient(opts: ClientOptions): ReviewApiClient {
       const { status, body } = await request(
         'GET',
         '/v1/families/' + enc(scopedFamilyId) + '/review-summary',
-        { includeUnlisted: true },
+        { includeUnlisted: true, includeStops: true },
       );
       const summary = body as (ReviewSummary & { familyId: string; media: string }) | null;
       if (
@@ -657,7 +661,13 @@ export function createReviewApiClient(opts: ClientOptions): ReviewApiClient {
           (summary.suspended === true ? 8 : 7) +
             Number('myCancellationOnly' in summary) +
             Number('unlistedApprovals' in summary) +
+            Number('failedConversions' in summary) +
             Number('repeatedApprovalSources' in summary) ||
+        ('failedConversions' in summary &&
+          (typeof summary.failedConversions !== 'number' ||
+            !Number.isSafeInteger(summary.failedConversions) ||
+            summary.failedConversions < 0 ||
+            summary.failedConversions > summary.stoppedConversions)) ||
         ('unlistedApprovals' in summary &&
           (typeof summary.unlistedApprovals !== 'number' ||
             !Number.isSafeInteger(summary.unlistedApprovals) ||
@@ -694,6 +704,9 @@ export function createReviewApiClient(opts: ClientOptions): ReviewApiClient {
             }),
         needsReview,
         stoppedConversions,
+        ...(summary.failedConversions !== undefined && {
+          failedConversions: summary.failedConversions,
+        }),
         pastDecisions,
         approved,
         ...(summary.suspended && { suspended: true as const }),

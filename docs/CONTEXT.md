@@ -31,6 +31,8 @@ Repo: https://github.com/sunveda/familiar
 
 ## Current status (2026-12-30)
 
+- After [#262](https://github.com/sunveda/familiar/pull/262), [family progress](web-client.md#check-family-review-progress) separates failed and cancelled conversions when the local API reports that breakdown. Each shortcut checks the current list.
+
 - After [#261](https://github.com/sunveda/familiar/pull/261), guardians can widen a [history search](web-client.md) by clearing just the source and enrollment, even when a pair returns no matches.
 
 - After [#260](https://github.com/sunveda/familiar/pull/260), [past decisions](web-client.md) can show approvals and rejections together for one source and enrollment in the filtered family history.
