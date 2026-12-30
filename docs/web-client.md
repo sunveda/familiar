@@ -110,7 +110,9 @@ For a receipt with multiple enrollments, use **Filter by enrollment type** to se
 
 When you select a known type, the revocation or deletion response must return that type. A missing or different type leaves the outcome unconfirmed. If the response matches but the updated list disagrees, the confirmation time stays visible and the inconsistent list is withheld. Choose **Refresh** to read the current receipt without repeating the action. The cleanup retry button also identifies the original selection. Older records with an unknown type can still be revoked or deleted.
 
-**Check again** shows the previous value beneath each changed count. If all three counts match the previous check, the preview says so. Equal totals can still refer to different lessons or enrollments. The comparison uses only the last two successful reads in this prompt. A failed read or closing the prompt clears the comparison.
+For both withdrawal and individual enrollment checks, **Unfinished conversions by stage** splits the total into work waiting to start, work in progress and work waiting for guardian review. The local API returns these counts with `X-Include-Conversion-Stages: 1`. Older responses can show just totals. Missing, extra or inconsistent fields inside a breakdown invalidate the preview and leave removal available.
+
+**Check again** shows the previous value beneath each changed count, including shifts between stages when the total stays the same. The unchanged message only appears when the totals and any comparable stage counts agree. Equal totals can still refer to different lessons or enrollments. The comparison uses only the last two successful reads in this prompt. A failed read or closing the prompt clears the comparison.
 
 If the receipt is verified but the linked list is unavailable or incomplete, you can still withdraw active consent. **Refresh** to try loading the list again. Enrollment actions and counts stay hidden until a complete list is available. If access is denied or the receipt cannot be verified, no withdrawal action appears.
 

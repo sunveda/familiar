@@ -959,6 +959,16 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "X-Include-Conversion-Stages",
+            "in": "header",
+            "description": "Set to 1 for counts by conversion status. Omit for totals only.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": ["1"]
+            }
           }
         ],
         "responses": {
@@ -983,6 +993,29 @@
                       "type": "integer",
                       "minimum": 0,
                       "maximum": 9007199254740991
+                    },
+                    "conversionStages": {
+                      "type": "object",
+                      "description": "When requested, the three counts sum to conversions.",
+                      "required": ["queued", "running", "needs_review"],
+                      "properties": {
+                        "queued": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "running": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "needs_review": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        }
+                      },
+                      "additionalProperties": false
                     }
                   },
                   "additionalProperties": false
@@ -2662,6 +2695,16 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "X-Include-Conversion-Stages",
+            "in": "header",
+            "description": "Set to 1 for counts by conversion status. Omit for totals only.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": ["1"]
+            }
           }
         ],
         "responses": {
@@ -2691,6 +2734,29 @@
                       "type": "integer",
                       "minimum": 0,
                       "maximum": 9007199254740991
+                    },
+                    "conversionStages": {
+                      "type": "object",
+                      "description": "When requested, the three counts sum to conversions.",
+                      "required": ["queued", "running", "needs_review"],
+                      "properties": {
+                        "queued": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "running": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "needs_review": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        }
+                      },
+                      "additionalProperties": false
                     }
                   },
                   "additionalProperties": false

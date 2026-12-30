@@ -31,6 +31,8 @@ Repo: https://github.com/sunveda/familiar
 
 ## Current status (2026-12-30)
 
+- After [#256](https://github.com/sunveda/familiar/pull/256), [guardian previews](web-client.md) can compare queued, running and review-ready counts before withdrawing consent or removing one enrollment. Only the final action changes the synthetic jobs.
+
 - After [#255](https://github.com/sunveda/familiar/pull/255), [enrollment removal](web-client.md#revoke-one-enrollment) can show the conversions cancelled by that request and compare the last visible estimate. Cleanup retries report only their own cancellations.
 
 - After [#254](https://github.com/sunveda/familiar/pull/254), guardians can [compare enrollment removal results](web-client.md#revoke-one-enrollment) with the last visible lesson estimate. A cleanup retry discards the earlier estimate.

@@ -265,6 +265,19 @@ describe('preview a receipt withdrawal', () => {
       store.intendedAudits(),
       store.getConsent(receipt.id),
     ]);
+    assert.deepEqual(
+      previewEnrollmentImpact(store, store.getEnrollment('enr_1')!, true)?.conversionStages,
+      {
+        queued: 1,
+        running: 1,
+        needs_review: 1,
+      },
+    );
+    assert.deepEqual(previewConsentWithdrawal(store, receipt, true)?.conversionStages, {
+      queued: 2,
+      running: 1,
+      needs_review: 1,
+    });
     assert.deepEqual(previewEnrollmentImpact(store, store.getEnrollment('enr_1')!), {
       enrollmentId: 'enr_1',
       conversions: 3,

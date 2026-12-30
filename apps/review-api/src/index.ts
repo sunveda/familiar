@@ -509,7 +509,15 @@ export function createRouter(
         return;
       }
       if (action === 'impact') {
-        json(res, 200, previewEnrollmentImpact(store, enrollment));
+        json(
+          res,
+          200,
+          previewEnrollmentImpact(
+            store,
+            enrollment,
+            req.headers['x-include-conversion-stages'] === '1',
+          ),
+        );
         return;
       }
       if (!enrollmentMutation) {
@@ -659,7 +667,11 @@ export function createRouter(
         return;
       }
       if (previewWithdrawal) {
-        const preview = previewConsentWithdrawal(store, consent);
+        const preview = previewConsentWithdrawal(
+          store,
+          consent,
+          req.headers['x-include-conversion-stages'] === '1',
+        );
         if (!preview) json(res, 404, { error: 'not_found' });
         else json(res, 200, preview);
         return;

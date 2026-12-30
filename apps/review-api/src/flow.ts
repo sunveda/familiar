@@ -206,7 +206,10 @@ export function convertMayRunAfterEnrollment(
   return convertJobMayRun(convertProbeJob(enrollment), enrollment, consent);
 }
 
-function wouldCancel(job: Job, boundIds: ReadonlySet<string>): boolean {
+function wouldCancel(
+  job: Job,
+  boundIds: ReadonlySet<string>,
+): job is Job & { status: 'queued' | 'running' | 'needs_review' } {
   return (
     job.kind === 'convert' &&
     !!job.targetEnrollmentId &&
@@ -251,7 +254,11 @@ export function measureHiddenLessons(
 }
 
 /** Advisory only. Never reuse this snapshot to execute a withdrawal. */
-export function previewConsentWithdrawal(store: ReviewStore, consent: ConsentRecord) {
+export function previewConsentWithdrawal(
+  store: ReviewStore,
+  consent: ConsentRecord,
+  includeStages = false,
+) {
   if (consent.revokedAt !== null) return;
   const boundIds = new Set<string>();
   let enrollments = 0;
@@ -265,27 +272,40 @@ export function previewConsentWithdrawal(store: ReviewStore, consent: ConsentRec
   return {
     receiptId: consent.id,
     enrollments,
-    ...affectedLessons(store, consent.familyId, boundIds),
+    ...affectedLessons(store, consent.familyId, boundIds, includeStages),
   };
 }
 
-export function previewEnrollmentImpact(store: ReviewStore, enrollment: Enrollment) {
+export function previewEnrollmentImpact(
+  store: ReviewStore,
+  enrollment: Enrollment,
+  includeStages = false,
+) {
   return {
     enrollmentId: enrollment.id,
-    ...affectedLessons(store, enrollment.familyId, new Set([enrollment.id])),
+    ...affectedLessons(store, enrollment.familyId, new Set([enrollment.id]), includeStages),
   };
 }
 
-function affectedLessons(store: ReviewStore, familyId: FamilyId, boundIds: ReadonlySet<string>) {
+function affectedLessons(
+  store: ReviewStore,
+  familyId: FamilyId,
+  boundIds: ReadonlySet<string>,
+  includeStages: boolean,
+) {
   const eligible = eligibleLessons(store, familyId);
-  let conversions = 0;
+  const conversionStages = { queued: 0, running: 0, needs_review: 0 };
   let approvedLessons = 0;
   for (const job of store.listJobs(familyId)) {
-    if (wouldCancel(job, boundIds)) conversions++;
+    if (wouldCancel(job, boundIds)) conversionStages[job.status]++;
     if (job.targetEnrollmentId && boundIds.has(job.targetEnrollmentId) && eligible.has(job.id))
       approvedLessons++;
   }
-  return { conversions, approvedLessons };
+  return {
+    conversions: conversionStages.queued + conversionStages.running + conversionStages.needs_review,
+    approvedLessons,
+    ...(includeStages && { conversionStages }),
+  };
 }
 
 function cancelEnrollmentJobs(

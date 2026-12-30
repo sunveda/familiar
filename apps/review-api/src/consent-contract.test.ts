@@ -297,6 +297,12 @@ test('the published guardian API contract describes the running HTTP service', a
     await check(previewPath, previewUrl, 404, { ...owner, 'x-family-id': 'other' });
     await check(previewPath, '/consents/older/withdrawal-preview', 404);
     await check(previewPath, '/consents/%ZZ/withdrawal-preview', 400);
+    const previewWithStages = { ...owner, 'X-Include-Conversion-Stages': '1' };
+    await check(previewPath, previewUrl, 404, { ...previewWithStages, 'x-guardian-id': 'other' });
+    assert.deepEqual(await check(previewPath, previewUrl, 200, previewWithStages), {
+      ...((await check(previewPath, previewUrl, 200)) as object),
+      conversionStages: { queued: 0, running: 0, needs_review: 0 },
+    });
     assert.deepEqual(await check(previewPath, previewUrl, 200), {
       receiptId: own.id,
       enrollments: 0,
@@ -475,6 +481,12 @@ test('the published guardian API contract describes the running HTTP service', a
     await check(impactPath, impactUrl, 404, { ...owner, 'x-guardian-id': 'other' });
     await check(impactPath, impactUrl, 404, { ...owner, 'x-family-id': 'other' });
     await check(impactPath, '/enrollments/%zz/impact', 400);
+    const impactWithStages = { ...owner, 'X-Include-Conversion-Stages': '1' };
+    await check(impactPath, impactUrl, 404, { ...impactWithStages, 'x-guardian-id': 'other' });
+    assert.deepEqual(await check(impactPath, impactUrl, 200, impactWithStages), {
+      ...((await check(impactPath, impactUrl, 200)) as object),
+      conversionStages: { queued: 0, running: 0, needs_review: 0 },
+    });
     assert.deepEqual(await check(impactPath, impactUrl, 200), {
       enrollmentId: bound.id,
       conversions: 0,
