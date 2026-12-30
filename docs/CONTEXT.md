@@ -31,6 +31,8 @@ Repo: https://github.com/sunveda/familiar
 
 ## Current status (2026-12-31)
 
+- After [#296](https://github.com/sunveda/familiar/pull/296), guardians can filter a current receipt by displayed enrollment status. Active and pending counts exclude unverified records. Withdrawal still covers the entire receipt.
+
 - After [#295](https://github.com/sunveda/familiar/pull/295), guardians can compare affected enrollment types before withdrawing consent in the local demo. Counts are advisory. Withdrawal still checks current records independently.
 
 - After [#294](https://github.com/sunveda/familiar/pull/294), readers can step between matching UTC days for the same approved source inside the original range. Dates are recalculated from eligible catalog metadata.

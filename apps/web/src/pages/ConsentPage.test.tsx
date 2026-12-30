@@ -3073,6 +3073,99 @@ describe('linked enrollment details after confirmation', () => {
 });
 
 describe('receipt enrollment type filter', () => {
+  it.each([
+    [
+      'en',
+      'Filter by enrollment status',
+      'Filter by enrollment type',
+      'Active (1)',
+      'Status unverified (1)',
+      'Clear enrollment filters',
+      'Linked enrollments',
+    ],
+    [
+      'ja',
+      '登録状況で絞り込む',
+      '登録の種類で絞り込む',
+      '有効（1件）',
+      '状況未確認（1件）',
+      '登録の絞り込みを解除',
+      'この同意に紐づく登録',
+    ],
+  ] as const)(
+    'groups by displayed status before type and never promotes incomplete rows in %s',
+    async (lang, label, typeLabel, active, unverified, clear, heading) => {
+      let calls = 0;
+      mount(async (url) => {
+        calls++;
+        if (url.includes('/consents?')) return json({ consents: [receipt], nextCursor: null });
+        if (url.endsWith('/enrollments'))
+          return json({
+            enrollments: [
+              {
+                id: 'current',
+                status: 'active',
+                modality: 'voice',
+                revokedAt: null,
+                deletedAt: null,
+              },
+              { id: 'old-row', status: 'active', modality: 'voice' },
+              {
+                id: 'next-row',
+                status: 'pending',
+                modality: 'face',
+                revokedAt: null,
+                deletedAt: null,
+              },
+              { id: 'stopped-row', status: 'revoked', modality: 'voice' },
+              {
+                id: 'gone-row',
+                status: 'deleted',
+                modality: 'face',
+                deletedAt: '2026-01-03T00:00:00Z',
+              },
+            ],
+          });
+        return json({ consent: receipt });
+      }, lang);
+      await userEvent.click(await screen.findByRole('button', { name: receipt.id }));
+      const filter = await screen.findByRole('combobox', { name: label });
+      const type = screen.getByRole('combobox', { name: typeLabel });
+      const initial = calls;
+      await userEvent.selectOptions(filter, within(filter).getByRole('option', { name: active }));
+      expect(screen.getByText('current')).toBeVisible();
+      expect(screen.queryByText('old-row')).toBeNull();
+      expect(type.querySelector('option[value="voice"]')).toHaveTextContent('1');
+      await userEvent.selectOptions(
+        filter,
+        within(filter).getByRole('option', { name: unverified }),
+      );
+      expect(screen.getByText('old-row')).toBeVisible();
+      const warnings = screen.getByRole('checkbox');
+      await userEvent.click(warnings);
+      expect(filter).toBeDisabled();
+      expect(screen.getByText('current')).toBeVisible();
+      await userEvent.click(warnings);
+      expect(filter).toHaveValue('unverified');
+      for (const [status, id] of [
+        ['pending', 'next-row'],
+        ['revoked', 'stopped-row'],
+        ['deleted', 'gone-row'],
+      ] as const) {
+        await userEvent.selectOptions(filter, status);
+        expect(screen.getByText(id)).toBeVisible();
+      }
+      await userEvent.selectOptions(type, 'voice');
+      expect(screen.queryByText('gone-row')).toBeNull();
+      await userEvent.click(screen.getByRole('button', { name: clear }));
+      expect(screen.getByRole('heading', { name: heading })).toHaveFocus();
+      expect(filter).toHaveValue('all');
+      expect(type).toHaveValue('all');
+      expect(screen.getByText('old-row')).toBeVisible();
+      expect(calls).toBe(initial);
+    },
+  );
+
   it('keeps withdrawal receipt-wide when some types are hidden and reveals both confirmed changes', async () => {
     const writes: string[] = [];
     mount(async (url, init) => {
@@ -3082,7 +3175,9 @@ describe('receipt enrollment type filter', () => {
           enrollments: ['voice', 'face'].map((modality) => ({
             id: modality + '-row',
             modality,
-            status: writes.length ? 'revoked' : 'active',
+            status: writes.length ? 'revoked' : modality === 'voice' ? 'active' : 'pending',
+            deletedAt: null,
+            revokedAt: writes.length ? '2026-02-01T00:00:00Z' : null,
           })),
         });
       if (url.endsWith('/withdrawal-preview'))
@@ -3099,6 +3194,10 @@ describe('receipt enrollment type filter', () => {
     });
     await userEvent.click(await screen.findByRole('button', { name: receipt.id }));
     const filter = () => screen.findByRole('combobox', { name: 'Filter by enrollment type' });
+    await userEvent.selectOptions(
+      await screen.findByRole('combobox', { name: 'Filter by enrollment status' }),
+      'active',
+    );
     await userEvent.selectOptions(await filter(), 'voice');
     expect(screen.queryByText('face-row')).toBeNull();
     expect(screen.getByText(/including those hidden by this filter/)).toBeVisible();

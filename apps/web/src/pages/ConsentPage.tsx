@@ -34,6 +34,18 @@ import {
 } from './EnrollmentAction';
 import { EnrollmentStart } from './EnrollmentStart';
 
+const statusOptions = [
+  ['active', 'consent.statusActive'],
+  ['pending', 'consent.statusPending'],
+  ['unverified', 'consent.statusUnknown'],
+  ['revoked', 'consent.statusRevoked'],
+  ['deleted', 'consent.deletedLinked'],
+] as const;
+
+function displayedStatus(item: EnrollmentView) {
+  return unverifiedStatus(item) ? 'unverified' : item.status;
+}
+
 const typeOptions = [
   ['voice', 'consent.onlyVoice'],
   ['face', 'consent.onlyFace'],
@@ -361,6 +373,7 @@ function ReceiptResults({
   const [startedId, setStartedId] = useState<string | null>(null);
   const linkedHeading = useRef<HTMLHeadingElement>(null);
   const [warningsOnly, setWarningsOnly] = useState(false);
+  const [statusFilter, setStatusFilter] = useState('all');
   const [typeFilter, setTypeFilter] = useState('all');
   const [deletionFilter, setDeletionFilter] = useState('all');
   const restoreWithdrawFocus = useRef(false);
@@ -429,6 +442,7 @@ function ReceiptResults({
       setWithdrawal('idle');
     }
     // The service has confirmed withdrawal. Show its receipt even if the second read fails.
+    setStatusFilter('all');
     setTypeFilter('all');
     setWarningsOnly(false);
     setCompleted(null);
@@ -493,8 +507,10 @@ function ReceiptResults({
   }
   const withdrawn = consent.revokedAt !== null;
   const remaining = enrollments?.filter((item) => item.status !== 'deleted');
-  const byDeletion =
-    !withdrawn || deletionFilter === 'all'
+  const filteringStatus = !withdrawn && statusFilter !== 'all';
+  const byStatus = filteringStatus
+    ? enrollments?.filter((item) => displayedStatus(item) === statusFilter)
+    : !withdrawn || deletionFilter === 'all'
       ? enrollments
       : deletionFilter === 'remaining'
         ? remaining
@@ -502,7 +518,12 @@ function ReceiptResults({
   const warnings = enrollments?.filter((item) => hasEnrollmentWarning(item, consent));
   const visible = warningsOnly
     ? warnings
-    : byDeletion?.filter((item) => matchesType(item, typeFilter));
+    : byStatus?.filter((item) => matchesType(item, typeFilter));
+  const filteringLinked =
+    warningsOnly ||
+    typeFilter !== 'all' ||
+    filteringStatus ||
+    (withdrawn && deletionFilter !== 'all');
   const difference = result.startGrantChanged ?? result.activationGrantChanged;
   if (operation)
     return (
@@ -559,6 +580,7 @@ function ReceiptResults({
         complete={(details, enrollmentId) => {
           const startGrantChanged = consentGrantChanges(details.consent, consent);
           setResult({ ...details, startGrantChanged });
+          setStatusFilter('all');
           setTypeFilter('all');
           setWarningsOnly(false);
           setStartedId(startGrantChanged ? null : enrollmentId);
@@ -666,6 +688,25 @@ function ReceiptResults({
           <p id="warning-filter-description">{t('consent.warningTypes')}</p>
         </>
       )}
+      {!withdrawn && enrollments && (enrollments.length > 1 || filteringStatus) && (
+        <label>
+          {t('consent.statusFilter')}
+          <select
+            disabled={warningsOnly}
+            value={statusFilter}
+            onChange={(event) => setStatusFilter(event.currentTarget.value)}
+          >
+            <option value="all">{t('consent.allLinked', { count: enrollments.length })}</option>
+            {statusOptions.map(([status, label]) => (
+              <option key={status} value={status}>
+                {t(label, {
+                  count: enrollments.filter((item) => displayedStatus(item) === status).length,
+                })}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
       {withdrawn && !!enrollments?.length && remaining && (
         <>
           <p>{t('consent.separateDeletion')}</p>
@@ -687,7 +728,7 @@ function ReceiptResults({
           </label>
         </>
       )}
-      {enrollments && (enrollments.length > 1 || typeFilter !== 'all') && byDeletion && (
+      {enrollments && (enrollments.length > 1 || typeFilter !== 'all') && byStatus && (
         <>
           <label>
             {t('consent.typeFilter')}
@@ -696,39 +737,36 @@ function ReceiptResults({
               value={typeFilter}
               onChange={(event) => setTypeFilter(event.currentTarget.value)}
             >
-              <option value="all">{t('consent.allTypes', { count: byDeletion.length })}</option>
+              <option value="all">{t('consent.allTypes', { count: byStatus.length })}</option>
               {typeOptions.map(([type, label]) => (
                 <option key={type} value={type}>
-                  {t(label, { count: byDeletion.filter((item) => matchesType(item, type)).length })}
+                  {t(label, { count: byStatus.filter((item) => matchesType(item, type)).length })}
                 </option>
               ))}
             </select>
           </label>
         </>
       )}
-      {enrollments &&
-        visible &&
-        (warningsOnly || typeFilter !== 'all' || (withdrawn && deletionFilter !== 'all')) && (
-          <>
-            <p aria-live="polite" aria-atomic="true">
-              {t('consent.visibleLinked', { shown: visible.length, total: enrollments.length })}
-            </p>
-            <button
-              type="button"
-              onClick={() => {
-                setWarningsOnly(false);
-                setTypeFilter('all');
-                setDeletionFilter('all');
-                linkedHeading.current?.focus();
-              }}
-            >
-              {t('consent.clearLinkedFilters')}
-            </button>
-          </>
-        )}
-      {!withdrawn && enrollments && (warningsOnly || typeFilter !== 'all') && (
-        <p>{t('consent.filterScope')}</p>
+      {enrollments && visible && filteringLinked && (
+        <>
+          <p aria-live="polite" aria-atomic="true">
+            {t('consent.visibleLinked', { shown: visible.length, total: enrollments.length })}
+          </p>
+          <button
+            type="button"
+            onClick={() => {
+              setWarningsOnly(false);
+              setStatusFilter('all');
+              setTypeFilter('all');
+              setDeletionFilter('all');
+              linkedHeading.current?.focus();
+            }}
+          >
+            {t('consent.clearLinkedFilters')}
+          </button>
+        </>
       )}
+      {!withdrawn && enrollments && filteringLinked && <p>{t('consent.filterScope')}</p>}
       {completed && (
         <p role="status" className="enrollment-confirmation" ref={focusControl} tabIndex={-1}>
           {t(operationCopy[completed.action].done, {
@@ -809,7 +847,7 @@ function ReceiptResults({
       ) : enrollments.length ? (
         <p role="status">
           {t(
-            byDeletion?.length
+            !withdrawn || byStatus?.length
               ? 'consent.noTypeMatch'
               : deletionFilter === 'remaining'
                 ? 'consent.noneRemaining'
