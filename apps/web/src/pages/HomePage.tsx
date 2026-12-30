@@ -47,8 +47,17 @@ function progressCounts(summary: ReviewSummary) {
   };
 }
 
+function optionalList(key: (typeof progressLists)[number][0]) {
+  return (
+    key === 'rejected' ||
+    key === 'myCancellationOnly' ||
+    key === 'repeatedApprovalSources' ||
+    key === 'unlistedApprovals'
+  );
+}
+
 type Progress = {
-  changedOnly?: boolean;
+  filter?: 'all' | 'changed' | 'nonempty';
   current: ReturnType<typeof progressCounts>;
   comparing?: boolean;
   previous?: ReturnType<typeof progressCounts>;
@@ -111,6 +120,12 @@ function FamilyProgress() {
     }
   }
   if (!navigation) return null;
+  const changedOnly = typeof state === 'object' && state.filter === 'changed';
+  const hideEmpty = typeof state === 'object' && state.filter === 'nonempty';
+  const canHideEmpty =
+    typeof state === 'object' &&
+    progressLists.some(([key]) => !optionalList(key) && state.current[key] === 0) &&
+    progressLists.some(([key]) => (state.current[key] ?? 0) > 0);
   const previous = typeof state === 'object' && state.previous;
   const missingBreakdown =
     typeof state === 'object' && previous
@@ -254,14 +269,29 @@ function FamilyProgress() {
             </>
           )}
           <p className="muted">{t('home.progressHint')}</p>
+          {canHideEmpty && (
+            <button
+              type="button"
+              aria-pressed={hideEmpty}
+              onClick={() =>
+                setState((current) =>
+                  current === state
+                    ? { ...state, filter: hideEmpty ? 'all' : 'nonempty' }
+                    : current,
+                )
+              }
+            >
+              {t('home.hideEmpty')}
+            </button>
+          )}
           {changes && changes.length > 0 && (
             <button
               type="button"
-              aria-pressed={state.changedOnly ?? false}
+              aria-pressed={changedOnly}
               onClick={() =>
                 setState((current) =>
                   typeof current === 'object' && current === state
-                    ? { ...current, changedOnly: !current.changedOnly }
+                    ? { ...current, filter: changedOnly ? 'all' : 'changed' }
                     : current,
                 )
               }
@@ -269,21 +299,17 @@ function FamilyProgress() {
               {t('home.changedLists', { count: changes.length })}
             </button>
           )}
-          {state.changedOnly && <p className="muted">{t('home.changedListsHint')}</p>}
+          {hideEmpty && <p role="status">{t('home.hideEmptyHint')}</p>}
+          {changedOnly && <p className="muted">{t('home.changedListsHint')}</p>}
           <div className="row" aria-live={changes ? 'off' : 'polite'}>
             {progressLists.map(([key, label, list]) => {
               const count = state.current[key];
               const prior = state.previous?.[key];
               if (count === undefined) return null;
-              const hideEmpty =
-                key === 'rejected' ||
-                key === 'myCancellationOnly' ||
-                key === 'repeatedApprovalSources' ||
-                key === 'unlistedApprovals';
               if (
-                state.changedOnly
+                changedOnly
                   ? prior === undefined || prior === count
-                  : hideEmpty && count === 0
+                  : (hideEmpty || optionalList(key)) && count === 0
               )
                 return null;
               return (
@@ -292,7 +318,7 @@ function FamilyProgress() {
                 </button>
               );
             })}
-            {!state.changedOnly && state.current.unlistedApprovals === undefined && (
+            {!changedOnly && state.current.unlistedApprovals === undefined && (
               <>
                 <button type="button" onClick={() => navigation.openList('absent')}>
                   {t('home.checkAbsent')}

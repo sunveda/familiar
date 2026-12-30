@@ -458,6 +458,9 @@ export const en = {
     'Reference client for the Familiar review API. Only guardians with explicit consent can have a parent voice and face applied to family content. The server enforces every consent rule; this app only shows what the server allows.',
   'home.progress': 'Family lesson progress',
   'home.check': 'Check family progress',
+  'home.hideEmpty': 'Hide empty lists',
+  'home.hideEmptyHint':
+    'Lists with a count of zero are hidden. Lists with unknown counts remain available.',
   'home.changedLists': 'Show only lists with changed counts ({count})',
   'home.changedListsHint':
     'These totals changed between checks. A list can have different lessons even when its total stays the same. Open a list to check it now.',
@@ -1219,6 +1222,8 @@ export const ja: Record<MessageKey, string> = {
     'Familiar レビューAPIのリファレンスクライアントです。明示的な同意を得た保護者のみ、家族のコンテンツに親の声と顔を適用できます。同意ルールはすべてサーバーが強制し、このアプリはサーバーが許可した内容を表示するだけです。',
   'home.progress': '家族の教材の進捗',
   'home.check': '家族の進捗を確認',
+  'home.hideEmpty': '0件の一覧を非表示',
+  'home.hideEmptyHint': '0件の一覧を非表示にしています。件数が不明な一覧は引き続き確認できます。',
   'home.changedLists': '件数が変わった一覧のみ表示（{count}件）',
   'home.changedListsHint':
     '前回と件数が異なる一覧です。同じ件数でも教材が入れ替わることがあります。一覧を開いて現在の内容をご確認ください。',
