@@ -31,6 +31,8 @@ Repo: https://github.com/sunveda/familiar
 
 ## Current status (2026-12-30)
 
+- After [#233](https://github.com/sunveda/familiar/pull/233), [unconfirmed registrations](web-client.md#register-and-stage-a-lesson-source) can be narrowed to one exact reference before a receipt check. Changing the match mode retires an in-flight check.
+
 - After [#232](https://github.com/sunveda/familiar/pull/232), guardians can [navigate receipt results](web-client.md#register-and-stage-a-lesson-source) by status without network reads or confirming a registration.
 
 - After [#231](https://github.com/sunveda/familiar/pull/231), a stopped [receipt check](web-client.md#register-and-stage-a-lesson-source) can resume at the first unverified reference while the visible list and original retry keys remain unchanged.
