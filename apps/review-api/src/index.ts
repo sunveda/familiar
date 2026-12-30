@@ -306,17 +306,22 @@ export function createRouter(
         }
         // Older clients reject unknown keys. Keep the prior shape unless explicitly requested.
         const includeUnlisted = req.headers['x-include-unlisted-approvals'] === '1';
-        res.setHeader('Vary', 'X-Include-Unlisted-Approvals');
+        const includeStops = req.headers['x-include-stop-counts'] === '1';
+        res.setHeader('Vary', 'X-Include-Unlisted-Approvals, X-Include-Stop-Counts');
         let readyToPrepare = 0;
         let myCancellationOnly = 0;
         let needsReview = 0;
         let stoppedConversions = 0;
+        let failedConversions = 0;
         let pastDecisions = 0;
         let historicalApprovals = 0;
         for (const job of store.listJobs(ctx.familyId)) {
           if (isPastDecision(job)) pastDecisions++;
           if (job.status === 'approved') historicalApprovals++;
-          if (isStoppedConversion(job)) stoppedConversions++;
+          if (isStoppedConversion(job)) {
+            stoppedConversions++;
+            if (job.status === 'failed') failedConversions++;
+          }
           if (job.status === 'needs_review') needsReview++;
           if (job.status === 'queued') {
             const view = toJobView(job, store);
@@ -340,6 +345,7 @@ export function createRouter(
           ...(myCancellationOnly > 0 && { myCancellationOnly }),
           needsReview,
           stoppedConversions,
+          ...(includeStops && { failedConversions }),
           pastDecisions,
           approved: eligible.size,
           ...(includeUnlisted &&

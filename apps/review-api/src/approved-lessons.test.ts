@@ -542,6 +542,25 @@ test('summary covers all pages, ignores other families and excludes unverified a
     unlistedApprovals: 1,
     approved: 0,
   });
+  for (const value of ['1', '0', '1, 1', 'true']) {
+    const counts = await fetch(
+      base + '/v1/families/' + encodeURIComponent(family) + '/review-summary',
+      {
+        headers: { 'x-family-id': family, 'x-guardian-id': owner, 'X-Include-Stop-Counts': value },
+      },
+    );
+    assert.equal(counts.headers.get('cache-control'), 'private, no-store');
+    assert.deepEqual(await counts.json(), {
+      familyId: family,
+      media: 'not_served',
+      readyToPrepare: 0,
+      needsReview: 31,
+      stoppedConversions: 2,
+      ...(value === '1' && { failedConversions: 1 }),
+      pastDecisions: 2,
+      approved: 0,
+    });
+  }
 });
 
 test('only opted-in progress clients get the breakdown, without bypassing guardian scope', async (t) => {
@@ -563,7 +582,7 @@ test('only opted-in progress clients get the breakdown, without bypassing guardi
   for (const value of [undefined, '1', '0', '1, 1', 'true', undefined]) {
     const res = await fetch(url, { headers: { ...auth, ...(value && { [name]: value }) } });
     assert.equal(res.status, 200);
-    assert.equal(res.headers.get('vary'), name);
+    assert.equal(res.headers.get('vary'), name + ', X-Include-Stop-Counts');
     assert.equal(res.headers.get('cache-control'), 'private, no-store');
     assert.deepEqual(
       await res.json(),

@@ -188,6 +188,33 @@ describe('family progress', () => {
     expect(screen.queryByRole('button', { name: label })).toBeNull();
     expect(screen.getByRole('button', { name: 'Check family progress' })).toBeInTheDocument();
   });
+  it.each([
+    ['Failed conversions (1)', 'failed', 'No failed conversions.'],
+    ['Cancelled conversions (2)', 'cancelled', 'No cancelled conversions.'],
+  ])('opens a fresh list for %s after the summary', async (label, outcome, empty) => {
+    start();
+    const calls: string[] = [];
+    setup(async (url, init) => {
+      calls.push(init?.method + ' ' + url);
+      if (url === path + '/review-summary')
+        return Response.json({ ...summary, failedConversions: 1 });
+      return Response.json({ familyId: summary.familyId, jobs: [] });
+    });
+    await choose('Check family progress');
+    await choose(label);
+    await screen.findByText(empty);
+    expect(screen.getByLabelText('Conversion outcome')).toHaveValue(outcome);
+    expect(calls).toEqual(['GET ' + path + '/review-summary', 'GET ' + path + '/jobs']);
+  });
+  it('leaves a legacy stopped total unsplit', async () => {
+    start();
+    setup(async () => Response.json(summary));
+    await choose('Check family progress');
+    await screen.findByRole('button', { name: 'Stopped conversions (3)' });
+    expect(
+      screen.queryByRole('button', { name: /Failed conversions|Cancelled conversions/ }),
+    ).toBeNull();
+  });
   it('uses the server count, distinguishes rejections and rechecks the catalog when opened', async () => {
     start();
     const calls: string[] = [];

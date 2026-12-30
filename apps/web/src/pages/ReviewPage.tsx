@@ -82,11 +82,16 @@ function Queue({
   const { settings } = useSettings();
   const [view, setView] = useState<keyof typeof queueLabels>(() => {
     if (initialJob) return initialJob.from === 'approved' ? 'decided' : 'queued';
+    if (initialQueue === 'failed' || initialQueue === 'cancelled') return 'stopped';
     if (initialQueue === 'absent' || initialQueue === 'rejected') return 'decided';
     return initialQueue === 'cancelOnly' ? 'queued' : initialQueue;
   });
   const [outcome, setOutcome] = useState<'all' | keyof typeof emptyOutcome>(
-    !initialJob && (initialQueue === 'absent' || initialQueue === 'rejected')
+    !initialJob &&
+      (initialQueue === 'failed' ||
+        initialQueue === 'cancelled' ||
+        initialQueue === 'absent' ||
+        initialQueue === 'rejected')
       ? initialQueue
       : 'all',
   );
