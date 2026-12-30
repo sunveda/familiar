@@ -660,6 +660,14 @@ export const en = {
   'review.nextDifference': 'Next job only in this list ({position} of {count})',
   'review.backDates': 'Back to date comparison',
   'review.bothDates': 'In both lists',
+  'review.requestBefore': 'Requested before the first UTC day.',
+  'review.requestAfter': 'Requested after the last UTC day.',
+  'review.updateBefore': 'Updated before the first UTC day.',
+  'review.updateAfter': 'Updated after the last UTC day.',
+  'review.noRequestPair':
+    'Both dates fit. By request time, this source has no matching approval in the other catalog group.',
+  'review.noUpdatePair':
+    'Both dates fit. By update time, this source has no matching approval in the other catalog group.',
   'review.updateOnly': 'Only in status update results',
   'review.requestOnly': 'Only in request results',
   'review.byRequest': 'Show jobs by request time',
@@ -1464,6 +1472,14 @@ export const ja: Record<MessageKey, string> = {
   'review.nextDifference': 'この一覧だけの次のジョブへ（全{count}件中{position}件目）',
   'review.backDates': '日時の比較に戻る',
   'review.bothDates': '両方の一覧に表示',
+  'review.requestBefore': '依頼日は開始日（UTC）より前です。',
+  'review.requestAfter': '依頼日は終了日（UTC）より後です。',
+  'review.updateBefore': '更新日は開始日（UTC）より前です。',
+  'review.updateAfter': '更新日は終了日（UTC）より後です。',
+  'review.noRequestPair':
+    '両方の日付が期間内です。依頼日で絞ると、もう一方の掲載区分には同じソースの承認がありません。',
+  'review.noUpdatePair':
+    '両方の日付が期間内です。更新日で絞ると、もう一方の掲載区分には同じソースの承認がありません。',
   'review.updateOnly': '最終更新日時の一覧のみ',
   'review.requestOnly': '依頼日時の一覧のみ',
   'review.byRequest': '依頼日時で表示',
