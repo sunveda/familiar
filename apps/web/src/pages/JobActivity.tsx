@@ -136,6 +136,81 @@ function EventLookup({
   );
 }
 
+// Navigate by the server's original positions, even for repeated IDs or equal
+// timestamps. Keep the receipt checks and all visible rows independent of this index.
+function ActivityByKind({
+  events,
+  focusEntry,
+}: {
+  events: JobActivityEvent[];
+  focusEntry: (index: number) => void;
+}) {
+  const { t } = useI18n();
+  const [occurrence, setOccurrence] = useState(0);
+  const [selected, setSelected] = useState('');
+  const positions = useMemo(() => {
+    const groups = new Map<JobActivityEvent['kind'], number[]>();
+    events.forEach(({ kind }, index) => {
+      const found = groups.get(kind);
+      if (found) found.push(index);
+      else groups.set(kind, [index]);
+    });
+    return [...groups];
+  }, [events]);
+  const group = positions.find(([kind]) => kind === selected);
+  const indices = group?.[1];
+  const index = indices?.[occurrence];
+  return (
+    <div>
+      <label>
+        {t('activity.browseKind')}
+        <select
+          autoComplete="off"
+          value={selected}
+          onChange={(event) => {
+            setSelected(event.currentTarget.value);
+            setOccurrence(0);
+          }}
+        >
+          <option value="">{t('activity.chooseKind')}</option>
+          {positions.map(([kind, rows]) => (
+            <option key={kind} value={kind}>
+              {t(`activity.${kind}`)} ({rows.length})
+            </option>
+          ))}
+        </select>
+      </label>
+      {indices && group && (
+        <div className="row">
+          <p role="status">
+            {t(`activity.${group[0]}`)} ·{' '}
+            {t('activity.kindMatches', { count: indices.length, total: events.length })}
+          </p>
+          <label>
+            {t('activity.choosePosition')}
+            <select
+              autoComplete="off"
+              value={occurrence}
+              onChange={(e) => setOccurrence(Number(e.currentTarget.value))}
+            >
+              {indices.map((position, i) => (
+                <option key={position} value={i}>
+                  {t('activity.kindPosition', { position: position + 1, total: events.length })}
+                </option>
+              ))}
+            </select>
+          </label>
+          {index !== undefined && (
+            <button type="button" onClick={() => focusEntry(index)}>
+              {t('activity.showPosition')}
+            </button>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function JobActivity({
   client,
   jobId,
@@ -312,7 +387,10 @@ export function JobActivity({
                 </div>
               )}
               {result.events.length > 1 && (
-                <EventLookup positions={positions} focusEntry={focusEntry} />
+                <>
+                  <EventLookup positions={positions} focusEntry={focusEntry} />
+                  <ActivityByKind events={result.events} focusEntry={focusEntry} />
+                </>
               )}
               {differences.length > 0 && (
                 <details>
