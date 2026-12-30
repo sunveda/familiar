@@ -31,6 +31,8 @@ Repo: https://github.com/sunveda/familiar
 
 ## Current status (2026-12-30)
 
+- After [#248](https://github.com/sunveda/familiar/pull/248), guardians can [compare every differing position](web-client.md) in two activity reads and jump to the current entry. Only positions and changed field names remain from the comparison. No new requests, receipts or media.
+
 - After [#247](https://github.com/sunveda/familiar/pull/247), [job activity](web-client.md#inspect-recorded-job-activity) marks all entries that share an event ID. Guardians can inspect each position locally. This does not establish a receipt match.
 
 - After [#246](https://github.com/sunveda/familiar/pull/246), guardians can [find one event by ID](web-client.md#inspect-recorded-job-activity) within the open job activity. The search stays local to the list and never resolves a duplicate ID by guessing.
