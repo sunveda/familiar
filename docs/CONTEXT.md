@@ -31,6 +31,8 @@ Repo: https://github.com/sunveda/familiar
 
 ## Current status (2026-12-30)
 
+- After [#244](https://github.com/sunveda/familiar/pull/244), the [family progress check](web-client.md#check-family-review-progress) keeps keyboard focus during a read. Repeated activation waits for the current read to finish. No change to visibility or clearing behavior.
+
 - After [#243](https://github.com/sunveda/familiar/pull/243), [job activity](web-client.md#inspect-recorded-job-activity) lets guardians reach the first added entry and return to the refresh control by keyboard. Navigation stays within the loaded records.
 
 - After [#242](https://github.com/sunveda/familiar/pull/242), [job activity](web-client.md#inspect-recorded-job-activity) can refresh in place. Only an unchanged prefix with distinct event IDs gets added-record labels. No catalog or permission changes.

@@ -92,7 +92,9 @@ function FamilyProgress() {
     setState('idle');
   }
   async function check() {
-    if (!visible.current) return;
+    // Keep the trigger focusable during the read. A native disabled button
+    // loses keyboard focus before the status announcement in both browsers.
+    if (!visible.current || state === 'loading') return;
     const token = ++request.current;
     setState('loading');
     try {
@@ -145,7 +147,7 @@ function FamilyProgress() {
           ref={checkButton}
           type="button"
           onClick={() => void check()}
-          disabled={state === 'loading'}
+          aria-disabled={state === 'loading'}
         >
           {t(state === 'idle' ? 'home.check' : 'consent.refresh')}
         </button>

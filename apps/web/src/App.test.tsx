@@ -725,6 +725,34 @@ describe('family progress', () => {
     expect(screen.queryByText(/Received on this device/)).toBeNull();
     expect(reads).toBe(1);
   });
+  it('keeps the summary trigger focused, ignores repeated activation and respects Tab while pending', async () => {
+    start();
+    let reads = 0;
+    let finish!: (r: Response) => void;
+    setup(async () => {
+      reads++;
+      return new Promise<Response>((resolve) => {
+        finish = resolve;
+      });
+    });
+    const trigger = screen.getByRole('button', { name: 'Check family progress' });
+    trigger.focus();
+    for (const status of [200, 503, 200]) {
+      await userEvent.keyboard('{Enter}');
+      expect(trigger).toHaveFocus();
+      expect(trigger).toHaveAttribute('aria-disabled', 'true');
+      const current = reads;
+      await userEvent.keyboard('{Enter} ');
+      await userEvent.click(trigger);
+      expect(reads).toBe(current);
+      if (current === 3) await userEvent.tab();
+      await act(async () => finish(Response.json(summary, { status })));
+      expect(trigger).toHaveAttribute('aria-disabled', 'false');
+      if (current === 3) expect(screen.getByRole('button', { name: 'Hide summary' })).toHaveFocus();
+      else expect(trigger).toHaveFocus();
+    }
+    expect(reads).toBe(3);
+  });
   it('clears previous counts before refreshing and retries without disclosing response data', async () => {
     start();
     let reads = 0;
@@ -740,7 +768,10 @@ describe('family progress', () => {
     await screen.findByText('Eligible approved lessons (4)');
     await choose('Refresh');
     expect(screen.queryByText('Eligible approved lessons (4)')).toBeNull();
-    expect(screen.getByRole('button', { name: 'Refresh' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Refresh' })).toHaveAttribute(
+      'aria-disabled',
+      'true',
+    );
     finish(Response.json({ ...summary, familyId: 'private-id' }));
     await screen.findByRole('alert');
     expect(screen.queryByText(/private-id/)).toBeNull();
