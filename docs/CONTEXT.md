@@ -29,7 +29,11 @@ Repo: https://github.com/sunveda/familiar
 - **Auth:** stub tenancy only (`docs/auth-tenancy.md`). Production IdP / OIDC / JWT **blocked**
 - Safety rails required: consent records, enrollment scope, fail-closed family checks — see README + CONTRIBUTING
 
-## Current status (2026-12-30)
+## Current status (2026-12-31)
+
+- After [#288](https://github.com/sunveda/familiar/pull/288), [approval search](web-client.md) can require two matches for one source within the current filters. Counts use the eligible family catalog and update on refresh.
+
+## 2026-12-30
 
 - After [#287](https://github.com/sunveda/familiar/pull/287), [expanded approvals](web-client.md) can return to the prior source grouping. The browser reapplies the current filters to the eligible catalog.
 

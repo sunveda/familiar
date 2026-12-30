@@ -24,6 +24,7 @@ export const en = {
   'approved.allMatches': 'All matching approvals',
   'approved.latestMatch': 'Newest match per source',
   'approved.oldestMatch': 'Oldest match per source',
+  'approved.requireTwoMatches': 'Require two matching approvals per source',
   'approved.repeatedOnly': 'Only sources approved more than once',
   'approved.countHint':
     'Counts include all currently listed approvals with the same source reference, even outside the search dates.',
@@ -875,6 +876,7 @@ export const ja: Record<MessageKey, string> = {
   'approved.allMatches': '条件に合うすべての承認',
   'approved.latestMatch': '参照先ごとに条件に合う最新の承認のみ',
   'approved.oldestMatch': '参照先ごとに条件に合う最も古い承認のみ',
+  'approved.requireTwoMatches': '条件に合う承認が2件以上ある参照先に絞る',
   'approved.repeatedOnly': '複数回承認された参照先のみ',
   'approved.countHint':
     '同じ参照先で現在掲載されている承認済み教材を、検索期間外も含めて数えます。',
