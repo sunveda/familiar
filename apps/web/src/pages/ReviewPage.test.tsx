@@ -1712,14 +1712,30 @@ describe('recorded job activity', () => {
       });
       const newRow = ja ? /前回の確認後に追加/ : /Added since last check/;
       const changed = ja ? /履歴が変わりました/ : /activity list changed/;
+      const jump = ja ? '最初の追加記録へ（全2件中2件目）' : 'Go to first added record (2 of 2)';
       for (const id of ['audit-1', 'second']) {
         await userEvent.click(refresh);
         expect((await area.findByText(newRow)).closest('li')).toHaveTextContent(id);
         expect(refresh).toHaveFocus();
+        if (id === 'second') {
+          await userEvent.click(area.getByRole('button', { name: jump }));
+          expect(area.getAllByRole('listitem')[1]).toHaveFocus();
+          await userEvent.tab();
+          expect(
+            area.getByRole('button', {
+              name: ja ? '履歴の操作に戻る' : 'Back to activity controls',
+            }),
+          ).toHaveFocus();
+          await userEvent.keyboard('{Enter}');
+          expect(refresh).toHaveFocus();
+        } else {
+          expect(area.queryByRole('button', { name: jump })).toBeNull();
+        }
       }
       await userEvent.click(refresh);
       await area.findByText(ja ? /変更はありません/ : /No changes since/);
       expect(area.queryByText(newRow)).toBeNull();
+      expect(area.queryByRole('button', { name: jump })).toBeNull();
       for (let i = 0; i < 4; i++) {
         await userEvent.click(refresh);
         await area.findByText(changed);
