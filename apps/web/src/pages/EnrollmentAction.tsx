@@ -72,14 +72,24 @@ export const operationCopy = {
     done: 'consent.deletedOne',
   },
 } as const;
-export type EnrollmentConfirmation = { at: string | null; approvedLessonsHidden?: number };
+export type EnrollmentConfirmation = {
+  at: string | null;
+  approvedLessonsHidden?: number;
+  lessonEstimate?: number;
+};
 
-export function HiddenLessonCount({ count }: { count: number | undefined }) {
+export function HiddenLessonCount({ confirmation }: { confirmation: EnrollmentConfirmation }) {
   const { t } = useI18n();
+  const { approvedLessonsHidden: count, lessonEstimate } = confirmation;
   return count === undefined ? null : (
-    <strong className="removed-lessons">
-      {t('consent.lessonsHidden')} ({count})
-    </strong>
+    <>
+      <strong className="removed-lessons">
+        {t('consent.lessonsHidden')} ({count})
+      </strong>
+      {lessonEstimate !== undefined && lessonEstimate !== count && (
+        <small>{t('consent.lastEstimate', { count: lessonEstimate })}</small>
+      )}
+    </>
   );
 }
 
@@ -97,19 +107,14 @@ export function focusControl(element: HTMLElement | null) {
 type EnrollmentSnapshot = { current: EnrollmentImpact; previous?: EnrollmentImpact };
 
 // This read is advisory. A slow or unavailable preview must never delay removal.
-function AffectedLessons({ client, id }: { client: ReviewApiClient; id: string }) {
+function AffectedLessons({
+  impact,
+  check,
+}: {
+  impact: EnrollmentSnapshot | 'loading' | 'failed' | undefined;
+  check: () => void;
+}) {
   const { t } = useI18n();
-  const [impact, setImpact] = useState<EnrollmentSnapshot | 'loading' | 'failed'>();
-  async function check() {
-    if (impact === 'loading') return;
-    setImpact('loading');
-    try {
-      const current = await client.previewEnrollmentImpact(id);
-      setImpact(typeof impact === 'object' ? { current, previous: impact.current } : { current });
-    } catch {
-      setImpact('failed');
-    }
-  }
   return (
     <>
       <button type="button" onClick={check} aria-disabled={impact === 'loading'}>
@@ -172,9 +177,27 @@ export function EnrollmentAction({
   );
   const copy = operationCopy[action];
 
+  const [impact, setImpact] = useState<EnrollmentSnapshot | 'loading' | 'failed'>();
+  async function check() {
+    if (impact === 'loading') return;
+    setImpact('loading');
+    try {
+      const current = await client.previewEnrollmentImpact(id);
+      setImpact(typeof impact === 'object' ? { current, previous: impact.current } : { current });
+    } catch {
+      setImpact('failed');
+    }
+  }
+
   async function submit() {
     if (submitted.current || left.current) return;
+    // Snapshot only a visible estimate. A cleanup retry has no preview of its own.
+    const estimate =
+      !result && typeof impact === 'object' && impact.current.enrollmentId === id
+        ? impact.current.approvedLessons
+        : undefined;
     submitted.current = true;
+    setImpact(undefined);
     setSubmitting(true);
     setResult('sending');
     try {
@@ -184,7 +207,15 @@ export function EnrollmentAction({
         confirmation = await client.revokeLinkedEnrollment(operation);
       else confirmation = await client.deleteLinkedEnrollment(operation);
       // Keep activation pending until the reread can confirm the selected grant.
-      if (action !== 'activate') setResult(confirmation);
+      if (action !== 'activate') {
+        if (
+          estimate !== undefined &&
+          confirmation.approvedLessonsHidden !== undefined &&
+          estimate !== confirmation.approvedLessonsHidden
+        )
+          confirmation = { ...confirmation, lessonEstimate: estimate };
+        setResult(confirmation);
+      }
       // A read failure cannot undo the server's confirmed write.
       if (!(await complete(confirmation).catch(() => false)))
         setResult(action === 'activate' ? 'unknown' : { ...confirmation, refreshNeeded: true });
@@ -251,7 +282,7 @@ export function EnrollmentAction({
     return (
       <p className="enrollment-confirmation" role="status" ref={focusControl} tabIndex={-1}>
         {t(copy.done, { id })} {result.at && <time dateTime={result.at}>{result.at}</time>}
-        <HiddenLessonCount count={result.approvedLessonsHidden} />
+        <HiddenLessonCount confirmation={result} />
         {result.refreshNeeded && <span>{t('consent.refreshConfirmed')}</span>}
       </p>
     );
@@ -260,7 +291,7 @@ export function EnrollmentAction({
       <legend>{t(copy.prompt, { id })}</legend>
       {description}
       <p>{t(copy.effect)}</p>
-      {action !== 'activate' && <AffectedLessons key={id} client={client} id={id} />}
+      {action !== 'activate' && <AffectedLessons impact={impact} check={check} />}
       <button type="button" ref={focusControl} onClick={cancel}>
         {t('review.cancel')}
       </button>{' '}

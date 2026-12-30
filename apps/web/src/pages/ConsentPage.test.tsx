@@ -2063,6 +2063,78 @@ describe('revoke one linked enrollment', () => {
   const confirm = () =>
     userEvent.click(screen.getByRole('button', { name: 'Confirm enrollment revocation' }));
 
+  it.each(['changed', 'equal', 'missing', 'pending', 'failed', 'reload failed', 'Japanese'])(
+    'compares only the visible lesson estimate with a confirmed removal (%s)',
+    async (scenario) => {
+      const ja = scenario === 'Japanese';
+      let reads = 0;
+      let writes = 0;
+      let finish: ((value: Response) => void) | undefined;
+      const hidden = scenario === 'missing' ? undefined : scenario === 'equal' ? 0 : 2;
+      mount(
+        async (url, init) => {
+          if (url.includes('?')) return json({ consents: [receipt], nextCursor: null });
+          if (url.endsWith('/impact')) {
+            if (++reads === 2) {
+              if (scenario === 'pending')
+                return new Promise<Response>((resolve) => {
+                  finish = resolve;
+                });
+              if (scenario === 'failed') return json({}, 503);
+            }
+            return json({
+              enrollmentId: target,
+              conversions: 7,
+              approvedLessons: reads === 1 ? 4 : 0,
+            });
+          }
+          if (init?.method === 'POST') {
+            writes++;
+            expect(init.body).toBeUndefined();
+            return json({ enrollment: revoked, approvedLessonsHidden: hidden });
+          }
+          if (url.endsWith('/enrollments')) {
+            if (writes && scenario === 'reload failed') return json({}, 503);
+            return json({ enrollments: [writes ? revoked : enrollment, sibling] });
+          }
+          return json({ consent: receipt });
+        },
+        ja ? 'ja' : 'en',
+      );
+      const click = async (name: string) =>
+        userEvent.click(await screen.findByRole('button', { name }));
+      await click(receipt.id);
+      await click(ja ? '登録 ' + target + ' を取り消す' : 'Revoke enrollment ' + target);
+      await click(ja ? '影響を受けるレッスンを確認' : 'Check affected lessons');
+      await click(ja ? 'もう一度確認' : 'Check again');
+      await click(ja ? 'この登録の取り消しを確定' : 'Confirm enrollment revocation');
+      if (finish)
+        await act(async () =>
+          finish?.(json({ enrollmentId: target, conversions: 7, approvedLessons: 9 })),
+        );
+      if (scenario === 'reload failed')
+        await screen.findByText(/could not verify the updated enrollment list/);
+      else
+        await screen.findByRole('button', {
+          name: ja ? '登録 sibling を取り消す' : 'Revoke enrollment sibling',
+        });
+      const status = within(screen.getByText(revokedAt).closest<HTMLElement>('[role="status"]')!);
+      if (hidden === undefined) expect(status.queryByText(/Approved lessons removed/)).toBeNull();
+      else
+        expect(
+          status.getByText(
+            ja
+              ? '家族の一覧から非表示にした承認済み教材 (2)'
+              : 'Approved lessons removed from the family list (' + hidden + ')',
+          ),
+        ).toBeVisible();
+      if (ja || scenario === 'changed' || scenario === 'reload failed')
+        expect(status.getByText(ja ? '直前の見込みは0件' : 'Last estimate 0')).toBeVisible();
+      else expect(screen.queryByText(/^Last estimate/)).toBeNull();
+      expect([reads, writes]).toEqual([2, 1]);
+    },
+  );
+
   it.each(['Revoke', 'Delete'])(
     'checks one enrollment before %s and clears the counts on refresh or cancellation',
     async (action) => {
@@ -2384,51 +2456,64 @@ describe('delete a linked enrollment', () => {
     expect(screen.queryByText(id)).toBeNull();
   });
 
-  it('can cancel on a withdrawn receipt and retry a cleanup failure for the selected enrollment only', async () => {
-    let writes = 0;
-    mount(async (url, init) => {
-      const withdrawn = { ...receipt, revokedAt: receipt.grantedAt };
-      if (url.includes('?')) return json({ consents: [withdrawn], nextCursor: null });
-      if (init?.method === 'POST') {
-        expect(url).toBe('/api/v1/enrollments/' + encodeURIComponent(id) + '/delete');
-        expect(init.body).toBeUndefined();
-        expect(init.headers).toMatchObject({
-          'x-family-id': 'family',
-          'x-guardian-id': 'guardian',
-        });
-        writes++;
-        return writes === 1
-          ? json({ error: 'artifact_cleanup_failed' }, 503)
-          : json({ enrollment: deleted });
+  it.each([false, true])(
+    'compares a deletion but never reuses the estimate on a cleanup retry (%s)',
+    async (retryNeeded) => {
+      let writes = 0;
+      mount(async (url, init) => {
+        const withdrawn = { ...receipt, revokedAt: receipt.grantedAt };
+        if (url.includes('?')) return json({ consents: [withdrawn], nextCursor: null });
+        if (init?.method === 'POST') {
+          expect(url).toBe('/api/v1/enrollments/' + encodeURIComponent(id) + '/delete');
+          expect(init.body).toBeUndefined();
+          expect(init.headers).toMatchObject({
+            'x-family-id': 'family',
+            'x-guardian-id': 'guardian',
+          });
+          writes++;
+          return retryNeeded && writes === 1
+            ? json({ error: 'artifact_cleanup_failed' }, 503)
+            : json({ enrollment: deleted, approvedLessonsHidden: 0 });
+        }
+        if (url.endsWith('/impact'))
+          return json({ enrollmentId: id, conversions: 0, approvedLessons: 3 });
+        if (url.endsWith('/enrollments'))
+          return json({
+            enrollments: [
+              writes < (retryNeeded ? 2 : 1) ? { id, status: 'revoked' } : deleted,
+              { ...sibling, status: 'revoked' },
+            ],
+          });
+        return json({ consent: withdrawn });
+      });
+      await open();
+      const cancel = screen.getByRole('button', { name: 'Cancel' });
+      expect(cancel).toHaveFocus();
+      await userEvent.click(cancel);
+      expect(await remove()).toHaveFocus();
+      expect(writes).toBe(0);
+      await userEvent.click(await remove());
+      await userEvent.click(screen.getByRole('button', { name: 'Check affected lessons' }));
+      await confirm();
+      if (retryNeeded) {
+        expect(await screen.findByRole('alert')).toHaveTextContent('cleanup');
+        expect(screen.queryByText(deletedAt)).toBeNull();
+        expect(writes).toBe(1);
+        const retry = screen.getByRole('button', { name: 'Retry cleanup for ' + id });
+        expect(retry).toHaveAccessibleDescription('Enrollment type · Unknown');
+        await userEvent.click(retry);
       }
-      if (url.endsWith('/enrollments'))
-        return json({
-          enrollments: [
-            writes < 2 ? { id, status: 'revoked' } : deleted,
-            { ...sibling, status: 'revoked' },
-          ],
-        });
-      return json({ consent: withdrawn });
-    });
-    await open();
-    const cancel = screen.getByRole('button', { name: 'Cancel' });
-    expect(cancel).toHaveFocus();
-    await userEvent.click(cancel);
-    expect(await remove()).toHaveFocus();
-    expect(writes).toBe(0);
-    await userEvent.click(await remove());
-    await confirm();
-    expect(await screen.findByRole('alert')).toHaveTextContent('cleanup');
-    expect(screen.queryByText(deletedAt)).toBeNull();
-    expect(writes).toBe(1);
-    const retry = screen.getByRole('button', { name: 'Retry cleanup for ' + id });
-    expect(retry).toHaveAccessibleDescription('Enrollment type · Unknown');
-    await userEvent.click(retry);
-    expect((await screen.findByText(deletedAt)).closest('[role="status"]')).toHaveFocus();
-    expect(await screen.findByRole('button', { name: 'Delete enrollment sibling' })).toBeVisible();
-    expect(screen.queryByRole('button', { name: 'Delete enrollment ' + id })).toBeNull();
-    expect(writes).toBe(2);
-  });
+      expect((await screen.findByText(deletedAt)).closest('[role="status"]')).toHaveFocus();
+      expect(
+        await screen.findByRole('button', { name: 'Delete enrollment sibling' }),
+      ).toBeVisible();
+      expect(screen.queryByRole('button', { name: 'Delete enrollment ' + id })).toBeNull();
+      expect(screen.getByText('Approved lessons removed from the family list (0)')).toBeVisible();
+      if (retryNeeded) expect(screen.queryByText(/^Last estimate/)).toBeNull();
+      else expect(screen.getByText('Last estimate 3')).toBeVisible();
+      expect(writes).toBe(retryNeeded ? 2 : 1);
+    },
+  );
 
   it.each(['lost response', 'wrong id', 'wrong status', 'invalid time'])(
     'recovers a %s by reading the original deletion time without another write',
