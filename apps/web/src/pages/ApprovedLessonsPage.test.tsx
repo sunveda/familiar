@@ -1264,6 +1264,7 @@ it('keeps an exact pair through a decision return and refuses a replacement on r
   expect(screen.queryByText(/Comparing with/)).toBeNull();
   expect(screen.getByText('older')).toBeVisible();
   expect(screen.queryByText(/Showing the two selected/)).toBeNull();
+  expect(screen.queryByLabelText('Compare with another approval')).toBeNull();
   await clickButton('Clear pair selection');
   expect(screen.queryByText(/The second approval is missing/)).toBeNull();
   expect(reads).toBe(3);
@@ -1421,10 +1422,22 @@ it('steps around the fixed approval in catalog order without wrapping or reading
   await clickButton('Search all approved lessons');
   await clickButton('Compare approvals for the source of older');
   expect(screen.queryByText('Next match')).toBeNull();
-  await clickButton('Compare recent with the starting approval');
+  const picker = screen.getByLabelText('Compare with another approval');
+  expect(
+    within(picker)
+      .getAllByRole('option')
+      .map((option) => option.textContent),
+  ).toEqual([
+    'Choose a job and approval time',
+    'recent · ' + newest.approvedAt,
+    'first · ' + first.approvedAt,
+  ]);
+  await userEvent.selectOptions(picker, 'recent');
+  expect(picker).toHaveFocus();
   await clickButton('Previous match');
   expect(screen.getByText('Comparing with recent (1 of 2 other approvals)')).toBeVisible();
   await clickButton('Next match');
+  expect(picker).toHaveValue('first');
   expect(screen.getByText('Next match')).toHaveFocus();
   expect(screen.getByText('Next match')).toHaveAttribute('aria-disabled', 'true');
   await userEvent.keyboard('{Enter}');
@@ -1433,6 +1446,9 @@ it('steps around the fixed approval in catalog order without wrapping or reading
   expect(screen.queryByText('recent')).toBeNull();
   expect(screen.queryByText('other')).toBeNull();
   await userEvent.selectOptions(screen.getByLabelText('Language'), 'ja');
+  await clickButton('前の比較対象');
+  await userEvent.selectOptions(screen.getByLabelText('比較する承認を選択'), 'first');
+  expect(screen.getByText('比較対象のジョブ first（他の承認2件中2件目）')).toBeVisible();
   await clickButton('前の比較対象');
   expect(screen.getByText('比較対象のジョブ recent（他の承認2件中1件目）')).toBeVisible();
   expect(screen.queryByText('first')).toBeNull();
@@ -1519,6 +1535,15 @@ it.each([
   expect(document.body.textContent).not.toMatch(
     /private-|Same enrollment|Requested by the same guardian|You requested|Go to my request/,
   );
+});
+
+it('clears a verified comparison when choosing a different partner directly', async () => {
+  const calls = await openPair(async (lesson) => comparisonDecision(lesson), true);
+  await screen.findByText(/Same enrollment/);
+  await userEvent.selectOptions(screen.getByLabelText('Compare with another approval'), 'first');
+  expect(screen.queryByText(/Same enrollment/)).toBeNull();
+  expect(screen.getByText('Compare enrollment and requester')).toBeVisible();
+  expect(calls).toHaveLength(4);
 });
 
 it('ignores a late decision from the previous pair even when selected again', async () => {
