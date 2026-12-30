@@ -31,6 +31,8 @@ Repo: https://github.com/sunveda/familiar
 
 ## Current status (2026-12-31)
 
+- After [#297](https://github.com/sunveda/familiar/pull/297), guardians can [filter linked enrollments by warning](web-client.md#review-linked-enrollment-warnings). Counts overlap by reason. Withdrawal and cleanup permissions are unchanged.
+
 - After [#296](https://github.com/sunveda/familiar/pull/296), guardians can filter a current receipt by displayed enrollment status. Active and pending counts exclude unverified records. Withdrawal still covers the entire receipt.
 
 - After [#295](https://github.com/sunveda/familiar/pull/295), guardians can compare affected enrollment types before withdrawing consent in the local demo. Counts are advisory. Withdrawal still checks current records independently.
