@@ -3156,6 +3156,32 @@ describe('past approvals against the full catalog', () => {
     },
   );
 
+  it.each([false, true])(
+    'respects focus while the return catalog is pending (moved %s)',
+    async (moved) => {
+      let resolve!: (response: Response) => void;
+      const pending = new Promise<Response>((done) => {
+        resolve = done;
+      });
+      let reads = 0;
+      const calls = await history(async () => (++reads === 1 ? catalog([lesson]) : pending));
+      await select('absent');
+      await userEvent.click(await button(omitted.id));
+      await userEvent.click(await button('Back to past decisions'));
+      expect(screen.getByLabelText('Show jobs')).toHaveFocus();
+      expect(screen.queryByRole('button', { name: omitted.id })).toBeNull();
+      const alternate = screen.getByLabelText('Review decision');
+      if (moved) alternate.focus();
+      await act(async () => {
+        resolve(catalog([lesson]));
+      });
+      const match = await button(omitted.id);
+      expect(moved ? alternate : match).toHaveFocus();
+      expect(calls).toHaveLength(6);
+      expect(reads).toBe(2);
+    },
+  );
+
   it('rechecks the listing on return from a decision and restores keyboard focus', async () => {
     const calls = await history(async () => catalog([lesson]));
     await select('absent');

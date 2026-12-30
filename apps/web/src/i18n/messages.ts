@@ -464,6 +464,12 @@ export const en = {
   'home.clear': 'Hide summary',
   'home.suspended':
     'Family activity is suspended. Preparation and approval are paused. Approved lessons are hidden. You can still reject a review, cancel queued work, withdraw consent or remove an enrollment.',
+  'home.newSuspension': 'The previous check did not report a suspension.',
+  'home.checkAccess':
+    'The previous check reported a suspension. The latest check did not. Open a list to check which actions are available now.',
+  'home.pauseComparison': 'Family suspension ({before} → {after})',
+  'home.pauseReported': 'reported',
+  'home.pauseNotReported': 'not reported',
   'home.received': 'Received on this device',
   'home.compareChecks': 'Compare the last two checks',
   'home.previousTime': 'Previous summary received',
@@ -1169,6 +1175,12 @@ export const ja: Record<MessageKey, string> = {
   'home.clear': '進捗表示を閉じる',
   'home.suspended':
     '家族の利用は一時停止中です。教材の準備と承認はできません。承認済み教材は非表示です。レビューの却下、待機中の処理のキャンセル、同意の撤回、登録の削除は引き続き可能です。',
+  'home.newSuspension': '前回の確認では一時停止の通知はありませんでした。',
+  'home.checkAccess':
+    '前回は一時停止の通知がありましたが、今回はありません。一覧を開いて現在利用できる操作を確認してください。',
+  'home.pauseComparison': '家族の利用の一時停止（{before} → {after}）',
+  'home.pauseReported': '通知あり',
+  'home.pauseNotReported': '通知なし',
   'home.received': 'この端末での受信日時',
   'home.compareChecks': '直近2回の確認結果を比較',
   'home.previousTime': '前回の受信日時',

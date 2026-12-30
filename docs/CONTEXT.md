@@ -31,6 +31,8 @@ Repo: https://github.com/sunveda/familiar
 
 ## Current status (2026-12-30)
 
+- After [#239](https://github.com/sunveda/familiar/pull/239), [family progress](web-client.md#check-family-review-progress) compares suspension notices separately from counts. A missing notice never grants permission. Returning from a decision restores focus with the refreshed row unless the guardian has moved on.
+
 - After [#238](https://github.com/sunveda/familiar/pull/238), carry the Prettier 3.10.1 update from [#35](https://github.com/sunveda/familiar/pull/35) onto the current workspace lockfile. Keep the existing TypeScript and Node definitions. No runtime or consent changes.
 
 - After [#237](https://github.com/sunveda/familiar/pull/237), [family progress](web-client.md#check-family-review-progress) names which summary lacked the rejection and missing-approval split, including when other totals changed. No additional reads or persistence.

@@ -160,6 +160,11 @@ function FamilyProgress() {
         {typeof state === 'object' && state.current.suspended && (
           <p className="warn">{t('home.suspended')}</p>
         )}
+        {typeof state === 'object' &&
+          previous &&
+          previous.suspended !== state.current.suspended && (
+            <p>{t(state.current.suspended ? 'home.newSuspension' : 'home.checkAccess')}</p>
+          )}
         {changes && (
           <p>
             {changes.length
@@ -209,6 +214,16 @@ function FamilyProgress() {
                     </time>
                   </p>
                   <p>{t('home.order')}</p>
+                  <p>
+                    {t('home.pauseComparison', {
+                      before: t(
+                        state.previous.suspended ? 'home.pauseReported' : 'home.pauseNotReported',
+                      ),
+                      after: t(
+                        state.current.suspended ? 'home.pauseReported' : 'home.pauseNotReported',
+                      ),
+                    })}
+                  </p>
                   <ul>
                     {progressLists.map(([key, label]) => {
                       const before = state.previous?.[key];
