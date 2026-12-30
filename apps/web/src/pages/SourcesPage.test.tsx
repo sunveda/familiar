@@ -600,6 +600,14 @@ describe('lesson sources', () => {
     expect(screen.getByText('Checked 1 of 3 visible receipts.')).toBeVisible();
     expect(reads).toEqual([...writes.slice(0, 2), ...writes.slice(0, 2)]);
     expect(screen.getByText('Original receipt found')).toBeVisible();
+    const receiptButton = (ref: string) =>
+      screen.getByRole('button', { name: 'Find original receipt for ' + ref });
+    await click('Unchecked (2)');
+    expect(receiptButton(jobs[1]!.sourceRef)).toHaveFocus();
+    expect(receiptButton(jobs[1]!.sourceRef)).toHaveAccessibleDescription('Not checked yet');
+    await click('Next with this result');
+    expect(receiptButton(jobs[2]!.sourceRef)).toHaveFocus();
+    expect(reads).toHaveLength(4);
     await click('Resume unchecked receipts (2)');
     await screen.findByText(/Could not verify the next receipt/);
     expect(reads.slice(4)).toEqual([writes[1]]);
@@ -610,12 +618,25 @@ describe('lesson sources', () => {
     expect(screen.getAllByText('Original receipt found')).toHaveLength(2);
     expect(screen.getByText(/No receipt found yet/)).toBeVisible();
     expect(screen.queryByText(/Resume unchecked/)).toBeNull();
+    expect(screen.queryByText('Unchecked (2)')).toBeNull();
+    await click('Found (2)');
+    expect(receiptButton(row.sourceRef)).toHaveFocus();
+    await click('Next with this result');
+    expect(receiptButton(jobs[2]!.sourceRef)).toHaveFocus();
+    await userEvent.click(
+      within(receiptButton(jobs[2]!.sourceRef).closest('li')!).getByText('Back to receipt results'),
+    );
+    expect(screen.getByText('Found (2)')).toHaveFocus();
+    await click('Not found yet (1)');
+    expect(receiptButton(jobs[1]!.sourceRef)).toHaveFocus();
+    expect(reads).toHaveLength(7);
     bad = true;
     await click('Check visible receipts (3)');
     await screen.findByText(/Could not verify the next receipt/);
     expect(reads.slice(7)).toEqual(writes.slice(0, 2));
     fireEvent.change(search, { target: { value: 'lesson-' } });
     expect(screen.queryByText(/Resume unchecked/)).toBeNull();
+    expect(screen.queryByRole('group', { name: 'Receipt results' })).toBeNull();
     expect(screen.queryByText('Original receipt found')).toBeNull();
     expect(draft).toHaveValue('library:keep-me');
     expect(writes).toHaveLength(3);
