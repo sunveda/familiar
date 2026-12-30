@@ -654,6 +654,8 @@ export const en = {
   'review.jumpResults': 'Jump to results ({count} of {total})',
   'review.dateCounts':
     'In this UTC range · Requested {requested} · Updated {updated} · In both lists {both}',
+  'review.jumpRequests': 'Jump to request-only jobs ({count})',
+  'review.jumpUpdates': 'Jump to update-only jobs ({count})',
   'review.firstDifference': 'Jump to jobs only in this list ({count})',
   'review.nextDifference': 'Next job only in this list ({position} of {count})',
   'review.backDates': 'Back to date comparison',
@@ -1456,6 +1458,8 @@ export const ja: Record<MessageKey, string> = {
   'review.jumpResults': '結果に移動（全{total}件中{count}件）',
   'review.dateCounts':
     'この期間内（UTC）に依頼 {requested}件 · 更新 {updated}件 · 両方に該当 {both}件',
+  'review.jumpRequests': '依頼日時の一覧だけのジョブに移動（{count}件）',
+  'review.jumpUpdates': '最終更新日時の一覧だけのジョブに移動（{count}件）',
   'review.firstDifference': 'この一覧だけのジョブに移動（{count}件）',
   'review.nextDifference': 'この一覧だけの次のジョブへ（全{count}件中{position}件目）',
   'review.backDates': '日時の比較に戻る',

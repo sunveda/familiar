@@ -31,6 +31,8 @@ Repo: https://github.com/sunveda/familiar
 
 ## Current status (2026-12-30)
 
+- After [#268](https://github.com/sunveda/familiar/pull/268), a [date comparison](web-client.md#find-jobs-for-one-source-or-enrollment) can jump directly to the first job unique to the other list even when the current list is empty. The destination uses its own date ordering and catalog grouping.
+
 - After [#267](https://github.com/sunveda/familiar/pull/267), guardians can jump between [jobs unique to one date list](web-client.md#find-jobs-for-one-source-or-enrollment) in display order. Focus moves without opening details or changing any decision.
 
 - After [#266](https://github.com/sunveda/familiar/pull/266), [review rows](web-client.md#find-jobs-for-one-source-or-enrollment) identify which jobs appear in both date lists and which appear in just one. The same filtered job IDs drive the counts and row labels.
