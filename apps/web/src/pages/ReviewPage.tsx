@@ -1,6 +1,6 @@
 import { reviewSelection, sameJobIdentity } from '../../../../packages/shared/src/review-selection';
 import { observePageVisibility } from './pageVisibility';
-import { DateFields, RecordedTime, utcWindow, type DateRange } from './DateFields';
+import { DateFields, RecordedTime, recordedUtcDay, utcWindow, type DateRange } from './DateFields';
 import { useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   compareNewestFirst,
@@ -162,6 +162,12 @@ function Queue({
   const search = useRef<HTMLInputElement>(null);
   const dateJump = useId();
   const jumpAfterSwitch = useRef(false);
+  const widenedJob = useRef<HTMLElement | null>(null);
+  useLayoutEffect(() => {
+    // The keyed job stays in the list but loses its difference anchor when both dates fit.
+    widenedJob.current?.focus();
+    widenedJob.current = null;
+  }, [dates]);
   useLayoutEffect(() => {
     if (!jumpAfterSwitch.current) return;
     jumpAfterSwitch.current = false;
@@ -604,6 +610,31 @@ function Queue({
         {last
           ? t('review.backDates')
           : t('review.nextDifference', { position: index + 1, count: differences.size })}
+      </button>
+    );
+  }
+  function includeOtherDay(job: GuardianJobView) {
+    const index = differences.get(job.id);
+    if (!index) return null;
+    const position = range.position(job.id, job[otherField]);
+    if (position !== 'before' && position !== 'after') return null;
+    const day = recordedUtcDay(job[otherField]);
+    // Offsets can put a valid local timestamp outside the date picker's year range.
+    if (!/^\d{4}-/.test(day) || day.startsWith('0000-')) return null;
+    const label = t(useUpdated ? 'review.includeRequest' : 'review.includeUpdate', { day });
+    return (
+      <button
+        type="button"
+        aria-label={label + ' · ' + job.id}
+        onClick={() => {
+          returningJob.current = null;
+          widenedJob.current = document.getElementById(dateJump + '-' + index);
+          setDates((current) =>
+            position === 'before' ? { ...current, from: day } : { ...current, through: day },
+          );
+        }}
+      >
+        {label}
       </button>
     );
   }
@@ -1058,6 +1089,7 @@ function Queue({
                 {t('review.enrollment')} · {job.targetEnrollmentId ?? '—'}
               </span>
               {differenceLink(job.id)}
+              {includeOtherDay(job)}
               {sourceMatches(job)}
             </li>
           ))}

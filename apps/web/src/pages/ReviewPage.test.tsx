@@ -558,6 +558,48 @@ describe('guardian review', () => {
     expect(calls).toBe(1);
   });
 
+  it('widens one UTC boundary to the other job day without changing the list or opening a job', async () => {
+    const sample = { ...job, status: 'cancelled', previewReady: false };
+    const jobs = [
+      { ...sample, id: 'early', createdAt: '2026-11-28T00:01:00+09:00' },
+      { ...sample, id: 'late', updatedAt: '2026-11-28T21:15:00-05:00' },
+      { ...sample, id: 'different', requestedByGuardianId: 'other' },
+    ];
+    let calls = 0;
+    mount(async (url) => {
+      if (url === pendingPath) return json({ familyId: 'family', jobs: [], nextCursor: null });
+      if (url !== queuePath) throw Error(url);
+      calls++;
+      return json({ familyId: 'family', jobs });
+    });
+    await userEvent.selectOptions(screen.getByLabelText('Show jobs'), 'stopped');
+    await screen.findByRole('button', { name: 'early' });
+    await userEvent.selectOptions(
+      screen.getByLabelText('Exact requesting guardian ID'),
+      'guardian',
+    );
+    const button = (name: string) => screen.getByRole('button', { name });
+    for (const field of ['Updated from (UTC)', 'Updated through (UTC)'])
+      fireEvent.change(screen.getByLabelText(field), { target: { value: '2026-11-28' } });
+    const extend = 'Include request day (UTC) · 2026-11-27 · early';
+    button(extend).focus();
+    await userEvent.keyboard('{Enter}');
+    expect(button('early')).toHaveFocus();
+    expect(screen.getByLabelText('Updated from (UTC)')).toHaveValue('2026-11-27');
+    expect(screen.getByLabelText('Updated through (UTC)')).toHaveValue('2026-11-28');
+    expect(screen.queryByRole('button', { name: extend })).toBeNull();
+    await userEvent.click(button('Show jobs by request time'));
+    await userEvent.click(button('Include update day (UTC) · 2026-11-29 · late'));
+    expect(button('late')).toHaveFocus();
+    expect(screen.getByLabelText('Requested from (UTC)')).toHaveValue('2026-11-27');
+    expect(screen.getByLabelText('Requested through (UTC)')).toHaveValue('2026-11-29');
+    expect(screen.getByLabelText('Exact requesting guardian ID')).toHaveValue('guardian');
+    expect(screen.queryByRole('button', { name: 'different' })).toBeNull();
+    expect(screen.getAllByText('In both lists')).toHaveLength(2);
+    expect(screen.queryByRole('button', { name: /Include (request|update) day/ })).toBeNull();
+    expect(calls).toBe(1);
+  });
+
   it('distinguishes equal date counts with different jobs after reason and requester filters', async () => {
     const sample = {
       ...job,
@@ -3854,6 +3896,7 @@ describe('past approvals against the full catalog', () => {
       'Only in status update results ' + reason,
     );
     expect(screen.getByText(reason)).toBeVisible();
+    expect(screen.queryByRole('button', { name: /Include request day/ })).toBeNull();
     expect(screen.queryByText(/before the first UTC day/)).toBeNull();
     expect(screen.getByText('Only in status update results')).toBeVisible();
     expect(screen.getByText(summary)).toBeVisible();
