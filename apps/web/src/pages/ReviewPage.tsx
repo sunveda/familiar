@@ -149,6 +149,7 @@ function Queue({
           ? 'ready'
           : 'all',
   );
+  const [differencesOnly, setDifferencesOnly] = useState(false);
   const [dateBasis, setDateBasis] = useState<'createdAt' | 'updatedAt' | null>(null);
   const [sortOrder, setSortOrder] = useState<'listed' | 'oldest' | 'newest'>('listed');
   const [searchPending, setSearchPending] = useState(false);
@@ -399,8 +400,27 @@ function Queue({
     };
   }
   const guardian = settings.guardianId.trim();
-  const { visible, otherCount, bothCount, unlistedCount, unlistedBySource, otherBySource } =
-    groupFor(requester);
+  const {
+    visible: dateMatches,
+    otherCount,
+    bothCount,
+    unlistedCount,
+    unlistedBySource,
+    otherBySource,
+  } = groupFor(requester);
+  const otherField = useUpdated ? 'createdAt' : 'updatedAt';
+  function otherDateResults(owner: string) {
+    if (!range.active || range.invalid || error || !dateMatches) return null;
+    // Recompute source groups for each range. A source can have both a listed
+    // and an absent approval by request date but only one by update date.
+    const other = groupFor(owner, inRange(otherField)).visible;
+    return other ? new Map(other.map((job) => [job.id, job])) : null;
+  }
+  const otherJobs = otherDateResults(requester);
+  function rowsForDate(rows: typeof dateMatches, other: typeof otherJobs) {
+    return differencesOnly && other ? rows?.filter((job) => !other.has(job.id)) : rows;
+  }
+  const visible = rowsForDate(dateMatches, otherJobs);
   // Both identifiers must match. Count only the current filtered family results.
   type Counts = { total: number; approved: number; rejected: number };
   const pairs = new Map<string, Map<string, Counts>>();
@@ -419,6 +439,7 @@ function Queue({
     }
   }
   function focusSource(reference: string) {
+    if (checked) setDifferencesOnly(false);
     returningJob.current = null;
     setSource(reference);
     results.current?.focus();
@@ -472,7 +493,13 @@ function Queue({
       </button>
     );
   }
-  const mine = guardian === requester ? visible : groupFor(guardian).visible;
+  const mine =
+    guardian === requester
+      ? visible
+      : rowsForDate(
+          groupFor(guardian).visible,
+          differencesOnly ? otherDateResults(guardian) : null,
+        );
   if (selected !== null) {
     // Keep follow-up navigation inside the visible page or filtered queue.
     const index = visible?.findIndex((job) => job.id === selected) ?? -1;
@@ -547,6 +574,7 @@ function Queue({
     (cause.status === 0 || [408, 429, 500, 502, 503, 504].includes(cause.status));
   const nextCursor = page?.nextCursor;
   function resetHistoryFilters() {
+    setDifferencesOnly(false);
     returningJob.current = null;
     setJobSearch('');
     setReasonFilter('all');
@@ -604,15 +632,6 @@ function Queue({
     !paged && !error && !range.invalid && visible && (visible.length || otherCount) && candidates
       ? { count: visible.length, total: candidates.length }
       : null;
-  const otherField = useUpdated ? 'createdAt' : 'updatedAt';
-  function otherDateResults() {
-    if (!range.active || range.invalid || error || !visible) return null;
-    // Recompute source groups for each range. A source can have both a listed
-    // and an absent approval by request date but only one by update date.
-    const other = groupFor(requester, inRange(otherField)).visible;
-    return other ? new Map(other.map((job) => [job.id, job])) : null;
-  }
-  const otherJobs = otherDateResults();
   const findJob = t(useUpdated ? 'review.findRequest' : 'review.findUpdate');
   // Number only the differences in the current display order. Use local
   // positions for focus targets so job IDs never become DOM selectors.
@@ -663,6 +682,7 @@ function Queue({
     );
   }
   function widen(target: DateRange, index?: number) {
+    setDifferencesOnly(false);
     returningJob.current = null;
     if (index) refocusJob.current = document.getElementById(dateJump + '-' + index);
     else dateChoice.current?.focus();
@@ -769,18 +789,31 @@ function Queue({
     );
   }
   function compareDates() {
-    if (!otherJobs || !visible) return null;
-    const both = visible.length - differences.size;
+    if (!otherJobs || !dateMatches) return null;
+    const both = dateMatches.length - differences.size;
     const onlyOther = otherJobs.size - both;
     return (
       <>
         <p aria-live="polite" aria-atomic="true">
           {t('review.dateCounts', {
-            requested: useUpdated ? otherJobs.size : visible.length,
-            updated: useUpdated ? visible.length : otherJobs.size,
+            requested: useUpdated ? otherJobs.size : dateMatches.length,
+            updated: useUpdated ? dateMatches.length : otherJobs.size,
             both,
           })}
         </p>
+        {(both > 0 || differencesOnly) && (
+          <label className="approval-filter">
+            <input
+              type="checkbox"
+              checked={differencesOnly}
+              onChange={(event) => {
+                returningJob.current = null;
+                setDifferencesOnly(event.target.checked);
+              }}
+            />
+            {t('review.onlyDifferences')}
+          </label>
+        )}
         <p className="row">
           <button
             type="button"
@@ -1094,6 +1127,7 @@ function Queue({
             returningJob.current = null;
             setOriginalDates(undefined);
             setDates((current) => ({ ...current, ...fields }));
+            setDifferencesOnly(false);
           }}
         />
       )}
@@ -1105,6 +1139,7 @@ function Queue({
             onClick={() => {
               returningJob.current = null;
               setDates(originalDates);
+              setDifferencesOnly(false);
               setOriginalDates(undefined);
               dateChoice.current?.focus();
             }}
@@ -1193,7 +1228,12 @@ function Queue({
         </p>
       ) : !visible ? (
         <p role="status">{t('review.loading')}</p>
-      ) : range.invalid ? null : !visible.length ? (
+      ) : range.invalid ? null : differencesOnly &&
+        otherJobs &&
+        !visible.length &&
+        dateMatches?.length ? (
+        <p role="status">{t('review.allShared')}</p>
+      ) : !visible.length ? (
         <p role="status">{t(emptyLabel())}</p>
       ) : (
         <ul className="review-list">
