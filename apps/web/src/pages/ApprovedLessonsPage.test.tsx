@@ -1017,6 +1017,52 @@ it('retains an exact filter if its source disappears and resets all filters loca
   expect(calls).toEqual([endpoint(familyId), allLessons, allLessons]);
 });
 
+it('keeps the oldest matching approval per exact source, retaining the lowest ID on a tie', async () => {
+  const sourceRef = newest.sourceRef;
+  const first = { sourceRef, jobId: 'first', approvedAt: '2026-11-29T08:00:00.000001Z' };
+  const tie = { sourceRef, jobId: 'tie', approvedAt: '2026-11-29T17:00:00.000001+09:00' };
+  const between = { sourceRef, jobId: 'between', approvedAt: '2026-11-29T08:00:00.000002Z' };
+  const similar = {
+    sourceRef: 'library:Math',
+    jobId: 'similar',
+    approvedAt: '2026-11-29T09:00:00Z',
+  };
+  const calls: string[] = [];
+  mount(async (url) => {
+    calls.push(url);
+    if (url === endpoint(familyId)) return response(familyId, [newest]);
+    if (url === allLessons) return catalog([newest, similar, between, first, tie]);
+    throw Error(url);
+  });
+  await clickButton('Approved lessons');
+  const oldest = () => screen.getByRole('radio', { name: 'Oldest match per source' });
+  expect(screen.queryByLabelText('Oldest match per source')).toBeNull();
+  await clickButton('Search all approved lessons');
+  await screen.findByText('Matching lessons: 5 of 5');
+  await userEvent.click(oldest());
+  expect(screen.getByText('Matching lessons: 2 of 5')).toBeVisible();
+  expect(screen.getByText('similar')).toBeVisible();
+  expect(screen.getByText('first')).toBeVisible();
+  for (const id of ['recent', 'between', 'tie']) expect(screen.queryByText(id)).toBeNull();
+  await clickButton('Compare approvals for the source of first');
+  expect(screen.getByText('tie')).toBeVisible();
+  expect(screen.getByText('recent')).toBeVisible();
+  await clickButton('Back to my filters');
+  expect(oldest()).toBeChecked();
+  await userEvent.type(screen.getByRole('searchbox'), 'between');
+  expect(screen.getByText('between')).toBeVisible();
+  await userEvent.clear(screen.getByRole('searchbox'));
+  fireEvent.change(screen.getByLabelText('Approved from (UTC)'), {
+    target: { value: '2026-11-30' },
+  });
+  expect(screen.getByText('recent')).toBeVisible();
+  expect(screen.getByText('Matching lessons: 1 of 5')).toBeVisible();
+  await clickButton('Clear all filters');
+  expect(screen.getByRole('radio', { name: 'All matching approvals' })).toBeChecked();
+  expect(screen.getByText('Matching lessons: 5 of 5')).toBeVisible();
+  expect(calls).toEqual([endpoint(familyId), allLessons]);
+});
+
 it('keeps the newest matching approval per exact source after filtering and restores comparison context', async () => {
   const same = { ...earlier, sourceRef: newest.sourceRef };
   const near = {

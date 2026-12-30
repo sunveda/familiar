@@ -14,7 +14,7 @@ export type CatalogSearch = {
   from: string;
   through: string;
   repeatedOnly: boolean;
-  latestOnly?: boolean;
+  groupBySource?: 'all' | 'newest' | 'oldest';
   exactSource?: string;
   compareApproval?: ApprovedLesson | null;
   compareWith?: ApprovedLesson | null;
