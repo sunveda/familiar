@@ -118,6 +118,12 @@ function JobDayAction({
   );
 }
 
+function utcDayGap(job: GuardianJobView) {
+  // Compare UTC calendar dates, even when midnight falls between two adjacent instants.
+  const day = (timestamp: string) => Math.floor(recordedPosition('', timestamp).utcMinute / 1440);
+  return Math.abs(day(job.updatedAt) - day(job.createdAt));
+}
+
 function Queue({
   client,
   initialJob,
@@ -156,7 +162,7 @@ function Queue({
   const [dayMatch, setDayMatch] = useState<'all' | 'same' | 'different'>('all');
   const [differencesOnly, setDifferencesOnly] = useState(false);
   const [dateBasis, setDateBasis] = useState<'createdAt' | 'updatedAt' | null>(null);
-  const [sortOrder, setSortOrder] = useState<'listed' | 'oldest' | 'newest'>('listed');
+  const [sortOrder, setSortOrder] = useState<'listed' | 'oldest' | 'newest' | 'gap'>('listed');
   const [searchPending, setSearchPending] = useState(false);
   const paged = view === 'pending' && !searchPending;
   const [dates, setDates] = useState<DateRange>({ from: '', through: '' });
@@ -294,8 +300,12 @@ function Queue({
     if (!page || paged || order === 'listed') return page?.jobs;
     const compare = order === 'oldest' ? compareOldestFirst : compareNewestFirst;
     return page.jobs
-      .map((job) => ({ job, position: recordedPosition(job.id, job[timeField]) }))
-      .sort((a, b) => compare(a.position, b.position))
+      .map((job) => ({
+        job,
+        position: recordedPosition(job.id, job[timeField]),
+        gap: order === 'gap' ? utcDayGap(job) : 0,
+      }))
+      .sort((a, b) => b.gap - a.gap || compare(a.position, b.position))
       .map(({ job }) => job);
   }, [page, paged, order, timeField]);
   const query = jobSearch.trim();
@@ -325,7 +335,7 @@ function Queue({
       ? undefined
       : candidates?.filter((job) => {
           if (dayMatch !== 'all') {
-            const same = recordedUtcDay(job.createdAt) === recordedUtcDay(job.updatedAt);
+            const same = utcDayGap(job) === 0;
             if (same !== (dayMatch === 'same')) return false;
           }
           if (queueAction === 'ready' && !canPrepare(job)) return false;
@@ -1075,6 +1085,7 @@ function Queue({
             {!readOnly && <option value="listed">{t('review.asListed')}</option>}
             <option value="oldest">{t('review.oldest')}</option>
             <option value="newest">{t('review.newest')}</option>
+            <option value="gap">{t('review.mostDaysApart')}</option>
           </select>
         </label>
       )}
@@ -1319,10 +1330,17 @@ function Queue({
                   <RecordedTime timestamp={timestamp(job)} />
                 </span>
               )}
-              {!paged && (otherJobs || dayMatch !== 'all') && job.createdAt !== job.updatedAt && (
+              {!paged &&
+                (otherJobs || dayMatch !== 'all' || order === 'gap') &&
+                job.createdAt !== job.updatedAt && (
+                  <span>
+                    {t(useUpdated ? 'review.requested' : 'review.updated')} ·{' '}
+                    <RecordedTime timestamp={job[otherField]} />
+                  </span>
+                )}
+              {!paged && order === 'gap' && (
                 <span>
-                  {t(useUpdated ? 'review.requested' : 'review.updated')} ·{' '}
-                  <RecordedTime timestamp={job[otherField]} />
+                  {t('review.dayGap')} · {utcDayGap(job)}
                 </span>
               )}
               {otherJobs && dateMembership(job)}
