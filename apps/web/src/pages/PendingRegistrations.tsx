@@ -48,6 +48,8 @@ export function PendingRegistrations({
         changes: Map<string, ReturnType<typeof registrationChanges>> | null;
       }
   >('idle');
+  const [query, setQuery] = useState('');
+  const search = useRef<HTMLInputElement>(null);
   const active = useRef(false);
   useLayoutEffect(() => {
     active.current = true;
@@ -83,7 +85,7 @@ export function PendingRegistrations({
   // A reference can have matches in several states. Count it once per option.
   const checked = typeof state === 'object' ? state : null;
   const filter = checked?.filter ?? 'all';
-  const visible =
+  const historyMatches =
     !checked || filter === 'all'
       ? references
       : references.filter((reference) => {
@@ -96,11 +98,28 @@ export function PendingRegistrations({
           }
           return entry[filter] > 0;
         });
+  const term = query.trim().toLowerCase();
+  const visible = term
+    ? historyMatches.filter((reference) => reference.toLowerCase().includes(term))
+    : historyMatches;
   return (
     <>
       <p>{t('sources.lookupHint')}</p>
       <p>{t('sources.checkPendingHint')}</p>
       {syncSearch && <p>{t('sources.checkUpdatesSearch')}</p>}
+      <label>
+        {t('sources.pendingSearch')}
+        <input
+          ref={search}
+          type="search"
+          autoComplete="off"
+          autoCapitalize="none"
+          spellCheck={false}
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+        />
+      </label>
+      <p>{t('sources.pendingSearchHint')}</p>
       <button type="button" aria-disabled={state === 'loading'} onClick={() => void checkAll()}>
         {t('sources.checkAllPending')}
       </button>
@@ -151,10 +170,27 @@ export function PendingRegistrations({
               ))}
             </select>
           </label>
-          <p role="status">
-            {t('sources.pendingVisible', { count: visible.length, total: references.length })}
-          </p>
         </>
+      )}
+      {(checked || term) && (
+        <p role="status">
+          <span>
+            {t('sources.pendingVisible', { count: visible.length, total: references.length })}
+          </span>
+          {visible.length === 0 && ' ' + t('sources.noPendingMatches')}
+        </p>
+      )}
+      {(query || filter !== 'all') && (
+        <button
+          type="button"
+          onClick={() => {
+            setQuery('');
+            if (checked) setState({ ...checked, filter: 'all' });
+            search.current?.focus();
+          }}
+        >
+          {t('sources.clearPendingFilters')}
+        </button>
       )}
       <ul className="review-list">
         {visible.map((reference) => (
