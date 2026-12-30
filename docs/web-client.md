@@ -382,6 +382,8 @@ In **Review**, choose **Stopped conversions** to see failed and cancelled conver
 
 ### Inspect recorded job activity
 
+On small screens, look below each label for the job status, enrollment ID and source reference. Long IDs wrap across lines. Consent receipts and withdrawal counts use the same layout.
+
 Open a job in **Review**, including one in **Past decisions** or **Approved lessons**. Choose **Show job activity** to read the conversion and review events recorded for that job in this family. Each entry shows its event ID, kind and time, in the order the local service recorded it. To try this with the seeded demo, approve or reject `demo-job`, reopen it from **Past decisions**, and inspect the recorded decision.
 
 An empty list means the service has no qualifying events for that job. If the read fails, choose **Retry activity**. An older review service may report that activity is unavailable. **Hide job activity** closes the list. Opening it again reads the current records.

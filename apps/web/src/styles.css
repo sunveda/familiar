@@ -245,15 +245,6 @@ td {
 .review-confirmation time {
   font-variant-numeric: tabular-nums;
 }
-@media (max-width: 600px) {
-  .review-confirmation dl {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 0.2rem;
-  }
-  .review-confirmation dd {
-    margin-bottom: 0.5rem;
-  }
-}
 
 .review-detail .withdrawal-impact {
   grid-template-columns: minmax(0, 1fr) fit-content(40%);
@@ -266,6 +257,22 @@ td {
 .withdrawal-impact small {
   display: block;
   color: #555;
+}
+
+@media (max-width: 600px) {
+  .review-detail dl,
+  .review-detail .withdrawal-impact,
+  .receipt-dates {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.2rem;
+  }
+  .withdrawal-impact dd {
+    text-align: start;
+  }
+  .review-detail dd:not(:last-child),
+  .receipt-dates dd:not(:last-child) {
+    margin-block-end: 0.5rem;
+  }
 }
 
 .enrollment-history > span {

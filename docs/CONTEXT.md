@@ -31,6 +31,8 @@ Repo: https://github.com/sunveda/familiar
 
 ## Current status (2026-12-30)
 
+- After [#241](https://github.com/sunveda/familiar/pull/241), narrow screens stack guardian record values below their labels. This keeps job details, receipt dates and impact counts readable with enlarged text.
+
 - After [#240](https://github.com/sunveda/familiar/pull/240), [job activity](web-client.md#inspect-recorded-job-activity) links a matched decision and a verified later hide to their positions in the loaded history. No extra requests or changes to catalog access.
 
 - After [#239](https://github.com/sunveda/familiar/pull/239), [family progress](web-client.md#check-family-review-progress) compares suspension notices separately from counts. A missing notice never grants permission. Returning from a decision restores focus with the refreshed row unless the guardian has moved on.
