@@ -222,7 +222,18 @@ export function PendingRegistrations({
             </p>
           )}
           {receipts.snapshot?.state === 'stopped' && (
-            <p role="alert">{t('sources.receiptsStopped')}</p>
+            <>
+              <p role="alert">{t('sources.receiptsStopped')}</p>
+              <button
+                type="button"
+                disabled={state === 'loading'}
+                onClick={() => void receipts.check(visible, 'resume')}
+              >
+                {t('sources.resumeReceipts', {
+                  count: visible.length - receipts.snapshot.results.size,
+                })}
+              </button>
+            </>
           )}
         </>
       )}

@@ -165,6 +165,7 @@ export const en = {
   'sources.checkReceiptsHint':
     'Check each visible retry key once, in order. This sends no lesson references and never retries registration. Open a receipt individually to confirm it.',
   'sources.checkReceipts': 'Check visible receipts ({count})',
+  'sources.resumeReceipts': 'Resume unchecked receipts ({count})',
   'sources.stopReceipts': 'Stop checking and clear results',
   'sources.receiptsChecked': 'Checked {count} of {total} visible receipts.',
   'sources.receiptsStopped':
@@ -844,6 +845,7 @@ export const ja: Record<MessageKey, string> = {
   'sources.checkReceiptsHint':
     '表示中の項目を再試行キーで上から順に1回ずつ照合します。教材の参照先は送信せず、再登録もしません。登録を確定するには、元の登録結果を個別に開いてください。',
   'sources.checkReceipts': '表示中の登録結果を照合（{count}件）',
+  'sources.resumeReceipts': '未照合の登録結果から再開（{count}件）',
   'sources.stopReceipts': '照合を中止して結果を消去',
   'sources.receiptsChecked': '表示中の{total}件のうち{count}件を照合しました。',
   'sources.receiptsStopped':
