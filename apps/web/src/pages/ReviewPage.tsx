@@ -330,13 +330,20 @@ function Queue({
   const { visible, otherCount, bothCount, unlistedCount, unlistedBySource, otherBySource } =
     groupFor(requester);
   // Both identifiers must match. Count only the current filtered family results.
-  const stops = new Map<string, Map<string, number>>();
-  if (view === 'stopped' && !(source && enrollment)) {
-    for (const { sourceRef, targetEnrollmentId } of visible ?? []) {
+  type Counts = { total: number; approved: number; rejected: number };
+  const pairs = new Map<string, Map<string, Counts>>();
+  if (
+    (view === 'stopped' || (view === 'decided' && outcome === 'all')) &&
+    !(source && enrollment)
+  ) {
+    for (const { sourceRef, targetEnrollmentId, status } of visible ?? []) {
       if (!sourceRef || !targetEnrollmentId) continue;
-      const counts = stops.get(sourceRef) ?? new Map<string, number>();
-      counts.set(targetEnrollmentId, (counts.get(targetEnrollmentId) ?? 0) + 1);
-      stops.set(sourceRef, counts);
+      const targets = pairs.get(sourceRef) ?? new Map<string, Counts>();
+      const counts = targets.get(targetEnrollmentId) ?? { total: 0, approved: 0, rejected: 0 };
+      counts.total++;
+      if (status === 'approved' || status === 'rejected') counts[status]++;
+      targets.set(targetEnrollmentId, counts);
+      pairs.set(sourceRef, targets);
     }
   }
   function focusSource(reference: string) {
@@ -352,10 +359,13 @@ function Queue({
     const ref = job.sourceRef;
     if (!ref) return null;
     const target = job.targetEnrollmentId;
-    if (view === 'stopped' && target) {
-      const count = stops.get(ref)?.get(target);
-      if (!count || count < 2) return null;
-      const label = t('review.compareStops', { count });
+    const counts = target && pairs.get(ref)?.get(target);
+    if (target && counts && counts.total > 1) {
+      if (view === 'decided' && (!counts.approved || !counts.rejected)) return null;
+      const label =
+        view === 'stopped'
+          ? t('review.compareStops', { count: counts.total })
+          : t('review.compareDecisions', { approved: counts.approved, rejected: counts.rejected });
       return (
         <button
           type="button"

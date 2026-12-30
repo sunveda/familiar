@@ -562,6 +562,65 @@ describe('guardian review', () => {
   });
 
   it.each(['en', 'ja'] as const)(
+    'compares only mixed decisions for an exact pair in the filtered family list (%s)',
+    async (locale) => {
+      const en = locale === 'en';
+      const yes = { ...job, previewReady: false, status: 'approved' };
+      const no = { ...yes, status: 'rejected' };
+      const jobs = [
+        { ...yes, id: 'a' },
+        { ...no, id: 'b' },
+        { ...yes, id: 'extra', requestedByGuardianId: 'guardian-2' },
+        { ...no, id: 'other-source', sourceRef: job.sourceRef + '2' },
+        { ...no, id: 'other-enrollment', targetEnrollmentId: 'enrollment-10' },
+        { ...yes, id: 'missing', sourceRef: null },
+        { ...no, id: 'missing-too', sourceRef: null },
+      ];
+      let reads = 0;
+      mount(async (url, init) => {
+        expect(init?.method).toBe('GET');
+        if (url === pendingPath) return json({ familyId: 'family', jobs: [], nextCursor: null });
+        if (url !== queuePath) throw Error(url);
+        reads++;
+        return json({ familyId: 'family', jobs });
+      }, locale);
+      await userEvent.selectOptions(screen.getByRole('combobox'), 'decided');
+      await screen.findByRole('button', { name: 'a' });
+      const compare = (n: number) =>
+        screen.getByRole('button', {
+          name: en
+            ? `Compare decisions for this source and enrollment (${n} approved, 1 rejected) · a`
+            : `同じ参照元・登録IDの判断を比較（承認${n}件、却下1件） · a`,
+        });
+      const buttons = () =>
+        screen.queryAllByRole('button', { name: /Compare decisions|判断を比較/ });
+      expect(buttons()).toHaveLength(3);
+      expect(compare(2)).toBeVisible();
+      const decision = screen.getByLabelText(en ? 'Review decision' : '審査結果');
+      await userEvent.selectOptions(decision, 'approved');
+      expect(buttons()).toHaveLength(0);
+      await userEvent.selectOptions(decision, 'all');
+      await userEvent.selectOptions(
+        screen.getByLabelText(
+          en ? 'Exact requesting guardian ID' : '依頼した保護者のID（完全一致）',
+        ),
+        'guardian',
+      );
+      expect(buttons()).toHaveLength(2);
+      await userEvent.click(compare(1));
+      expect(document.activeElement?.tagName).toBe('H3');
+      expect(buttons()).toHaveLength(0);
+      expect(screen.getAllByRole('listitem')).toHaveLength(2);
+      expect(screen.getByRole('button', { name: 'b' })).toBeVisible();
+      await userEvent.click(
+        screen.getByRole('button', { name: en ? 'Clear all filters' : '絞り込みをすべて解除' }),
+      );
+      expect(compare(2)).toBeVisible();
+      expect(reads).toBe(1);
+    },
+  );
+
+  it.each(['en', 'ja'] as const)(
     'compares repeated stopped jobs within both exact identifiers (%s)',
     async (locale) => {
       const en = locale === 'en';

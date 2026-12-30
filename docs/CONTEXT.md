@@ -31,6 +31,8 @@ Repo: https://github.com/sunveda/familiar
 
 ## Current status (2026-12-30)
 
+- After [#260](https://github.com/sunveda/familiar/pull/260), [past decisions](web-client.md) can show approvals and rejections together for one source and enrollment in the filtered family history.
+
 - After [#259](https://github.com/sunveda/familiar/pull/259), [review history](web-client.md) can switch between decisions and stopped conversions for the same source and enrollment, preserving requester and dates.
 
 - After [#258](https://github.com/sunveda/familiar/pull/258), [stopped conversion history](web-client.md) can compare repeated stops for the same source and enrollment within the filtered family list.
