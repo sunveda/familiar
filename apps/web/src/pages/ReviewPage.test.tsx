@@ -541,6 +541,9 @@ describe('guardian review', () => {
     expect(unique).toBeChecked();
     await userEvent.click(unique);
     expect(button('shared')).toBeVisible();
+    expect(
+      screen.queryByRole('button', { name: /Continue with (request|update)-only/ }),
+    ).toBeNull();
     const first = button('Jump to jobs only in this list (2)');
     first.focus();
     await userEvent.keyboard('{Enter}');
@@ -905,6 +908,24 @@ describe('guardian review', () => {
       'Only in request results Updated after the last UTC day.',
     );
     expect(row('shared').queryByText(/UTC day/)).toBeNull();
+    expect(row('shared').queryByRole('button', { name: /Continue with/ })).toBeNull();
+    const forward = row('request-only').getByRole('button', {
+      name: 'Continue with update-only jobs (1)',
+    });
+    forward.focus();
+    await userEvent.keyboard('{Enter}');
+    expect(screen.getByRole('button', { name: 'update-only' })).toHaveFocus();
+    expect(screen.getByText(summary)).toBeVisible();
+    const unique = screen.getByRole('checkbox', {
+      name: 'Show only jobs unique to this date list',
+    });
+    await userEvent.click(unique);
+    row('update-only').getByRole('button', { name: 'Continue with request-only jobs (1)' }).focus();
+    await userEvent.keyboard('{Enter}');
+    expect(screen.getByRole('button', { name: 'request-only' })).toHaveFocus();
+    expect(unique).toBeChecked();
+    expect(screen.queryByRole('button', { name: 'shared' })).toBeNull();
+    await userEvent.click(unique);
     await userEvent.click(screen.getByRole('button', { name: 'Jump to update-only jobs (1)' }));
     expect(screen.getByRole('button', { name: 'update-only' })).toHaveFocus();
     await userEvent.click(screen.getByRole('button', { name: 'Jump to request-only jobs (1)' }));
