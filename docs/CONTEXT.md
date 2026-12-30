@@ -31,6 +31,8 @@ Repo: https://github.com/sunveda/familiar
 
 ## Current status (2026-12-30)
 
+- After [#254](https://github.com/sunveda/familiar/pull/254), guardians can [compare enrollment removal results](web-client.md#revoke-one-enrollment) with the last visible lesson estimate. A cleanup retry discards the earlier estimate.
+
 - After [#253](https://github.com/sunveda/familiar/pull/253), guardians can hide empty lists on [Home](web-client.md). Unknown counts remain accessible. The changed-count view still includes newly empty lists.
 
 - After [#252](https://github.com/sunveda/familiar/pull/252), [job activity](web-client.md#inspect-recorded-job-activity) points out adjacent records with equal or decreasing times. Receipt checks and API order stay unchanged.

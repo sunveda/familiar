@@ -735,7 +735,7 @@ function ReceiptResults({
             id: completed.id,
           })}{' '}
           {completed.at && <time dateTime={completed.at}>{completed.at}</time>}{' '}
-          <HiddenLessonCount count={completed.approvedLessonsHidden} />
+          <HiddenLessonCount confirmation={completed} />
         </p>
       )}
       {startedId && <p role="status">{t('consent.enrollmentReturned', { id: startedId })}</p>}
