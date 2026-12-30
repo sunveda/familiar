@@ -1,5 +1,5 @@
 import { saveSettings } from './api/settings';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { App } from './App';
@@ -17,6 +17,32 @@ function setup(fetchImpl?: (u: string, i?: RequestInit) => Promise<Response>) {
 }
 
 describe('app shell', () => {
+  it('starts without guardian IDs and still switches language when storage is blocked', async () => {
+    const blocked = () => {
+      throw new DOMException('unavailable', 'SecurityError');
+    };
+    const read = vi.spyOn(Storage.prototype, 'getItem').mockImplementation(blocked);
+    const write = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(blocked);
+    try {
+      render(
+        <I18nProvider>
+          <SettingsProvider>
+            <App />
+          </SettingsProvider>
+        </I18nProvider>,
+      );
+      expect(screen.getByText(/Set a family id/)).toBeVisible();
+      await userEvent.selectOptions(screen.getByLabelText(/Language/), 'ja');
+      expect(document.documentElement.lang).toBe('ja');
+      await userEvent.click(screen.getByRole('button', { name: '開発設定' }));
+      await userEvent.click(screen.getByRole('button', { name: '保存' }));
+      expect(screen.getByRole('alert')).toHaveTextContent('変更前の設定が有効です');
+    } finally {
+      read.mockRestore();
+      write.mockRestore();
+    }
+  });
+
   it('always shows the stub-auth banner and nav landmarks', () => {
     setup();
     expect(screen.getByRole('note')).toHaveTextContent(/STUB AUTH/);
@@ -57,6 +83,27 @@ describe('app shell', () => {
     setup();
     await userEvent.selectOptions(screen.getByLabelText(/Language/), 'ja');
     expect(screen.getByRole('note')).toHaveTextContent('スタブ認証');
+  });
+
+  it('does not report an old health result as current after saving another guardian', async () => {
+    saveSettings({ baseUrl: '/api', familyId: 'family', guardianId: 'one' });
+    let finish!: (response: Response) => void;
+    setup(async (url) => {
+      if (!url.endsWith('/health')) throw Error(url);
+      return new Promise<Response>((resolve) => {
+        finish = resolve;
+      });
+    });
+    await userEvent.click(screen.getByRole('button', { name: 'Dev settings' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Check API health' }));
+    const field = screen.getByLabelText('Guardian id');
+    await userEvent.clear(field);
+    await userEvent.type(field, 'two');
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await act(async () => finish(Response.json({ ok: true, service: 'review-api' })));
+    expect(screen.getByText('Saved.')).toBeVisible();
+    await userEvent.clear(field);
+    expect(screen.queryByText('Saved.')).toBeNull();
   });
 
   it('saves stub ids from the dev settings screen and sends them as headers', async () => {

@@ -33,6 +33,74 @@ function mount(fetchImpl: FetchLike, guardian = 'guardian', page = <SourcesPage 
 }
 
 describe('lesson sources', () => {
+  it('warns before losing retry keys and preserves the active guardian after a blocked save', async () => {
+    const writes: string[] = [];
+    const reads: string[] = [];
+    mount(
+      async (url, init) => {
+        const headers = new Headers(init?.headers);
+        if (url === firstPagePath) return json({ familyId: family, jobs: [], nextCursor: null });
+        if (url === listPath && init?.method === 'POST') {
+          writes.push(headers.get('Idempotency-Key')!);
+          throw Error('reply lost');
+        }
+        if (url === '/ingest-api/registration-receipt') {
+          expect(headers.get('x-guardian-id')).toBe('guardian');
+          reads.push(headers.get('Idempotency-Key')!);
+          return json({ job: row });
+        }
+        throw Error(url);
+      },
+      'guardian',
+      <App />,
+    );
+    const click = async (name: string) =>
+      userEvent.click(await screen.findByRole('button', { name }));
+    await click('Lesson sources');
+    await screen.findByText('No lesson sources registered.');
+    fireEvent.change(screen.getByLabelText('Source reference'), {
+      target: { value: row.sourceRef },
+    });
+    await click('Register source');
+    await screen.findByRole('alert');
+    await click('Dev settings');
+    const save = screen.getByRole('button', { name: 'Save' });
+    const warning = /clear the retry keys/;
+    for (const [label, current] of [
+      ['Family id', family],
+      ['Guardian id', 'guardian'],
+      ['Review API base URL', '/api'],
+    ] as const) {
+      const input = screen.getByLabelText(label);
+      fireEvent.change(input, { target: { value: 'changed' } });
+      expect(save).toHaveAccessibleDescription(warning);
+      fireEvent.change(input, { target: { value: '  ' + current + ' ' } });
+      expect(screen.queryByText(warning)).toBeNull();
+    }
+    await click('Save');
+    expect(screen.getByText('Saved.')).toBeVisible();
+    fireEvent.change(screen.getByLabelText('Guardian id'), { target: { value: 'other' } });
+    expect(document.body.textContent).not.toContain(row.sourceRef);
+    expect(document.body.textContent).not.toContain(writes[0]);
+    const blocked = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw Error('private-reason');
+    });
+    try {
+      await click('Save');
+      expect(screen.queryByText('Saved.')).toBeNull();
+      expect(screen.getByText(/previous settings are still active/)).toBeVisible();
+      expect(document.body.textContent).not.toContain('private-reason');
+      expect(localStorage.getItem('familiar.dev.stubSettings')).not.toContain('other');
+      await click('Review unconfirmed registrations in this tab (1)');
+      await click('Find original receipt for ' + row.sourceRef);
+      expect(await screen.findByText('Registration confirmed for ingest_1.')).toBeVisible();
+      expect(reads).toEqual(writes);
+      expect(writes).toHaveLength(1);
+    } finally {
+      blocked.mockRestore();
+    }
+  });
+
   it('checks a selected receipt without changing a different pending draft or retrying a write', async () => {
     const keys: string[] = [];
     const reads: string[] = [];

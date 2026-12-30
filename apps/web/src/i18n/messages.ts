@@ -640,6 +640,10 @@ export const en = {
   'settings.guardianId': 'Guardian id',
   'settings.save': 'Save',
   'settings.saved': 'Saved.',
+  'settings.pendingLoss':
+    'Unconfirmed registrations in this tab ({count}). Saving these changes will clear the retry keys. Review them first. Opening the list discards unsaved settings.',
+  'settings.notSaved':
+    'Could not save settings. The previous settings are still active. Allow site storage and try again.',
   'settings.check': 'Check API health',
   'settings.healthOk': 'API reachable.',
   'settings.healthFail': 'API not reachable.',
@@ -1295,6 +1299,10 @@ export const ja: Record<MessageKey, string> = {
   'settings.guardianId': '保護者ID',
   'settings.save': '保存',
   'settings.saved': '保存しました。',
+  'settings.pendingLoss':
+    '変更を保存すると、このタブで登録結果が未確認の{count}件の再試行キーが消えます。先に登録結果を確認してください。一覧を開くと、未保存の設定は破棄されます。',
+  'settings.notSaved':
+    '設定を保存できませんでした。変更前の設定が有効です。サイトのデータ保存を許可してから、もう一度お試しください。',
   'settings.check': 'APIの接続を確認',
   'settings.healthOk': 'APIに接続できました。',
   'settings.healthFail': 'APIに接続できません。',

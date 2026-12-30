@@ -20,8 +20,12 @@ const Ctx = createContext<I18n | null>(null);
 const LKEY = 'familiar.dev.locale';
 
 function initialLocale(): Locale {
-  const saved = localStorage.getItem(LKEY);
-  if (saved === 'en' || saved === 'ja') return saved;
+  try {
+    const saved = localStorage.getItem(LKEY);
+    if (saved === 'en' || saved === 'ja') return saved;
+  } catch {
+    // Fall back to the browser language when site storage is blocked.
+  }
   return navigator.language?.toLowerCase().startsWith('ja') ? 'ja' : 'en';
 }
 
@@ -36,7 +40,11 @@ export function I18nProvider({ children, initial }: { children: ReactNode; initi
     document.documentElement.lang = locale;
   }, [locale]);
   const setLocale = useCallback((l: Locale) => {
-    localStorage.setItem(LKEY, l);
+    try {
+      localStorage.setItem(LKEY, l);
+    } catch {
+      // Language changes can still apply to the current page.
+    }
     setLocaleState(l);
   }, []);
   const value = useMemo<I18n>(
