@@ -31,6 +31,8 @@ Repo: https://github.com/sunveda/familiar
 
 ## Current status (2026-12-30)
 
+- After [#266](https://github.com/sunveda/familiar/pull/266), [review rows](web-client.md#find-jobs-for-one-source-or-enrollment) identify which jobs appear in both date lists and which appear in just one. The same filtered job IDs drive the counts and row labels.
+
 - After [#265](https://github.com/sunveda/familiar/pull/265), full review lists show how many jobs were requested, updated or present in both lists for the same UTC range. Guardians can switch lists even when the current one is empty.
 
 - After [#264](https://github.com/sunveda/familiar/pull/264), guardians can filter and sort full review lists by the original request or the most recent status change. Switching between the two keeps the UTC bounds and uses only the jobs already loaded.
