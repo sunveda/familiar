@@ -498,6 +498,75 @@ describe('guardian review', () => {
   );
 
   it.each(['en', 'ja'] as const)(
+    'compares repeated stopped jobs within both exact identifiers (%s)',
+    async (locale) => {
+      const en = locale === 'en';
+      const stopped = {
+        ...job,
+        status: 'cancelled',
+        previewReady: false,
+        errorCode: 'consent_revoked',
+      };
+      const jobs = [
+        { ...stopped, id: 'first' },
+        { ...stopped, id: 'second' },
+        { ...stopped, id: 'failed', status: 'failed', errorCode: 'stub_failed' },
+        { ...stopped, id: 'other-source', sourceRef: 'library:sample2' },
+        { ...stopped, id: 'other-enrollment', targetEnrollmentId: 'enrollment-10' },
+        { ...stopped, id: 'missing-ref', sourceRef: null },
+        { ...stopped, id: 'also-missing', sourceRef: null },
+        { ...stopped, id: 'other-requester', requestedByGuardianId: 'guardian-2' },
+      ];
+      let calls = 0;
+      mount(async (url, init) => {
+        expect(init?.method).toBe('GET');
+        if (url === pendingPath) return json({ familyId: 'family', jobs: [], nextCursor: null });
+        if (url !== queuePath) throw Error(url);
+        calls++;
+        return json({ familyId: 'family', jobs });
+      }, locale);
+      await userEvent.selectOptions(screen.getByRole('combobox'), 'stopped');
+      await screen.findByRole('button', { name: 'first' });
+      const compare = (n: number) =>
+        screen.getByRole('button', {
+          name: en
+            ? `Compare stops for this source and enrollment (${n}) · first`
+            : `同じ参照元・登録IDの失敗と取り消しを比較（${n}件） · first`,
+        });
+      const all = () =>
+        screen.queryAllByRole('button', { name: /Compare stops|失敗と取り消しを比較/ });
+      expect(all()).toHaveLength(4);
+      expect(compare(4)).toBeVisible();
+      await userEvent.selectOptions(
+        screen.getByLabelText(en ? 'Conversion outcome' : '変換の結果'),
+        'cancelled',
+      );
+      expect(compare(3)).toBeVisible();
+      await userEvent.selectOptions(
+        screen.getByLabelText(
+          en ? 'Exact requesting guardian ID' : '依頼した保護者のID（完全一致）',
+        ),
+        'guardian',
+      );
+      await userEvent.click(compare(2));
+      expect(document.activeElement?.tagName).toBe('H3');
+      expect(screen.getAllByRole('listitem')).toHaveLength(2);
+      expect(all()).toHaveLength(0);
+      expect(screen.getByLabelText(en ? 'Exact source reference' : '参照先の完全一致')).toHaveValue(
+        job.sourceRef,
+      );
+      expect(
+        screen.getByLabelText(en ? 'Exact enrollment ID' : '対象の登録ID（完全一致）'),
+      ).toHaveValue(job.targetEnrollmentId);
+      await userEvent.click(
+        screen.getByRole('button', { name: en ? 'Clear all filters' : '絞り込みをすべて解除' }),
+      );
+      expect(compare(4)).toBeVisible();
+      expect(calls).toBe(1);
+    },
+  );
+
+  it.each(['en', 'ja'] as const)(
     'filters exact cancellation reasons within the other history filters (%s)',
     async (locale) => {
       const en = locale === 'en';
@@ -773,11 +842,11 @@ describe('guardian review', () => {
       await userEvent.selectOptions(screen.getByLabelText('Show jobs'), view);
       await screen.findByRole('button', { name: 'older' });
       const entries = screen.getAllByRole('listitem');
-      expect(entries.map((entry) => within(entry).getByRole('button').textContent)).toEqual([
-        'a',
-        'b',
-        'older',
-      ]);
+      expect(
+        entries.map(
+          (entry) => within(entry).getByRole('button', { name: /^(a|b|older)$/ }).textContent,
+        ),
+      ).toEqual(['a', 'b', 'older']);
       expect(entries[0]).toHaveTextContent('Source · library:sample');
       expect(entries[2]).not.toHaveTextContent('Source ·');
       expect(entries[0]?.querySelector('time')).toHaveAttribute('datetime', rows[2]!.updatedAt);
@@ -3026,7 +3095,9 @@ it.each(['pending', 'queued', 'decided', 'stopped'] as const)(
     await screen.findByRole('button', { name: 'last' });
     const calls = [...requests];
     const list = () =>
-      screen.getAllByRole('listitem').map((item) => within(item).getByRole('button').textContent);
+      screen
+        .getAllByRole('listitem')
+        .map((item) => within(item).getByRole('button', { name: /^(last|a|z|leap)$/ }).textContent);
     const order = screen.getByLabelText(label);
     expect(list()).toEqual(history ? ['last', 'a', 'z', 'leap'] : ['z', 'last', 'a', 'leap']);
     await userEvent.selectOptions(order, 'oldest');

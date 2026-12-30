@@ -329,6 +329,16 @@ function Queue({
   const guardian = settings.guardianId.trim();
   const { visible, otherCount, bothCount, unlistedCount, unlistedBySource, otherBySource } =
     groupFor(requester);
+  // Both identifiers must match. Count only the current filtered family results.
+  const stops = new Map<string, Map<string, number>>();
+  if (view === 'stopped' && !(source && enrollment)) {
+    for (const { sourceRef, targetEnrollmentId } of visible ?? []) {
+      if (!sourceRef || !targetEnrollmentId) continue;
+      const counts = stops.get(sourceRef) ?? new Map<string, number>();
+      counts.set(targetEnrollmentId, (counts.get(targetEnrollmentId) ?? 0) + 1);
+      stops.set(sourceRef, counts);
+    }
+  }
   function focusSource(reference: string) {
     returningJob.current = null;
     setSource(reference);
@@ -340,7 +350,26 @@ function Queue({
   }
   function sourceMatches(job: GuardianJobView) {
     const ref = job.sourceRef;
-    if (source || !ref) return null;
+    if (!ref) return null;
+    const target = job.targetEnrollmentId;
+    if (view === 'stopped' && target) {
+      const count = stops.get(ref)?.get(target);
+      if (!count || count < 2) return null;
+      const label = t('review.compareStops', { count });
+      return (
+        <button
+          type="button"
+          aria-label={label + ' · ' + job.id}
+          onClick={() => {
+            setEnrollment(target);
+            focusSource(ref);
+          }}
+        >
+          {label}
+        </button>
+      );
+    }
+    if (source) return null;
     const matches = unlistedBySource?.get(ref);
     if (matches && matches > 1) {
       const label = t('review.compareUnlisted', { count: matches });
