@@ -1575,6 +1575,9 @@ describe('recorded job activity', () => {
           ja ? '判断の記録を照合できません' : 'Could not match the decision receipt',
         );
         expect(area.queryByText(matched)).toBeNull();
+        expect(
+          area.queryByRole('button', { name: ja ? /一致した判断へ/ : /Go to matched decision/ }),
+        ).toBeNull();
         if (attempt === 4) expect(area.getAllByRole('listitem')).toHaveLength(2);
         await userEvent.click(
           area.getByRole('button', { name: ja ? '履歴を再取得' : 'Retry activity' }),
@@ -1582,6 +1585,12 @@ describe('recorded job activity', () => {
       }
       const mark = await area.findByText(matched);
       expect(mark.closest('li')).toHaveTextContent(event.id);
+      await userEvent.click(
+        area.getByRole('button', {
+          name: ja ? '一致した判断へ（全3件中2件目）' : 'Go to matched decision (2 of 3)',
+        }),
+      );
+      expect(mark.closest('li')).toHaveFocus();
       expect(area.getAllByRole('listitem')[0]).toHaveTextContent(audit.id);
       expect(area.queryByRole('alert')).toBeNull();
       expect(requests.slice(initial)).toEqual(Array(9).fill('GET ' + activityPath));
@@ -1607,7 +1616,7 @@ describe('recorded job activity', () => {
         [approval, hide, { ...hide, id: 'twice' }],
         [{ ...audit, id: hide.id }, approval, hide],
         [approval, hide, { ...approval, id: 'second', at: '2026-11-29T00:00:00Z' }],
-        [approval, hide],
+        [audit, approval, hide],
       ];
       const calls: string[] = [];
       mount(async (url, init) => {
@@ -1637,9 +1646,20 @@ describe('recorded job activity', () => {
           ja ? /履歴から確認できません/ : /does not establish/,
         );
         expect(screen.queryByText(label)).toBeNull();
+        expect(
+          screen.queryByRole('button', {
+            name: ja ? /非表示の記録へ/ : /Go to later hide event/,
+          }),
+        ).toBeNull();
         await click(ja ? '履歴を再取得' : 'Retry activity');
       }
       expect((await screen.findByText(label)).closest('li')).toHaveTextContent('hidden');
+      await click(ja ? '非表示の記録へ（全3件中3件目）' : 'Go to later hide event (3 of 3)');
+      expect(screen.getByText(label).closest('li')).toHaveFocus();
+      await click(ja ? '一致した判断へ（全3件中2件目）' : 'Go to matched decision (2 of 3)');
+      expect(
+        screen.getByText(ja ? '判断の記録と一致' : 'Matches decision receipt').closest('li'),
+      ).toHaveFocus();
       expect(calls.slice(3)).toEqual(Array(8).fill('GET ' + activityPath));
       expect(calls.every((call) => call.startsWith('GET '))).toBe(true);
     },
