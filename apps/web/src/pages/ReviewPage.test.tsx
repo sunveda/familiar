@@ -497,6 +497,57 @@ describe('guardian review', () => {
     },
   );
 
+  it('jumps only between differences in the current sort order without opening a job', async () => {
+    const sample = {
+      ...job,
+      status: 'cancelled',
+      previewReady: false,
+      createdAt: '2026-11-27T12:00:00Z',
+    };
+    const jobs = [
+      { ...sample, id: 'early', updatedAt: '2026-11-28T08:00:00Z' },
+      {
+        ...sample,
+        id: 'shared',
+        createdAt: '2026-11-28T09:00:00Z',
+        updatedAt: '2026-11-28T10:00:00Z',
+      },
+      { ...sample, id: 'late', updatedAt: '2026-11-28T12:00:00Z' },
+    ];
+    let calls = 0;
+    mount(async (url) => {
+      if (url === pendingPath) return json({ familyId: 'family', jobs: [], nextCursor: null });
+      if (url !== queuePath) throw Error(url);
+      calls++;
+      return json({ familyId: 'family', jobs });
+    });
+    await userEvent.selectOptions(screen.getByLabelText('Show jobs'), 'stopped');
+    const button = (name: string) => screen.getByRole('button', { name });
+    await screen.findByRole('button', { name: 'late' });
+    const from = screen.getByLabelText('Updated from (UTC)');
+    fireEvent.change(from, { target: { value: '2026-11-28' } });
+    const first = button('Jump to jobs only in this list (2)');
+    first.focus();
+    await userEvent.keyboard('{Enter}');
+    expect(button('late')).toHaveFocus();
+    expect(button('late')).toHaveAccessibleDescription('Only in status update results');
+    await userEvent.keyboard('{Tab}{Enter}');
+    expect(button('early')).toHaveFocus();
+    await userEvent.keyboard('{Tab}{Enter}');
+    expect(first).toHaveFocus();
+    await userEvent.selectOptions(screen.getByLabelText('Sort by last status update'), 'oldest');
+    await userEvent.click(first);
+    expect(button('early')).toHaveFocus();
+    await userEvent.click(button('Show jobs by request time'));
+    expect(screen.queryByText(/only in this list/)).toBeNull();
+    expect(button('shared')).not.toHaveAttribute('aria-describedby');
+    await userEvent.click(button('Show jobs by status update'));
+    fireEvent.change(from, { target: { value: '' } });
+    expect(screen.queryByText(/only in this list/)).toBeNull();
+    expect(button('late')).not.toHaveAttribute('aria-describedby');
+    expect(calls).toBe(1);
+  });
+
   it('distinguishes equal date counts with different jobs after reason and requester filters', async () => {
     const sample = {
       ...job,
