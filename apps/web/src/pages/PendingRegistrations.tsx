@@ -1,5 +1,5 @@
 import { RegistrationBreakdown } from './RegistrationBreakdown';
-import { useId, useLayoutEffect, useRef, useState } from 'react';
+import { type Ref, useImperativeHandle, useId, useLayoutEffect, useRef, useState } from 'react';
 import type { IngestJob } from '../api/ingest';
 import { useReceiptChecks } from './useReceiptChecks';
 import { useI18n } from '../i18n';
@@ -26,6 +26,7 @@ function guardianGroup(entry: typeof emptyCounts) {
 // Keep a snapshot only while the panel is open. Closing it or changing
 // settings unmounts the reader, so an older reply cannot refill a new panel.
 export function PendingRegistrations({
+  ref,
   references,
   draft,
   fillDraft,
@@ -33,6 +34,7 @@ export function PendingRegistrations({
   findReceipt,
   syncSearch,
 }: {
+  ref: Ref<() => void>;
   references: string[];
   draft: string;
   fillDraft: (ref: string) => void;
@@ -95,6 +97,16 @@ export function PendingRegistrations({
   }
   // A reference can have matches in several states. Count it once per option.
   const checked = typeof state === 'object' ? state : null;
+  function filterReference(reference: string) {
+    receipts.clear();
+    setQuery(reference);
+    setExact(!!reference);
+    if (checked) setState({ ...checked, filter: 'all' });
+    search.current?.focus();
+  }
+  useImperativeHandle(ref, () => () => {
+    if (draft && references.includes(draft)) filterReference(draft);
+  });
   const filter = checked?.filter ?? 'all';
   const historyMatches =
     !checked || filter === 'all'
@@ -230,16 +242,7 @@ export function PendingRegistrations({
         </p>
       )}
       {(query || exact || filter !== 'all') && (
-        <button
-          type="button"
-          onClick={() => {
-            receipts.clear();
-            setQuery('');
-            setExact(false);
-            if (checked) setState({ ...checked, filter: 'all' });
-            search.current?.focus();
-          }}
-        >
+        <button type="button" onClick={() => filterReference('')}>
           {t('sources.clearPendingFilters')}
         </button>
       )}

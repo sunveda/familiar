@@ -181,6 +181,7 @@ export const en = {
   'sources.backToReceiptSummary': 'Back to receipt results',
   'sources.receiptFound': 'Original receipt found',
   'sources.receiptMissing': 'No receipt found yet. Registration may still be processing.',
+  'sources.locateDraft': 'Show this draft in unconfirmed registrations',
   'sources.pendingExact': 'Match the entire unconfirmed reference',
   'sources.pendingExactHint':
     'Use the exact capitalization. Spaces at either end are ignored. A family history check still covers the full list.',
@@ -873,6 +874,7 @@ export const ja: Record<MessageKey, string> = {
   'sources.backToReceiptSummary': '照合結果の一覧に戻る',
   'sources.receiptFound': '元の登録結果が見つかりました',
   'sources.receiptMissing': '登録結果はまだありません。登録処理が続いている可能性があります。',
+  'sources.locateDraft': '未確認の登録から入力中の参照先を表示',
   'sources.pendingExact': '未確認の参照先を完全一致で検索',
   'sources.pendingExactHint':
     '大文字と小文字を区別します。前後の空白は無視します。家族の履歴の確認は一覧全体が対象です。',
