@@ -546,6 +546,9 @@ export const en = {
     'This job no longer matches the selected enrollment. Return to the list to check again.',
   'error.review_selection_changed':
     'The response describes a different job. Return to the list and check the current status before continuing.',
+  'review.dateBasis': 'Filter and sort by',
+  'review.requestTime': 'Request time',
+  'review.updateTime': 'Status update',
   'review.sortRequested': 'Sort by request time',
   'review.sortUpdated': 'Sort by last status update',
   'review.asListed': 'Original order',
@@ -1339,6 +1342,9 @@ export const ja: Record<MessageKey, string> = {
     'このジョブは選択した登録と一致しません。一覧に戻って再確認してください。',
   'error.review_selection_changed':
     '選択したジョブと取得した内容が異なります。一覧に戻り、現在の状態を確認してください。',
+  'review.dateBasis': '絞り込みと並べ替えの基準',
+  'review.requestTime': '依頼日時',
+  'review.updateTime': '最終更新日時',
   'review.sortRequested': '依頼日時で並べ替え',
   'review.sortUpdated': '最終更新日時で並べ替え',
   'review.asListed': '元の順序',

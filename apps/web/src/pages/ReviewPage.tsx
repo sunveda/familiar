@@ -104,6 +104,7 @@ function Queue({
           ? 'ready'
           : 'all',
   );
+  const [dateBasis, setDateBasis] = useState<'createdAt' | 'updatedAt' | null>(null);
   const [sortOrder, setSortOrder] = useState<'listed' | 'oldest' | 'newest'>('listed');
   const [searchPending, setSearchPending] = useState(false);
   const paged = view === 'pending' && !searchPending;
@@ -217,7 +218,8 @@ function Queue({
 
   const readOnly = view === 'decided' || view === 'stopped';
   const range = utcWindow(paged ? null : dates);
-  const timeField = readOnly ? 'updatedAt' : 'createdAt';
+  const timeField = dateBasis ?? (readOnly ? 'updatedAt' : 'createdAt');
+  const useUpdated = timeField === 'updatedAt';
   const timestamp = (job: GuardianJobView) => job[timeField];
   const order = readOnly && sortOrder === 'listed' ? 'newest' : sortOrder;
   // Preserve the server's cursor order. Only complete lists can be reordered locally.
@@ -569,6 +571,7 @@ function Queue({
             setError(undefined);
             setAnchors([]);
             setSortOrder('listed');
+            setDateBasis(null);
             setSearchPending(false);
             setView(event.target.value as typeof view);
           }}
@@ -701,6 +704,7 @@ function Queue({
             setPage(undefined);
             setError(undefined);
             setSortOrder('listed');
+            setDateBasis(null);
             setSearchPending(!searchPending);
           }}
         >
@@ -709,7 +713,22 @@ function Queue({
       )}
       {!paged && (
         <label>
-          {t(readOnly ? 'review.sortUpdated' : 'review.sortRequested')}
+          {t('review.dateBasis')}
+          <select
+            value={timeField}
+            onChange={(event) => {
+              returningJob.current = null;
+              setDateBasis(event.target.value === 'updatedAt' ? 'updatedAt' : 'createdAt');
+            }}
+          >
+            <option value="createdAt">{t('review.requestTime')}</option>
+            <option value="updatedAt">{t('review.updateTime')}</option>
+          </select>
+        </label>
+      )}
+      {!paged && (
+        <label>
+          {t(useUpdated ? 'review.sortUpdated' : 'review.sortRequested')}
           <select
             value={order}
             onChange={(event) => {
@@ -786,7 +805,7 @@ function Queue({
       )}
       {!paged && (
         <DateFields
-          kind={readOnly ? 'updated' : 'requested'}
+          kind={useUpdated ? 'updated' : 'requested'}
           dates={dates}
           invalidRange={range.invalid}
           update={(fields) => {
@@ -896,7 +915,7 @@ function Queue({
               )}
               {!paged && (
                 <span>
-                  {t(readOnly ? 'review.updated' : 'review.requested')} ·{' '}
+                  {t(useUpdated ? 'review.updated' : 'review.requested')} ·{' '}
                   <RecordedTime timestamp={timestamp(job)} />
                 </span>
               )}
