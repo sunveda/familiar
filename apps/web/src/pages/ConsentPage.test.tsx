@@ -609,6 +609,40 @@ describe('withdraw an owned consent receipt', () => {
     },
   );
 
+  it('compares conversion stages even when the totals stay the same', async () => {
+    let moved = false;
+    mount(async (url, init) => {
+      if (url.includes('/consents?')) return json({ consents: [receipt], nextCursor: null });
+      if (url.endsWith('/enrollments')) return json({ enrollments: [] });
+      if (url.endsWith('/withdrawal-preview')) {
+        expect(new Headers(init?.headers).get('X-Include-Conversion-Stages')).toBe('1');
+        return json({
+          receiptId: receipt.id,
+          enrollments: 0,
+          conversions: 2,
+          approvedLessons: 0,
+          conversionStages: { queued: moved ? 0 : 1, running: moved ? 1 : 0, needs_review: 1 },
+        });
+      }
+      return json({ consent: receipt });
+    });
+    await open();
+    await userEvent.click(screen.getByRole('button', { name: 'Check what would change' }));
+    expect((await screen.findByText('Waiting to start')).nextElementSibling).toHaveTextContent('1');
+    moved = true;
+    await userEvent.click(screen.getByRole('button', { name: 'Check again' }));
+    expect(
+      (await screen.findByText('Conversion in progress')).nextElementSibling,
+    ).toHaveTextContent('1Previously 0');
+    expect(screen.getByText('Waiting to start').nextElementSibling).toHaveTextContent(
+      '0Previously 1',
+    );
+    expect(screen.getByText('Waiting for guardian review').nextElementSibling).toHaveTextContent(
+      /^1$/,
+    );
+    expect(screen.queryByText(/All three counts are unchanged/)).toBeNull();
+  });
+
   it('checks current counts on demand and never submits the preview with withdrawal', async () => {
     const calls: string[] = [];
     let count = 3;
@@ -666,6 +700,10 @@ describe('withdraw an owned consent receipt', () => {
 
   it.each([
     { receiptId: 'someone-else' },
+    { conversionStages: { queued: 1, running: 1, needs_review: 1 } },
+    { conversionStages: { queued: 1, running: -1, needs_review: 2 } },
+    { conversionStages: { queued: 0, running: 1, needs_review: 1, id: 'private-job' } },
+    { conversionStages: null },
     { enrollments: -1 },
     { conversions: 0.5 },
     { approvedLessons: '4' },

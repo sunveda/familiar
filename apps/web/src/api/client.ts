@@ -153,13 +153,37 @@ export interface WithdrawalChanges {
   approvedLessonsHidden?: number;
 }
 
+interface ConversionStages {
+  queued: number;
+  running: number;
+  needs_review: number;
+}
+
+function validStages(counts: EnrollmentImpact | WithdrawalPreview, baseFields: number) {
+  const stages = counts.conversionStages;
+  const fields = Object.keys(counts).length;
+  if (stages === undefined) return fields === baseFields;
+  return (
+    fields === baseFields + 1 &&
+    !!stages &&
+    typeof stages === 'object' &&
+    Object.keys(stages).length === 3 &&
+    [stages.queued, stages.running, stages.needs_review].every(
+      (n) => Number.isSafeInteger(n) && n >= 0,
+    ) &&
+    stages.queued + stages.running + stages.needs_review === counts.conversions
+  );
+}
+
 export interface EnrollmentImpact {
+  conversionStages?: ConversionStages;
   enrollmentId: string;
   conversions: number;
   approvedLessons: number;
 }
 
 export interface WithdrawalPreview {
+  conversionStages?: ConversionStages;
   receiptId: string;
   enrollments: number;
   conversions: number;
@@ -261,6 +285,7 @@ export function createStubRequest(opts: ClientOptions) {
       includeUnlisted = false,
       includeHidden = false,
       includeCancelled = false,
+      includeStages = false,
     }: {
       key?: string;
       preview?: boolean;
@@ -269,6 +294,7 @@ export function createStubRequest(opts: ClientOptions) {
       includeUnlisted?: boolean;
       includeHidden?: boolean;
       includeCancelled?: boolean;
+      includeStages?: boolean;
     } = {},
   ) {
     if (!familyId.trim() || !guardianId.trim()) {
@@ -283,6 +309,7 @@ export function createStubRequest(opts: ClientOptions) {
           'x-family-id': familyId,
           'x-guardian-id': guardianId,
           ...(includeHidden && { 'X-Include-Hidden-Lessons': '1' }),
+          ...(includeStages && { 'X-Include-Conversion-Stages': '1' }),
           ...(includeCancelled && { 'X-Include-Cancelled-Conversions': '1' }),
           ...(includeUnlisted && { 'X-Include-Unlisted-Approvals': '1' }),
           ...(key && { 'Idempotency-Key': key }),
@@ -845,13 +872,15 @@ export function createReviewApiClient(opts: ClientOptions): ReviewApiClient {
       return removalReceipt(item.revokedAt, body);
     },
     async previewEnrollmentImpact(id) {
-      const { status, body } = await request('GET', '/v1/enrollments/' + enc(id) + '/impact');
+      const { status, body } = await request('GET', '/v1/enrollments/' + enc(id) + '/impact', {
+        includeStages: true,
+      });
       const counts = body as EnrollmentImpact | null;
       if (
         status !== 200 ||
         !counts ||
         counts.enrollmentId !== id ||
-        Object.keys(counts).length !== 3 ||
+        !validStages(counts, 3) ||
         ![counts.conversions, counts.approvedLessons].every(
           (n) => Number.isSafeInteger(n) && n >= 0,
         )
@@ -863,13 +892,14 @@ export function createReviewApiClient(opts: ClientOptions): ReviewApiClient {
       const { status, body } = await request(
         'GET',
         '/v1/consents/' + enc(id) + '/withdrawal-preview',
+        { includeStages: true },
       );
       const counts = body as WithdrawalPreview | null;
       if (
         status !== 200 ||
         !counts ||
         counts.receiptId !== id ||
-        Object.keys(counts).length !== 4 ||
+        !validStages(counts, 4) ||
         ![counts.enrollments, counts.conversions, counts.approvedLessons].every(
           (n) => Number.isSafeInteger(n) && n >= 0,
         )

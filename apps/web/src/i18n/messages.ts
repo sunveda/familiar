@@ -435,6 +435,10 @@ export const en = {
   'consent.impactSnapshot':
     'Current counts can change before you confirm. Approved lessons would leave the family list. Their review history stays recorded.',
   'consent.impactEnrollments': 'Enrollments to revoke',
+  'consent.impactBreakdown': 'Unfinished conversions by stage',
+  'consent.impactQueued': 'Waiting to start',
+  'consent.impactRunning': 'Conversion in progress',
+  'consent.impactReview': 'Waiting for guardian review',
   'consent.impactConversions': 'Unfinished conversions to cancel',
   'consent.impactLessons': 'Approved lessons to hide',
   'consent.withdrawConfirm': 'Confirm withdrawal',
@@ -1201,6 +1205,10 @@ export const ja: Record<MessageKey, string> = {
   'consent.impactSnapshot':
     '確定前に件数が変わる場合があります。対象の承認済みレッスンは家族の一覧から消えますが、レビュー履歴は残ります。',
   'consent.impactEnrollments': '無効になる登録',
+  'consent.impactBreakdown': '未完了の変換の内訳',
+  'consent.impactQueued': '変換開始待ち',
+  'consent.impactRunning': '変換中',
+  'consent.impactReview': '保護者の確認待ち',
   'consent.impactConversions': '取り消される未完了の変換',
   'consent.impactLessons': '非表示になる承認済みレッスン',
   'consent.withdrawConfirm': '撤回を確定',
