@@ -31,6 +31,8 @@ Repo: https://github.com/sunveda/familiar
 
 ## Current status (2026-12-30)
 
+- After [#264](https://github.com/sunveda/familiar/pull/264), guardians can filter and sort full review lists by the original request or the most recent status change. Switching between the two keeps the UTC bounds and uses only the jobs already loaded.
+
 - After [#263](https://github.com/sunveda/familiar/pull/263), [family progress](web-client.md#check-family-review-progress) flags incomplete stop counts even when the total stayed the same. The comparison still reports every change it can verify.
 
 - After [#262](https://github.com/sunveda/familiar/pull/262), [family progress](web-client.md#check-family-review-progress) separates failed and cancelled conversions when the local API reports that breakdown. Each shortcut checks the current list.

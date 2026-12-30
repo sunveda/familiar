@@ -45,7 +45,7 @@ Delete **nulls** `artifactRef`. This repo never stores sample bytes.
 
 In the local demo, choosing approval or rejection opens a final check for the selected job. Verify the source reference, target enrollment, requesting guardian, request time and last status update. A requester can be different from the guardian who owns the enrollment. The page moves focus to the question. Cancel returns focus to the chosen action without sending a decision. Confirm sends the existing reviewed job digest. Leaving the tab clears the pending choice and returning requires a fresh read.
 
-Use **Search all pending reviews** or the queued demo list to find a lesson by its original request date. Both UTC dates are inclusive. The filters use the job creation time even if the status changed later. They combine with text and enrollment in the current tab, and returning from a lesson keeps the selection. Closing search restores the previous pending page and clears the dates. The history views continue to use the last status update.
+Use **Search all pending reviews** or the queued demo list to find a lesson by its original request date. Both UTC dates are inclusive. By default these filters use the job creation time even if the status changed later. They combine with text and enrollment in the current tab, and returning from a lesson keeps the selection. Closing search restores the previous pending page and clears the dates. History views default to the last status update. Use **Filter and sort by** in any full list to switch between the two times while keeping the same dates.
 
 [`apps/review-api`](../apps/review-api/) is a JSON stub:
 

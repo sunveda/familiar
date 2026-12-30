@@ -3198,6 +3198,86 @@ it.each(['pending', 'queued', 'decided', 'stopped'] as const)(
 );
 
 it.each(['pending', 'queued', 'decided', 'stopped'] as const)(
+  'uses the chosen date for %s order and inclusive UTC bounds without reloading',
+  async (view) => {
+    const history = view === 'decided' || view === 'stopped';
+    const base =
+      view === 'pending'
+        ? job
+        : view === 'queued'
+          ? queued
+          : { ...job, status: view === 'decided' ? 'approved' : 'failed', previewReady: false };
+    const jobs = [
+      {
+        ...base,
+        id: 'first-request',
+        createdAt: '2026-03-01T00:00:00Z',
+        updatedAt: '2026-03-03T00:00:00Z',
+      },
+      {
+        ...base,
+        id: 'first-update',
+        createdAt: '2026-03-02T00:00:00Z',
+        updatedAt: '2026-03-03T08:59:59+09:00',
+      },
+    ];
+    const requests: string[] = [];
+    mount(async (url) => {
+      requests.push(url);
+      if (url === pendingPath) return json({ familyId: 'family', jobs: [], nextCursor: null });
+      if (url === queuePath) return json({ familyId: 'family', jobs });
+      throw Error(url);
+    });
+    const selector = 'Filter and sort by';
+    expect(screen.queryByLabelText(selector)).toBeNull();
+    if (view === 'pending')
+      await userEvent.click(screen.getByRole('button', { name: 'Search all pending reviews' }));
+    else await userEvent.selectOptions(screen.getByLabelText('Show jobs'), view);
+    await screen.findByRole('button', { name: 'first-request' });
+    const calls = [...requests];
+    const basis = screen.getByLabelText(selector);
+    expect(basis).toHaveValue(history ? 'updatedAt' : 'createdAt');
+    const rows = () =>
+      screen.getAllByRole('button', { name: /^first-/ }).map((row) => row.textContent);
+    await userEvent.selectOptions(basis, 'createdAt');
+    await userEvent.selectOptions(screen.getByLabelText('Sort by request time'), 'oldest');
+    expect(rows()).toEqual(['first-request', 'first-update']);
+    await userEvent.selectOptions(basis, 'updatedAt');
+    expect(screen.getByLabelText('Sort by last status update')).toHaveValue('oldest');
+    expect(rows()).toEqual(['first-update', 'first-request']);
+    for (const label of ['Updated from (UTC)', 'Updated through (UTC)'])
+      fireEvent.change(screen.getByLabelText(label), { target: { value: '2026-03-03' } });
+    expect(rows()).toEqual(['first-request']);
+    await userEvent.selectOptions(basis, 'createdAt');
+    expect(screen.getByLabelText('Requested through (UTC)')).toHaveValue('2026-03-03');
+    expect(screen.queryByRole('button', { name: /^first-/ })).toBeNull();
+    await userEvent.selectOptions(basis, 'updatedAt');
+    expect(rows()).toEqual(['first-request']);
+    await userEvent.click(screen.getByRole('button', { name: 'Clear all filters' }));
+    expect(basis).toHaveValue('updatedAt');
+    expect(rows()).toEqual(['first-update', 'first-request']);
+    expect(requests).toEqual(calls);
+    if (view === 'pending') {
+      await userEvent.click(
+        screen.getByRole('button', { name: 'Close search and return to page' }),
+      );
+      expect(screen.queryByLabelText(selector)).toBeNull();
+      await userEvent.click(screen.getByRole('button', { name: 'Search all pending reviews' }));
+      expect(await screen.findByLabelText(selector)).toHaveValue('createdAt');
+    } else {
+      if (!history) await userEvent.selectOptions(basis, 'createdAt');
+      await userEvent.selectOptions(
+        screen.getByLabelText('Show jobs'),
+        history ? 'queued' : 'decided',
+      );
+      expect(await screen.findByLabelText(selector)).toHaveValue(
+        history ? 'createdAt' : 'updatedAt',
+      );
+    }
+  },
+);
+
+it.each(['pending', 'queued', 'decided', 'stopped'] as const)(
   'orders %s locally by exact recorded instants, keeping job IDs in order on ties',
   async (view) => {
     const history = view === 'decided' || view === 'stopped';
