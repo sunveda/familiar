@@ -9,7 +9,10 @@ import type { JobActivityEvent } from '../api/types';
 import { errorMessage } from '../errors';
 import { useI18n } from '../i18n';
 
-type Change = 'unchanged' | 'revised' | { start: number; count: number };
+type Change =
+  | { kind: 'unchanged' | 'ambiguous' }
+  | { kind: 'revised'; first: number; previous: number; current: number }
+  | { kind: 'added'; start: number; count: number };
 type ActivityResult =
   | { events: JobActivityEvent[]; change?: Change }
   | { pending: true; previous?: JobActivityEvent[] }
@@ -17,16 +20,17 @@ type ActivityResult =
 
 // Only an unchanged prefix with unique IDs establishes appended records.
 function changes(previous: JobActivityEvent[], current: JobActivityEvent[]): Change {
-  if (
-    previous.some((event, index) => {
-      const next = current[index];
-      return !next || next.id !== event.id || next.kind !== event.kind || next.at !== event.at;
-    })
-  )
-    return 'revised';
-  if (current.length === previous.length) return 'unchanged';
-  if (new Set(current.map((event) => event.id)).size !== current.length) return 'revised';
-  return { start: previous.length, count: current.length - previous.length };
+  // A differing position describes the two lists, never the cause of the change.
+  const first = previous.findIndex((event, index) => {
+    const next = current[index];
+    return !next || next.id !== event.id || next.kind !== event.kind || next.at !== event.at;
+  });
+  if (first !== -1)
+    return { kind: 'revised', first, previous: previous.length, current: current.length };
+  if (current.length === previous.length) return { kind: 'unchanged' };
+  if (new Set(current.map((event) => event.id)).size !== current.length)
+    return { kind: 'ambiguous' };
+  return { kind: 'added', start: previous.length, count: current.length - previous.length };
 }
 
 // The receipt must identify one row. A conflicting decision at the recorded
@@ -116,7 +120,11 @@ export function JobActivity({
   const pending = result && 'pending' in result;
   const retry = (result && 'error' in result) || (receipt && !matching) || hide === 'uncertain';
   const change = result && 'events' in result ? result.change : undefined;
-  const addedIndex = typeof change === 'object' && change.start > 0 ? change.start : -1;
+  const addedIndex = change?.kind === 'added' && change.start > 0 ? change.start : -1;
+  const difference =
+    change?.kind === 'revised' && change.first < change.current ? change.first : -1;
+  const differing = events?.[difference];
+  const jumpDifference = differing && differing !== matching && differing !== hide;
   const added = events?.[addedIndex];
   const jumpAdded = added && added !== matching && added !== hide;
   return (
@@ -149,9 +157,20 @@ export function JobActivity({
         )}
         {change && (
           <p role="status">
-            {typeof change === 'object'
+            {change.kind === 'added'
               ? t('activity.appended', { count: change.count })
-              : t(change === 'unchanged' ? 'activity.unchanged' : 'activity.revised')}
+              : t(change.kind === 'unchanged' ? 'activity.unchanged' : 'activity.revised')}
+            {change.kind === 'revised' && (
+              <>
+                {' '}
+                {t(difference < 0 ? 'activity.shorter' : 'activity.firstDifference', {
+                  previous: change.previous,
+                  current: change.current,
+                  position: change.first + 1,
+                })}
+              </>
+            )}
+            {change.kind === 'ambiguous' && <> {t('activity.duplicate')}</>}
           </p>
         )}
         {open &&
@@ -178,8 +197,16 @@ export function JobActivity({
                 </p>
               )}
               {hide === 'none' && <p role="status">{t('activity.noHide')}</p>}
-              {(matching || jumpAdded) && result.events.length > 1 && (
+              {(matching || jumpAdded || jumpDifference) && result.events.length > 1 && (
                 <div className="row">
+                  {jumpDifference && (
+                    <button type="button" onClick={() => focusEntry(difference)}>
+                      {t('activity.jumpDifference', {
+                        position: difference + 1,
+                        total: result.events.length,
+                      })}
+                    </button>
+                  )}
                   {jumpAdded && (
                     <button type="button" onClick={() => focusEntry(addedIndex)}>
                       {t('activity.jumpAdded', {
@@ -215,12 +242,16 @@ export function JobActivity({
                     <li
                       key={index}
                       tabIndex={
-                        event === matching || event === hide || index === addedIndex
+                        event === matching ||
+                        event === hide ||
+                        index === addedIndex ||
+                        index === difference
                           ? -1
                           : undefined
                       }
                     >
-                      {typeof change === 'object' && index >= change.start && (
+                      {index === difference && <strong>{t('activity.difference')} · </strong>}
+                      {change?.kind === 'added' && index >= change.start && (
                         <strong>{t('activity.added')} · </strong>
                       )}
                       {t(`activity.${event.kind}`)} · <time dateTime={event.at}>{event.at}</time> ·{' '}

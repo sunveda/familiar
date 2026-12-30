@@ -392,6 +392,10 @@ An empty list means the service has no qualifying events for that job. If the re
 
 Choose **Refresh activity** to compare the open list with its previous successful read. New rows are marked only when the earlier entries and their order are intact and every ID is unique. Replacements, removals, reordering or an ambiguous extension prompt a full review. Hiding the history or a failed read clears the comparison. An added record can describe an older event. Check the displayed time separately.
 
+When a refreshed list differs at an existing position, **First difference** marks the earliest position where the event ID, kind or timestamp differs. For a longer list, use **Go to first difference** or the existing decision or hide shortcut at that position. **Back to activity controls** returns to the refresh or retry button. These shortcuts make no requests. Compare the previous and current counts and review the entire list. A changed position alone does not establish why the entries differ.
+
+If the current list contains only the beginning of the previous one, the message gives both counts without pointing to a missing record. If an extension has repeated IDs, the view explains why it cannot identify new entries.
+
 After matching an approval receipt, the activity view marks **Hide recorded after this approval** only for one distinct hide event after the sole decision in both record order and time. Ties, reversed order, a reused event ID, multiple hides or another decision leave the sequence unverified. Use **Retry activity** to reload the history. If the response includes no hide event, the view says so. None of these observations identifies the person responsible or establishes current catalog membership. Check catalog status separately.
 
 When the job has a decision receipt, **Matches decision receipt** identifies the entry with its exact audit ID, decision and recorded timestamp. A reused ID, competing decision at that time or missing match shows a warning and offers **Retry activity**. Every returned entry stays in recorded order. Retrying only reads activity. It leaves the decision, consent and catalog eligibility unchanged.
