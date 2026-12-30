@@ -3,7 +3,7 @@ import {
   recordedPosition,
   sameRecordedInstant,
 } from '../../../../packages/shared/src/recorded-position';
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { ApiError, type ReviewApiClient } from '../api/client';
 import type { JobActivityEvent } from '../api/types';
 import { errorMessage } from '../errors';
@@ -62,6 +62,8 @@ export function JobActivity({
 }) {
   const { t } = useI18n();
   const id = useId();
+  const decisionRow = useRef<HTMLLIElement>(null);
+  const hideRow = useRef<HTMLLIElement>(null);
   const [open, setOpen] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const [result, setResult] = useState<ActivityResult>();
@@ -142,10 +144,32 @@ export function JobActivity({
                 </>
               )}
               {hide === 'none' && <p role="status">{t('activity.noHide')}</p>}
+              {matching && result.events.length > 1 && (
+                <div className="row">
+                  <button type="button" onClick={() => decisionRow.current?.focus()}>
+                    {t('activity.jumpDecision', {
+                      position: result.events.indexOf(matching) + 1,
+                      total: result.events.length,
+                    })}
+                  </button>
+                  {typeof hide === 'object' && (
+                    <button type="button" onClick={() => hideRow.current?.focus()}>
+                      {t('activity.jumpHide', {
+                        position: result.events.indexOf(hide) + 1,
+                        total: result.events.length,
+                      })}
+                    </button>
+                  )}
+                </div>
+              )}
               {result.events.length > 0 && (
                 <ol>
                   {result.events.map((event, index) => (
-                    <li key={index}>
+                    <li
+                      key={index}
+                      ref={event === matching ? decisionRow : event === hide ? hideRow : undefined}
+                      tabIndex={event === matching || event === hide ? -1 : undefined}
+                    >
                       {t(`activity.${event.kind}`)} · <time dateTime={event.at}>{event.at}</time> ·{' '}
                       {t('activity.eventId')} {event.id}
                       {event === hide && (
