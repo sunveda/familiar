@@ -766,6 +766,17 @@ function Queue({
           <button type="button" onClick={switchHistory}>
             {t(view === 'stopped' ? 'review.pairDecisions' : 'review.pairStops')}
           </button>
+          <button
+            type="button"
+            onClick={() => {
+              returningJob.current = null;
+              setSource('');
+              setEnrollment('');
+              search.current?.focus();
+            }}
+          >
+            {t('review.clearPair')}
+          </button>
         </>
       )}
       {!paged && (

@@ -557,6 +557,13 @@ describe('guardian review', () => {
     expect(screen.getByLabelText('Exact enrollment ID')).toHaveValue(job.targetEnrollmentId);
     expect(screen.getByLabelText('Exact source reference')).toHaveValue(job.sourceRef);
     expect(screen.getByLabelText('Exact requesting guardian ID')).toHaveValue('guardian');
+    await userEvent.click(screen.getByRole('button', { name: 'Clear only source and enrollment' }));
+    expect(screen.getByRole('searchbox')).toHaveFocus();
+    // No stopped jobs remain, so the cleared selectors have no options.
+    expect(screen.queryByLabelText('Exact enrollment ID')).toBeNull();
+    expect(screen.queryByLabelText('Exact source reference')).toBeNull();
+    expect(screen.getByLabelText('Exact requesting guardian ID')).toHaveValue('guardian');
+    expect(screen.getByLabelText('Sort by last status update')).toHaveValue('oldest');
     expect(screen.getByLabelText('Updated through (UTC)')).toHaveValue('2026-11-28');
     expect(reads).toBe(3);
   });
@@ -612,6 +619,15 @@ describe('guardian review', () => {
       expect(buttons()).toHaveLength(0);
       expect(screen.getAllByRole('listitem')).toHaveLength(2);
       expect(screen.getByRole('button', { name: 'b' })).toBeVisible();
+      await userEvent.selectOptions(decision, 'rejected');
+      await userEvent.type(screen.getByRole('searchbox'), 'library:sample');
+      const label = en ? 'Clear only source and enrollment' : '参照元と登録IDのみ解除';
+      await userEvent.click(screen.getByRole('button', { name: label }));
+      expect(screen.getByRole('searchbox')).toHaveFocus();
+      expect(screen.getByRole('searchbox')).toHaveValue('library:sample');
+      expect(decision).toHaveValue('rejected');
+      expect(screen.getAllByRole('listitem')).toHaveLength(3);
+      expect(screen.queryByRole('button', { name: label })).toBeNull();
       await userEvent.click(
         screen.getByRole('button', { name: en ? 'Clear all filters' : '絞り込みをすべて解除' }),
       );

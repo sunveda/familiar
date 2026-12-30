@@ -31,6 +31,8 @@ Repo: https://github.com/sunveda/familiar
 
 ## Current status (2026-12-30)
 
+- After [#261](https://github.com/sunveda/familiar/pull/261), guardians can widen a [history search](web-client.md) by clearing just the source and enrollment, even when a pair returns no matches.
+
 - After [#260](https://github.com/sunveda/familiar/pull/260), [past decisions](web-client.md) can show approvals and rejections together for one source and enrollment in the filtered family history.
 
 - After [#259](https://github.com/sunveda/familiar/pull/259), [review history](web-client.md) can switch between decisions and stopped conversions for the same source and enrollment, preserving requester and dates.
