@@ -642,6 +642,10 @@ export const en = {
   'review.showing': 'Showing {count} of {total} jobs',
   'review.backFilters': 'Back to filters',
   'review.decided': 'Past decisions',
+  'review.pairDecisions': 'Check past decisions for this pair',
+  'review.pairStops': 'Check stopped conversions for this pair',
+  'review.pairHint':
+    'Keeps the source, enrollment, requester and dates. Clears search, outcome and catalog filters. An earlier approval does not confirm current availability.',
   'review.stopped': 'Stopped conversions',
   'review.outcome': 'Conversion outcome',
   'review.decisionOutcome': 'Review decision',
@@ -1414,6 +1418,10 @@ export const ja: Record<MessageKey, string> = {
   'review.showing': '全{total}件中{count}件を表示',
   'review.backFilters': '絞り込みに戻る',
   'review.decided': '過去の判断',
+  'review.pairDecisions': '同じ参照元・登録IDの過去の判断を確認',
+  'review.pairStops': '同じ参照元・登録IDの失敗と取り消しを確認',
+  'review.pairHint':
+    '参照元、登録ID、依頼者、日付は保持されます。検索語、結果、掲載状況の絞り込みは解除されます。過去の承認だけでは現在の利用可否は分かりません。',
   'review.stopped': '失敗・取り消しになった変換',
   'review.outcome': '変換の結果',
   'review.decisionOutcome': '審査結果',

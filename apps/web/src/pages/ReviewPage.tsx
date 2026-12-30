@@ -464,18 +464,29 @@ function Queue({
     cause instanceof ApiError &&
     (cause.status === 0 || [408, 429, 500, 502, 503, 504].includes(cause.status));
   const nextCursor = page?.nextCursor;
-  function resetFilters() {
+  function resetHistoryFilters() {
     returningJob.current = null;
     setJobSearch('');
     setReasonFilter('all');
     setOutcome('all');
     setSourceGroup('all');
     setCatalog(undefined);
+  }
+  function resetFilters() {
+    resetHistoryFilters();
     setQueueAction('all');
     setEnrollment('');
     setSource('');
     setRequester('');
     setDates({ from: '', through: '' });
+  }
+
+  function switchHistory() {
+    resetHistoryFilters();
+    setPage(undefined);
+    setError(undefined);
+    setView(view === 'stopped' ? 'decided' : 'stopped');
+    filter.current?.focus();
   }
 
   function exactFilter(
@@ -739,6 +750,14 @@ function Queue({
         setRequester,
       )}
       {exactFilter(t('sources.exact'), t('sources.allRefs'), sources, source, setSource)}
+      {readOnly && source && enrollment && !range.invalid && (
+        <>
+          <p className="muted">{t('review.pairHint')}</p>
+          <button type="button" onClick={switchHistory}>
+            {t(view === 'stopped' ? 'review.pairDecisions' : 'review.pairStops')}
+          </button>
+        </>
+      )}
       {!paged && (
         <DateFields
           kind={readOnly ? 'updated' : 'requested'}
