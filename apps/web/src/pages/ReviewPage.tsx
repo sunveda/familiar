@@ -160,6 +160,7 @@ function Queue({
   const filter = useRef<HTMLSelectElement>(null);
   const results = useRef<HTMLHeadingElement>(null);
   const search = useRef<HTMLInputElement>(null);
+  const dateJump = useId();
   const returningJob = useRef<string | null>(null);
   const jobButton = useRef<HTMLButtonElement>(null);
 
@@ -551,9 +552,34 @@ function Queue({
     return other ? new Set(other.map((job) => job.id)) : null;
   }
   const otherIds = otherDateResults();
+  // Number only the differences in the current display order. Use local
+  // positions for focus targets so job IDs never become DOM selectors.
+  const differences = new Map<string, number>();
+  if (otherIds && visible) {
+    for (const job of visible) {
+      if (!otherIds.has(job.id)) differences.set(job.id, differences.size + 1);
+    }
+  }
+  function differenceLink(id: string) {
+    const index = differences.get(id);
+    if (!index) return null;
+    const last = index === differences.size;
+    return (
+      <button
+        type="button"
+        onClick={() =>
+          document.getElementById(last ? dateJump : dateJump + '-' + (index + 1))?.focus()
+        }
+      >
+        {last
+          ? t('review.backDates')
+          : t('review.nextDifference', { position: index + 1, count: differences.size })}
+      </button>
+    );
+  }
   function compareDates() {
     if (!otherIds || !visible) return null;
-    const both = visible.filter((job) => otherIds.has(job.id)).length;
+    const both = visible.length - differences.size;
     return (
       <>
         <p aria-live="polite" aria-atomic="true">
@@ -573,6 +599,15 @@ function Queue({
           >
             {t(useUpdated ? 'review.byRequest' : 'review.byUpdate')}
           </button>
+          {differences.size > 0 && (
+            <button
+              id={dateJump}
+              type="button"
+              onClick={() => document.getElementById(dateJump + '-1')?.focus()}
+            >
+              {t('review.firstDifference', { count: differences.size })}
+            </button>
+          )}
         </p>
       </>
     );
@@ -931,6 +966,12 @@ function Queue({
             <li key={job.id}>
               <button
                 type="button"
+                id={differences.has(job.id) ? dateJump + '-' + differences.get(job.id) : undefined}
+                aria-describedby={
+                  differences.has(job.id)
+                    ? dateJump + '-label-' + differences.get(job.id)
+                    : undefined
+                }
                 ref={job.id === returningJob.current ? jobButton : undefined}
                 onClick={() => setSelected(job.id)}
               >
@@ -967,7 +1008,13 @@ function Queue({
                       <RecordedTime timestamp={job[otherField]} />
                     </span>
                   )}
-                  <strong>
+                  <strong
+                    id={
+                      differences.has(job.id)
+                        ? dateJump + '-label-' + differences.get(job.id)
+                        : undefined
+                    }
+                  >
                     {t(
                       otherIds.has(job.id)
                         ? 'review.bothDates'
@@ -981,6 +1028,7 @@ function Queue({
               <span>
                 {t('review.enrollment')} · {job.targetEnrollmentId ?? '—'}
               </span>
+              {differenceLink(job.id)}
               {sourceMatches(job)}
             </li>
           ))}

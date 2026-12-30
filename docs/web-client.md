@@ -86,6 +86,8 @@ When you enter a valid UTC date or range, the counts below the dates compare req
 
 Each result identifies whether the job appears in both lists or only the current one. The selected timestamp comes first. If the two timestamps differ, the other appears underneath. A job can appear in only one list even when both timestamps fit the range. For example, another approval needed to match a shared source might fall outside the range. Clear both dates to hide the comparison.
 
+Choose **Jump to jobs only in this list** to focus the first job missing from the other list. Use Tab to focus the next button, then press Enter to jump in the current sort order. If Tab skips buttons in Safari, try Option-Tab. From the last one, **Back to date comparison** returns to the jump button. These controls move focus only. To find jobs unique to the other list, switch the date field.
+
 In the full pending search and queued lessons, the default is request time. Choose **Oldest first** to start with the earliest request or **Newest first** to check recent requests. **Original order** restores the order received from the service. Past decisions and stopped conversions default to the newest status update first. Equal instants use ascending job ID in either direction. Sorting stays local, including for **Open next match**. Returning from a job or clearing filters keeps the selected order. Switching queues or closing pending search restores the default.
 
 Choose **Clear all filters** to restore the full list and return focus to the search box. This clears the text, requester, enrollment, source, dates and any outcome selection without fetching jobs again. In pending reviews, this keeps the full search open. Use **Close search and return to page** to go back to your saved page.
