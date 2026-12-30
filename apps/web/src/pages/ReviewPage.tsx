@@ -542,20 +542,24 @@ function Queue({
     !paged && !error && !range.invalid && visible && (visible.length || otherCount) && candidates
       ? { count: visible.length, total: candidates.length }
       : null;
-  function compareDates() {
+  const otherField = useUpdated ? 'createdAt' : 'updatedAt';
+  function otherDateResults() {
     if (!range.active || range.invalid || error || !visible) return null;
     // Recompute source groups for each range. A source can have both a listed
     // and an absent approval by request date but only one by update date.
-    const other = groupFor(requester, inRange(useUpdated ? 'createdAt' : 'updatedAt')).visible;
-    if (!other) return null;
-    const current = new Set(visible.map((job) => job.id));
-    const both = other.filter((job) => current.has(job.id)).length;
+    const other = groupFor(requester, inRange(otherField)).visible;
+    return other ? new Set(other.map((job) => job.id)) : null;
+  }
+  const otherIds = otherDateResults();
+  function compareDates() {
+    if (!otherIds || !visible) return null;
+    const both = visible.filter((job) => otherIds.has(job.id)).length;
     return (
       <>
         <p aria-live="polite" aria-atomic="true">
           {t('review.dateCounts', {
-            requested: useUpdated ? other.length : visible.length,
-            updated: useUpdated ? visible.length : other.length,
+            requested: useUpdated ? otherIds.size : visible.length,
+            updated: useUpdated ? visible.length : otherIds.size,
             both,
           })}
         </p>
@@ -564,7 +568,7 @@ function Queue({
             type="button"
             onClick={() => {
               returningJob.current = null;
-              setDateBasis(useUpdated ? 'createdAt' : 'updatedAt');
+              setDateBasis(otherField);
             }}
           >
             {t(useUpdated ? 'review.byRequest' : 'review.byUpdate')}
@@ -954,6 +958,25 @@ function Queue({
                   {t(useUpdated ? 'review.updated' : 'review.requested')} ·{' '}
                   <RecordedTime timestamp={timestamp(job)} />
                 </span>
+              )}
+              {otherIds && (
+                <>
+                  {job.createdAt !== job.updatedAt && (
+                    <span>
+                      {t(useUpdated ? 'review.requested' : 'review.updated')} ·{' '}
+                      <RecordedTime timestamp={job[otherField]} />
+                    </span>
+                  )}
+                  <strong>
+                    {t(
+                      otherIds.has(job.id)
+                        ? 'review.bothDates'
+                        : useUpdated
+                          ? 'review.updateOnly'
+                          : 'review.requestOnly',
+                    )}
+                  </strong>
+                </>
               )}
               <span>
                 {t('review.enrollment')} · {job.targetEnrollmentId ?? '—'}

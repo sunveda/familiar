@@ -539,7 +539,10 @@ describe('guardian review', () => {
     change('Updated through (UTC)', '2026-11-28');
     const summary = 'In this UTC range · Requested 2 · Updated 2 · In both lists 1';
     expect(screen.getByText(summary)).toBeVisible();
-    expect(screen.getByRole('button', { name: 'update-only' })).toBeVisible();
+    const row = (name: string) => within(screen.getByRole('button', { name }).closest('li')!);
+    expect(row('shared').getByText('In both lists')).toBeVisible();
+    expect(row('update-only').getByText('Only in status update results')).toBeVisible();
+    expect(row('update-only').getByText(before)).toHaveAttribute('datetime', before);
     expect(screen.queryByRole('button', { name: 'request-only' })).toBeNull();
     const switchDates = screen.getByRole('button', { name: 'Show jobs by request time' });
     switchDates.focus();
@@ -547,13 +550,18 @@ describe('guardian review', () => {
     expect(screen.getByRole('button', { name: 'Show jobs by status update' })).toHaveFocus();
     expect(screen.getByText(summary)).toBeVisible();
     expect(screen.queryByRole('button', { name: 'update-only' })).toBeNull();
-    expect(screen.getByRole('button', { name: 'request-only' })).toBeVisible();
+    expect(row('shared').getByText('In both lists')).toBeVisible();
+    expect(row('request-only').getByText('Only in request results')).toBeVisible();
+    expect(row('request-only').getByText(after)).toHaveAttribute('datetime', after);
     expect(screen.getByLabelText('Requested from (UTC)')).toHaveValue('2026-11-28');
     change('Requested through (UTC)', '2026-11-27');
     expect(screen.queryByText(/In this UTC range/)).toBeNull();
     expect(screen.queryByRole('button', { name: 'Show jobs by status update' })).toBeNull();
     await userEvent.click(screen.getByRole('button', { name: 'Clear all filters' }));
     expect(screen.queryByText(/In this UTC range/)).toBeNull();
+    expect(screen.queryByText('In both lists')).toBeNull();
+    expect(screen.queryByText('Only in request results')).toBeNull();
+    expect(row('request-only').queryByText(after)).toBeNull();
     expect(calls).toBe(1);
   });
 
@@ -3769,6 +3777,8 @@ describe('past approvals against the full catalog', () => {
       target: { value: '2026-11-28' },
     });
     const summary = 'In this UTC range · Requested 0 · Updated 1 · In both lists 0';
+    // The listed approval itself fits both dates, but its absent counterpart does not.
+    expect(screen.getByText('Only in status update results')).toBeVisible();
     expect(screen.getByText(summary)).toBeVisible();
     await userEvent.click(screen.getByRole('button', { name: 'Show jobs by request time' }));
     expect(screen.queryByRole('button', { name: approved.id })).toBeNull();
