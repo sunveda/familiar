@@ -558,6 +558,43 @@ describe('guardian review', () => {
     expect(calls).toBe(1);
   });
 
+  it('restores an open UTC range and forgets the shortcut after manual changes or a reset', async () => {
+    const early = {
+      ...job,
+      id: 'early',
+      status: 'cancelled',
+      previewReady: false,
+      createdAt: '2026-11-27T01:00:00Z',
+    };
+    mount(async (url) => {
+      if (url === pendingPath) return json({ familyId: 'family', jobs: [], nextCursor: null });
+      if (url !== queuePath) throw Error(url);
+      return json({ familyId: 'family', jobs: [early] });
+    });
+    await userEvent.selectOptions(screen.getByLabelText('Show jobs'), 'stopped');
+    await screen.findByRole('button', { name: 'early' });
+    const start = screen.getByLabelText('Updated from (UTC)');
+    const end = screen.getByLabelText('Updated through (UTC)');
+    const restore = () => screen.queryByRole('button', { name: /Restore original UTC/ });
+    const widen = () =>
+      userEvent.click(screen.getByRole('button', { name: /Include request day/ }));
+    const setStart = () => fireEvent.change(start, { target: { value: '2026-11-28' } });
+    setStart();
+    await widen();
+    expect(restore()).toHaveTextContent('Restore original UTC start · 2026-11-28');
+    await userEvent.click(restore()!);
+    expect(start).toHaveValue('2026-11-28');
+    expect(end).toHaveValue('');
+    await widen();
+    fireEvent.change(end, { target: { value: '2026-11-30' } });
+    expect(restore()).toBeNull();
+    setStart();
+    await widen();
+    await userEvent.click(screen.getByRole('button', { name: 'Clear all filters' }));
+    setStart();
+    expect(restore()).toBeNull();
+  });
+
   it('widens one UTC boundary to the other job day without changing the list or opening a job', async () => {
     const sample = { ...job, status: 'cancelled', previewReady: false };
     const jobs = [
@@ -597,6 +634,16 @@ describe('guardian review', () => {
     expect(screen.queryByRole('button', { name: 'different' })).toBeNull();
     expect(screen.getAllByText('In both lists')).toHaveLength(2);
     expect(screen.queryByRole('button', { name: /Include (request|update) day/ })).toBeNull();
+    const restore = 'Restore original UTC dates · 2026-11-28 – 2026-11-28';
+    button(restore).focus();
+    await userEvent.keyboard('{Enter}');
+    expect(screen.getByLabelText('Filter and sort by')).toHaveFocus();
+    expect(screen.getByLabelText('Requested from (UTC)')).toHaveValue('2026-11-28');
+    expect(screen.getByLabelText('Requested through (UTC)')).toHaveValue('2026-11-28');
+    expect(screen.getByLabelText('Exact requesting guardian ID')).toHaveValue('guardian');
+    expect(screen.queryByRole('button', { name: 'early' })).toBeNull();
+    expect(screen.queryByRole('button', { name: restore })).toBeNull();
+    expect(button('Include update day (UTC) · 2026-11-29 · late')).toBeVisible();
     expect(calls).toBe(1);
   });
 

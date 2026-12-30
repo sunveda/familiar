@@ -109,6 +109,8 @@ function Queue({
   const [searchPending, setSearchPending] = useState(false);
   const paged = view === 'pending' && !searchPending;
   const [dates, setDates] = useState<DateRange>({ from: '', through: '' });
+  const [originalDates, setOriginalDates] = useState<DateRange>();
+  const dateChoice = useRef<HTMLSelectElement>(null);
   const [reasonFilter, setReasonFilter] = useState<'all' | CancelReason>('all');
   const byReason = view === 'stopped' && outcome === 'cancelled';
   const [jobSearch, setJobSearch] = useState('');
@@ -513,6 +515,7 @@ function Queue({
     setEnrollment('');
     setSource('');
     setRequester('');
+    setOriginalDates(undefined);
     setDates({ from: '', through: '' });
   }
 
@@ -629,6 +632,8 @@ function Queue({
         onClick={() => {
           returningJob.current = null;
           widenedJob.current = document.getElementById(dateJump + '-' + index);
+          // Keep one return point even after extending both ends from different lists.
+          setOriginalDates(originalDates ?? dates);
           setDates((current) =>
             position === 'before' ? { ...current, from: day } : { ...current, through: day },
           );
@@ -863,6 +868,7 @@ function Queue({
         <label>
           {t('review.dateBasis')}
           <select
+            ref={dateChoice}
             value={timeField}
             onChange={(event) => {
               returningJob.current = null;
@@ -958,9 +964,32 @@ function Queue({
           invalidRange={range.invalid}
           update={(fields) => {
             returningJob.current = null;
+            setOriginalDates(undefined);
             setDates((current) => ({ ...current, ...fields }));
           }}
         />
+      )}
+      {!paged && originalDates && (
+        <p className="row">
+          <button
+            type="button"
+            onClick={() => {
+              returningJob.current = null;
+              setDates(originalDates);
+              setOriginalDates(undefined);
+              dateChoice.current?.focus();
+            }}
+          >
+            {originalDates.from && originalDates.through
+              ? t('review.restoreDates', {
+                  from: originalDates.from,
+                  through: originalDates.through,
+                })
+              : originalDates.from
+                ? t('review.restoreFrom', { day: originalDates.from })
+                : t('review.restoreThrough', { day: originalDates.through })}
+          </button>
+        </p>
       )}
       {compareDates()}
       {!paged &&
