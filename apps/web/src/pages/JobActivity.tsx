@@ -9,9 +9,12 @@ import type { JobActivityEvent } from '../api/types';
 import { errorMessage } from '../errors';
 import { useI18n } from '../i18n';
 
+const comparedFields = ['id', 'kind', 'at'] as const;
+type Difference = { index: number; fields: (typeof comparedFields)[number][] };
+
 type Change =
   | { kind: 'unchanged' | 'ambiguous' }
-  | { kind: 'revised'; first: number; previous: number; current: number }
+  | { kind: 'revised'; differences: Difference[]; previous: number; current: number }
   | { kind: 'added'; start: number; count: number };
 type ActivityResult =
   | { events: JobActivityEvent[]; change?: Change }
@@ -20,13 +23,15 @@ type ActivityResult =
 
 // Only an unchanged prefix with unique IDs establishes appended records.
 function changes(previous: JobActivityEvent[], current: JobActivityEvent[]): Change {
-  // A differing position describes the two lists, never the cause of the change.
-  const first = previous.findIndex((event, index) => {
-    const next = current[index];
-    return !next || next.id !== event.id || next.kind !== event.kind || next.at !== event.at;
-  });
-  if (first !== -1)
-    return { kind: 'revised', first, previous: previous.length, current: current.length };
+  // Keep field names and positions only. Comparing the same position never
+  // establishes that the records refer to the same event.
+  const differences: Difference[] = [];
+  for (let index = 0; index < Math.min(previous.length, current.length); index++) {
+    const fields = comparedFields.filter((key) => previous[index]![key] !== current[index]![key]);
+    if (fields.length) differences.push({ index, fields });
+  }
+  if (differences.length || current.length < previous.length)
+    return { kind: 'revised', differences, previous: previous.length, current: current.length };
   if (current.length === previous.length) return { kind: 'unchanged' };
   if (new Set(current.map((event) => event.id)).size !== current.length)
     return { kind: 'ambiguous' };
@@ -191,8 +196,8 @@ export function JobActivity({
   const retry = (result && 'error' in result) || (receipt && !matching) || hide === 'uncertain';
   const change = result && 'events' in result ? result.change : undefined;
   const addedIndex = change?.kind === 'added' && change.start > 0 ? change.start : -1;
-  const difference =
-    change?.kind === 'revised' && change.first < change.current ? change.first : -1;
+  const differences = change?.kind === 'revised' ? change.differences : [];
+  const difference = differences[0]?.index ?? -1;
   const differing = events?.[difference];
   const jumpDifference = differing && differing !== matching && differing !== hide;
   const added = events?.[addedIndex];
@@ -236,7 +241,7 @@ export function JobActivity({
                 {t(difference < 0 ? 'activity.shorter' : 'activity.firstDifference', {
                   previous: change.previous,
                   current: change.current,
-                  position: change.first + 1,
+                  position: difference + 1,
                 })}
               </>
             )}
@@ -308,6 +313,20 @@ export function JobActivity({
               )}
               {result.events.length > 1 && (
                 <EventLookup positions={positions} focusEntry={focusEntry} />
+              )}
+              {differences.length > 0 && (
+                <details>
+                  <summary>{t('activity.inspectChanges', { count: differences.length })}</summary>
+                  <p>{t('activity.changeHint')}</p>
+                  <div className="row">
+                    {differences.map(({ index, fields }) => (
+                      <button key={index} type="button" onClick={() => focusEntry(index)}>
+                        {t('activity.inspectChange', { position: index + 1 })} ·{' '}
+                        {fields.map((field) => t(`activity.field.${field}`)).join(' · ')}
+                      </button>
+                    ))}
+                  </div>
+                </details>
               )}
               {repeated.length > 0 && (
                 <details>

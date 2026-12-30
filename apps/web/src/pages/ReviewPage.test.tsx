@@ -1803,6 +1803,85 @@ describe('recorded job activity', () => {
     },
   );
   it.each(['en', 'ja'] as const)(
+    'compares all overlapping positions without keeping older values or treating a revision as an addition in %s',
+    async (locale) => {
+      const ja = locale === 'ja';
+      const current = [
+        { ...audit, id: 'same', kind: 'convert_queued' },
+        audit,
+        { ...audit, id: 'third', at: '2026-11-28T00:00:00Z' },
+        { ...audit, id: 'third', kind: 'convert_cancelled' },
+        { ...audit, id: 'extra' },
+      ];
+      const previous = [
+        { ...audit, id: 'same' },
+        audit,
+        { ...audit, id: 'third' },
+        { ...audit, id: 'private-old', at: '2026-01-01T02:00:00Z' },
+      ];
+      const history = [receipt(previous), receipt(current), receipt(current.slice(0, 3))];
+      const calls: string[] = [];
+      const decided = { ...job, status: 'approved', previewReady: false };
+      mount(async (url, init) => {
+        calls.push(init?.method + ' ' + url);
+        if (url === pendingPath) return json({ familyId: 'family', jobs: [], nextCursor: null });
+        if (url === queuePath) return json({ familyId: 'family', jobs: [decided] });
+        if (url.endsWith('/job%2Fa')) return json(decided);
+        if (url === activityPath) return history.shift()!;
+        throw Error(url);
+      }, locale);
+      await userEvent.selectOptions(
+        screen.getByLabelText(ja ? '表示するジョブ' : 'Show jobs'),
+        'decided',
+      );
+      await userEvent.click(await screen.findByRole('button', { name: job.id }));
+      await userEvent.click(
+        await screen.findByRole('button', {
+          name: ja ? 'ジョブの履歴を表示' : 'Show job activity',
+        }),
+      );
+      const area = within(
+        screen.getByRole('region', { name: ja ? 'ジョブの記録' : 'Recorded job activity' }),
+      );
+      const title = ja ? '違いのある位置を比較（3件）' : 'Compare changed positions (3)';
+      const refresh = await area.findByRole('button', {
+        name: ja ? '履歴を更新' : 'Refresh activity',
+      });
+      expect(area.queryByText(title)).toBeNull();
+      const before = calls.length;
+      await userEvent.click(refresh);
+      const summary = await area.findByText(title);
+      expect(
+        area.queryByText(/private-old|2026-01-01|Added since last check|前回の確認後に追加/),
+      ).toBeNull();
+      await userEvent.click(summary);
+      const controls = within(summary.closest('details')!).getAllByRole('button');
+      expect(controls.map((b) => b.textContent)).toEqual(
+        ja
+          ? [
+              '1件目を見る · 種類',
+              '3件目を見る · 記録日時',
+              '4件目を見る · イベントID · 種類 · 記録日時',
+            ]
+          : [
+              'View position 1 · Event type',
+              'View position 3 · Recorded time',
+              'View position 4 · Event ID · Event type · Recorded time',
+            ],
+      );
+      for (const [i, index] of [0, 2, 3].entries()) {
+        controls[i]!.focus();
+        await userEvent.keyboard('{Enter}');
+        expect(area.getAllByRole('listitem')[index]).toHaveFocus();
+      }
+      expect(calls.slice(before)).toEqual(['GET ' + activityPath]);
+      await userEvent.click(refresh);
+      await area.findByText(ja ? /途中で履歴/ : /ends earlier/);
+      expect(area.queryByText(title)).toBeNull();
+      expect(area.getAllByRole('listitem')).toHaveLength(3);
+    },
+  );
+  it.each(['en', 'ja'] as const)(
     'compares only consecutive successful activity reads in %s',
     async (locale) => {
       const ja = locale === 'ja';
