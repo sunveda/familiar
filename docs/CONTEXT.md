@@ -31,6 +31,8 @@ Repo: https://github.com/sunveda/familiar
 
 ## Current status (2026-12-30)
 
+- After [#237](https://github.com/sunveda/familiar/pull/237), [family progress](web-client.md#check-family-review-progress) names which summary lacked the rejection and missing-approval split, including when other totals changed. No additional reads or persistence.
+
 - After [#236](https://github.com/sunveda/familiar/pull/236), guardians can [choose a comparison by job and time](web-client.md#compare-two-approvals) from the same source. Switching uses the loaded catalog and clears earlier decision results.
 
 - After [#235](https://github.com/sunveda/familiar/pull/235), [approval comparisons](web-client.md#compare-two-approvals) identify your own conversion requests. A single match can receive keyboard focus without another read or disclosure of guardian IDs.
