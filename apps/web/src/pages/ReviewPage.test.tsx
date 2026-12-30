@@ -2003,6 +2003,81 @@ describe('recorded job activity', () => {
       expect(calls.slice(previous)).toEqual(Array(13).fill('GET ' + activityPath));
     },
   );
+  it.each(['en', 'ja'] as const)(
+    'navigates by event type in %s without changing the receipt or dropping duplicate rows',
+    async (locale) => {
+      const ja = locale === 'ja';
+      const events = [
+        audit,
+        { ...audit, id: 'second', kind: 'convert_queued' },
+        audit,
+        { ...audit, id: 'fourth', kind: 'review_approved' },
+      ];
+      const history = [receipt(events), receipt(events.slice(1))];
+      const calls: string[] = [];
+      const decided = { ...job, status: 'approved', previewReady: false };
+      mount(async (url, init) => {
+        calls.push(init?.method + ' ' + url);
+        if (url === pendingPath) return json({ familyId: 'family', jobs: [], nextCursor: null });
+        if (url === queuePath) return json({ familyId: 'family', jobs: [decided] });
+        if (url.endsWith('/job%2Fa')) return json(decided);
+        if (url === activityPath) return history.shift()!;
+        throw Error(url);
+      }, locale);
+      await userEvent.selectOptions(
+        screen.getByLabelText(ja ? '表示するジョブ' : 'Show jobs'),
+        'decided',
+      );
+      await userEvent.click(await screen.findByRole('button', { name: job.id }));
+      await userEvent.click(
+        await screen.findByRole('button', {
+          name: ja ? 'ジョブの履歴を表示' : 'Show job activity',
+        }),
+      );
+      const area = within(
+        screen.getByRole('region', { name: ja ? 'ジョブの記録' : 'Recorded job activity' }),
+      );
+      const name = ja ? '種類から探す' : 'Find by event type';
+      const kind = await area.findByRole('combobox', { name });
+      const start = calls.length;
+      const position = ja ? '履歴内の位置' : 'Position in history';
+      const go = ja ? '選んだ記録へ' : 'Go to selected entry';
+      expect(area.queryByRole('combobox', { name: position })).toBeNull();
+      expect(
+        within(kind).getByRole('option', { name: ja ? '変換拒否 (2)' : 'Conversion refused (2)' }),
+      ).toBeVisible();
+      await userEvent.selectOptions(kind, 'convert_refused');
+      expect(
+        area.getByText(
+          ja ? /変換拒否 · 全4件中2件が該当/ : /Conversion refused · 2 of 4 entries match/,
+        ),
+      ).toBeVisible();
+      const choose = area.getByRole('combobox', { name: position });
+      expect(
+        within(choose)
+          .getAllByRole('option')
+          .map((r) => r.textContent),
+      ).toEqual(ja ? ['全4件中1件目', '全4件中3件目'] : ['1 of 4', '3 of 4']);
+      await userEvent.selectOptions(choose, '1');
+      await userEvent.click(area.getByRole('button', { name: go }));
+      const rows = area.getAllByRole('listitem');
+      expect(rows).toHaveLength(4);
+      expect(rows[2]).toHaveFocus();
+      expect(rows[2]).toHaveTextContent(ja ? '同じIDの記録あり' : 'Shared event ID');
+      await userEvent.selectOptions(kind, 'review_approved');
+      await userEvent.click(area.getByRole('button', { name: go }));
+      expect(rows[3]).toHaveFocus();
+      expect(rows[3]).not.toHaveTextContent(ja ? '一致した判断' : 'Matches decision receipt');
+      expect(calls).toHaveLength(start);
+      await userEvent.click(
+        area.getByRole('button', { name: ja ? '履歴を更新' : 'Refresh activity' }),
+      );
+      expect(await area.findByRole('combobox', { name })).toHaveValue('');
+      expect(area.queryByRole('combobox', { name: position })).toBeNull();
+      expect(area.queryByRole('button', { name: go })).toBeNull();
+      expect(calls.slice(start)).toEqual(['GET ' + activityPath]);
+    },
+  );
   it('loads historical activity on demand, tolerates an unavailable endpoint and retries only the activity read', async () => {
     const actions: string[] = [];
     let attempts = 0;
