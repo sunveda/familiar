@@ -168,15 +168,20 @@ export interface WithdrawalPreview {
 
 export interface EnrollmentRemoval {
   at: string;
+  conversionsCancelled?: number;
   approvedLessonsHidden?: number;
 }
 
 function removalReceipt(at: string, body: unknown): EnrollmentRemoval {
-  // The confirmed action stands even if optional catalog evidence is absent or malformed.
-  const count = (body as { approvedLessonsHidden?: unknown }).approvedLessonsHidden;
-  return typeof count === 'number' && Number.isSafeInteger(count) && count >= 0
-    ? { at, approvedLessonsHidden: count }
-    : { at };
+  // Keep the confirmed action and validate the two optional counts independently.
+  const counts = body as Partial<Record<'approvedLessonsHidden' | 'conversionsCancelled', unknown>>;
+  const receipt: EnrollmentRemoval = { at };
+  for (const key of ['approvedLessonsHidden', 'conversionsCancelled'] as const) {
+    const count = counts[key];
+    if (typeof count === 'number' && Number.isSafeInteger(count) && count >= 0)
+      receipt[key] = count;
+  }
+  return receipt;
 }
 
 export interface ReviewApiClient {
@@ -255,6 +260,7 @@ export function createStubRequest(opts: ClientOptions) {
       reviewedSha256,
       includeUnlisted = false,
       includeHidden = false,
+      includeCancelled = false,
     }: {
       key?: string;
       preview?: boolean;
@@ -262,6 +268,7 @@ export function createStubRequest(opts: ClientOptions) {
       reviewedSha256?: string;
       includeUnlisted?: boolean;
       includeHidden?: boolean;
+      includeCancelled?: boolean;
     } = {},
   ) {
     if (!familyId.trim() || !guardianId.trim()) {
@@ -276,6 +283,7 @@ export function createStubRequest(opts: ClientOptions) {
           'x-family-id': familyId,
           'x-guardian-id': guardianId,
           ...(includeHidden && { 'X-Include-Hidden-Lessons': '1' }),
+          ...(includeCancelled && { 'X-Include-Cancelled-Conversions': '1' }),
           ...(includeUnlisted && { 'X-Include-Unlisted-Approvals': '1' }),
           ...(key && { 'Idempotency-Key': key }),
           ...(reviewedSha256 !== undefined && { 'X-Reviewed-Job-SHA256': reviewedSha256 }),
@@ -805,6 +813,7 @@ export function createReviewApiClient(opts: ClientOptions): ReviewApiClient {
       const { id } = selected;
       const { status, body } = await request('POST', '/v1/enrollments/' + enc(id) + '/delete', {
         includeHidden: true,
+        includeCancelled: true,
       });
       const item = (body as { enrollment?: EnrollmentView } | null)?.enrollment;
       if (
@@ -821,6 +830,7 @@ export function createReviewApiClient(opts: ClientOptions): ReviewApiClient {
       const { id } = selected;
       const { status, body } = await request('POST', '/v1/enrollments/' + enc(id) + '/revoke', {
         includeHidden: true,
+        includeCancelled: true,
       });
       const item = (body as { enrollment?: EnrollmentView } | null)?.enrollment;
       if (

@@ -535,6 +535,9 @@ export function createRouter(
           json(res, 200, {
             enrollment: enrollmentView(result.value.enrollment),
             approvedLessonsHidden: measure?.(),
+            ...(req.headers['x-include-cancelled-conversions'] === '1' && {
+              conversionsCancelled: result.value.conversionsCancelled,
+            }),
           });
         else json(res, statusForFlowError(result.errorCode), { error: result.errorCode });
       });

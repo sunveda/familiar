@@ -317,6 +317,7 @@ export function revokeEnrollmentInStore(
   intendedAudit: AuditEvent;
   convertJobMayRun: boolean;
   convertJobs: 'fail_closed';
+  conversionsCancelled: number;
 }> {
   const current = store.getEnrollment(enrollmentId);
   if (!current) {
@@ -353,6 +354,7 @@ export function revokeEnrollmentInStore(
       intendedAudit: event,
       convertJobMayRun: mayRun,
       convertJobs: 'fail_closed',
+      conversionsCancelled: cancelledJobIds.length,
     },
   };
 }
@@ -368,6 +370,7 @@ export function deleteEnrollmentInStore(
   intendedAudit: AuditEvent;
   convertJobMayRun: boolean;
   convertJobs: 'fail_closed';
+  conversionsCancelled: number;
 }> {
   const current = store.getEnrollment(enrollmentId);
   if (!current) {
@@ -383,6 +386,7 @@ export function deleteEnrollmentInStore(
 
   // Revoke before touching storage. That transition also cancels and counts unfinished jobs.
   let previousStatus = current.status;
+  let conversionsCancelled: number;
   if (current.artifactRef && current.status !== 'revoked' && current.status !== 'deleted') {
     const revoked = revokeEnrollmentInStore(
       store,
@@ -394,14 +398,15 @@ export function deleteEnrollmentInStore(
     );
     if (!revoked.ok) return revoked;
     previousStatus = revoked.value.enrollment.status;
+    conversionsCancelled = revoked.value.conversionsCancelled;
   } else {
-    cancelEnrollmentJobs(
+    conversionsCancelled = cancelEnrollmentJobs(
       store,
       current.familyId,
       new Set([current.id]),
       at,
       'enrollment_deletion_requested',
-    );
+    ).length;
   }
   if (current.artifactRef !== null) {
     try {
@@ -448,6 +453,7 @@ export function deleteEnrollmentInStore(
       intendedAudit: event,
       convertJobMayRun: mayRun,
       convertJobs: 'fail_closed',
+      conversionsCancelled,
     },
   };
 }

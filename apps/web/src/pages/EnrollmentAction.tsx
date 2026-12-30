@@ -76,18 +76,36 @@ export type EnrollmentConfirmation = {
   at: string | null;
   approvedLessonsHidden?: number;
   lessonEstimate?: number;
+  conversionsCancelled?: number;
+  conversionEstimate?: number;
 };
 
-export function HiddenLessonCount({ confirmation }: { confirmation: EnrollmentConfirmation }) {
+export function RemovalCounts({ confirmation }: { confirmation: EnrollmentConfirmation }) {
   const { t } = useI18n();
-  const { approvedLessonsHidden: count, lessonEstimate } = confirmation;
-  return count === undefined ? null : (
+  function metric(label: string, count?: number, estimate?: number) {
+    if (count === undefined) return null;
+    return (
+      <>
+        <strong className="removed-lessons">
+          {label} ({count})
+        </strong>
+        {estimate !== undefined && estimate !== count && (
+          <small>{t('consent.lastEstimate', { count: estimate })}</small>
+        )}
+      </>
+    );
+  }
+  return (
     <>
-      <strong className="removed-lessons">
-        {t('consent.lessonsHidden')} ({count})
-      </strong>
-      {lessonEstimate !== undefined && lessonEstimate !== count && (
-        <small>{t('consent.lastEstimate', { count: lessonEstimate })}</small>
+      {metric(
+        t('consent.cancelledHere'),
+        confirmation.conversionsCancelled,
+        confirmation.conversionEstimate,
+      )}
+      {metric(
+        t('consent.lessonsHidden'),
+        confirmation.approvedLessonsHidden,
+        confirmation.lessonEstimate,
       )}
     </>
   );
@@ -194,7 +212,7 @@ export function EnrollmentAction({
     // Snapshot only a visible estimate. A cleanup retry has no preview of its own.
     const estimate =
       !result && typeof impact === 'object' && impact.current.enrollmentId === id
-        ? impact.current.approvedLessons
+        ? impact.current
         : undefined;
     submitted.current = true;
     setImpact(undefined);
@@ -208,12 +226,19 @@ export function EnrollmentAction({
       else confirmation = await client.deleteLinkedEnrollment(operation);
       // Keep activation pending until the reread can confirm the selected grant.
       if (action !== 'activate') {
-        if (
-          estimate !== undefined &&
-          confirmation.approvedLessonsHidden !== undefined &&
-          estimate !== confirmation.approvedLessonsHidden
-        )
-          confirmation = { ...confirmation, lessonEstimate: estimate };
+        if (estimate) {
+          confirmation = { ...confirmation };
+          if (
+            confirmation.approvedLessonsHidden !== undefined &&
+            estimate.approvedLessons !== confirmation.approvedLessonsHidden
+          )
+            confirmation.lessonEstimate = estimate.approvedLessons;
+          if (
+            confirmation.conversionsCancelled !== undefined &&
+            estimate.conversions !== confirmation.conversionsCancelled
+          )
+            confirmation.conversionEstimate = estimate.conversions;
+        }
         setResult(confirmation);
       }
       // A read failure cannot undo the server's confirmed write.
@@ -282,7 +307,7 @@ export function EnrollmentAction({
     return (
       <p className="enrollment-confirmation" role="status" ref={focusControl} tabIndex={-1}>
         {t(copy.done, { id })} {result.at && <time dateTime={result.at}>{result.at}</time>}
-        <HiddenLessonCount confirmation={result} />
+        <RemovalCounts confirmation={result} />
         {result.refreshNeeded && <span>{t('consent.refreshConfirmed')}</span>}
       </p>
     );

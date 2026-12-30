@@ -2091,7 +2091,12 @@ describe('revoke one linked enrollment', () => {
           if (init?.method === 'POST') {
             writes++;
             expect(init.body).toBeUndefined();
-            return json({ enrollment: revoked, approvedLessonsHidden: hidden });
+            expect(new Headers(init.headers).get('X-Include-Cancelled-Conversions')).toBe('1');
+            return json({
+              enrollment: revoked,
+              approvedLessonsHidden: hidden,
+              conversionsCancelled: scenario === 'equal' ? 7 : 1,
+            });
           }
           if (url.endsWith('/enrollments')) {
             if (writes && scenario === 'reload failed') return json({}, 503);
@@ -2119,6 +2124,13 @@ describe('revoke one linked enrollment', () => {
           name: ja ? '登録 sibling を取り消す' : 'Revoke enrollment sibling',
         });
       const status = within(screen.getByText(revokedAt).closest<HTMLElement>('[role="status"]')!);
+      expect(
+        status.getByText(
+          ja
+            ? '今回の操作で取り消した変換 (1)'
+            : 'Conversions cancelled by this request (' + (scenario === 'equal' ? 7 : 1) + ')',
+        ),
+      ).toBeVisible();
       if (hidden === undefined) expect(status.queryByText(/Approved lessons removed/)).toBeNull();
       else
         expect(
@@ -2130,7 +2142,9 @@ describe('revoke one linked enrollment', () => {
         ).toBeVisible();
       if (ja || scenario === 'changed' || scenario === 'reload failed')
         expect(status.getByText(ja ? '直前の見込みは0件' : 'Last estimate 0')).toBeVisible();
-      else expect(screen.queryByText(/^Last estimate/)).toBeNull();
+      if (['equal', 'failed', 'pending'].includes(scenario))
+        expect(screen.queryByText(/^Last estimate/)).toBeNull();
+      else expect(status.getByText(ja ? '直前の見込みは7件' : 'Last estimate 7')).toBeVisible();
       expect([reads, writes]).toEqual([2, 1]);
     },
   );
@@ -2473,7 +2487,11 @@ describe('delete a linked enrollment', () => {
           writes++;
           return retryNeeded && writes === 1
             ? json({ error: 'artifact_cleanup_failed' }, 503)
-            : json({ enrollment: deleted, approvedLessonsHidden: 0 });
+            : json({
+                enrollment: deleted,
+                approvedLessonsHidden: 0,
+                conversionsCancelled: retryNeeded ? 0 : 1,
+              });
         }
         if (url.endsWith('/impact'))
           return json({ enrollmentId: id, conversions: 0, approvedLessons: 3 });
@@ -2510,7 +2528,13 @@ describe('delete a linked enrollment', () => {
       expect(screen.queryByRole('button', { name: 'Delete enrollment ' + id })).toBeNull();
       expect(screen.getByText('Approved lessons removed from the family list (0)')).toBeVisible();
       if (retryNeeded) expect(screen.queryByText(/^Last estimate/)).toBeNull();
-      else expect(screen.getByText('Last estimate 3')).toBeVisible();
+      else {
+        expect(screen.getByText('Last estimate 3')).toBeVisible();
+        expect(screen.getByText('Last estimate 0')).toBeVisible();
+      }
+      expect(
+        screen.getByText('Conversions cancelled by this request (' + (retryNeeded ? 0 : 1) + ')'),
+      ).toBeVisible();
       expect(writes).toBe(retryNeeded ? 2 : 1);
     },
   );

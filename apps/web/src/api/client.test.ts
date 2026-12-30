@@ -625,6 +625,28 @@ describe('linked enrollment receipt chronology', () => {
     },
   );
 
+  it('validates cancellations separately from hidden lessons', async () => {
+    const selection = { ...selected, revokedAt: createdAt };
+    const enrollment = { ...selection, status: 'deleted', deletedAt: equal };
+    for (const count of [0, 4, -1, 1.2, '4', null, Number.MAX_SAFE_INTEGER + 1]) {
+      const valid = count === 0 || count === 4;
+      const client = createReviewApiClient({
+        baseUrl: '/api',
+        auth,
+        fetch: mockFetch(200, {
+          enrollment,
+          approvedLessonsHidden: valid ? -1 : 2,
+          conversionsCancelled: count,
+        }),
+      });
+      await expect(client.deleteLinkedEnrollment(selection)).resolves.toEqual(
+        valid
+          ? { at: equal, conversionsCancelled: count }
+          : { at: equal, approvedLessonsHidden: 2 },
+      );
+    }
+  });
+
   it('keeps confirmed deletion independent of optional lesson counts', async () => {
     const selection = { ...selected, revokedAt: createdAt };
     const enrollment = { ...selection, status: 'deleted', deletedAt: equal };

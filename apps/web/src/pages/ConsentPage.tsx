@@ -29,7 +29,7 @@ import {
   focusControl,
   operationCopy,
   type EnrollmentOperation,
-  HiddenLessonCount,
+  RemovalCounts,
   type EnrollmentConfirmation,
 } from './EnrollmentAction';
 import { EnrollmentStart } from './EnrollmentStart';
@@ -735,7 +735,7 @@ function ReceiptResults({
             id: completed.id,
           })}{' '}
           {completed.at && <time dateTime={completed.at}>{completed.at}</time>}{' '}
-          <HiddenLessonCount confirmation={completed} />
+          <RemovalCounts confirmation={completed} />
         </p>
       )}
       {startedId && <p role="status">{t('consent.enrollmentReturned', { id: startedId })}</p>}

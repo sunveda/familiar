@@ -1062,6 +1062,13 @@
             "required": false,
             "description": "Request a count of approved lessons hidden by this operation on this enrollment.",
             "schema": { "type": "string", "enum": ["1"] }
+          },
+          {
+            "name": "X-Include-Cancelled-Conversions",
+            "in": "header",
+            "required": false,
+            "description": "Request a count of unfinished conversions cancelled by this call for this enrollment.",
+            "schema": { "type": "string", "enum": ["1"] }
           }
         ],
         "responses": {
@@ -1185,6 +1192,13 @@
             "in": "header",
             "required": false,
             "description": "Request a count of approved lessons hidden by this operation on this enrollment.",
+            "schema": { "type": "string", "enum": ["1"] }
+          },
+          {
+            "name": "X-Include-Cancelled-Conversions",
+            "in": "header",
+            "required": false,
+            "description": "Request a count of unfinished conversions cancelled by this call for this enrollment.",
             "schema": { "type": "string", "enum": ["1"] }
           }
         ],
@@ -3263,6 +3277,11 @@
         "type": "object",
         "properties": {
           "enrollment": { "$ref": "#/components/schemas/EnrollmentStatusView" },
+          "conversionsCancelled": {
+            "description": "Conversions newly cancelled by this request. Excludes previous attempts. Omitted unless requested.",
+            "type": "integer",
+            "minimum": 0
+          },
           "approvedLessonsHidden": {
             "description": "Verified count of approved lessons hidden for the selected enrollment. Omitted when unavailable or not requested.",
             "type": "integer",
