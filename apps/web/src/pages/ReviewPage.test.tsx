@@ -497,6 +497,76 @@ describe('guardian review', () => {
     },
   );
 
+  it('filters by UTC day change before comparing dates, without filtering individual pages', async () => {
+    const sample = { ...job, status: 'cancelled', previewReady: false };
+    let calls = 0;
+    mount(async (url) => {
+      if (url === pendingPath) return json({ familyId: 'family', jobs: [], nextCursor: null });
+      if (url !== queuePath) throw Error(url);
+      calls++;
+      return json({
+        familyId: 'family',
+        jobs: [
+          {
+            ...sample,
+            id: 'same-utc',
+            createdAt: '2026-11-27T23:55:00+09:00',
+            updatedAt: '2026-11-28T00:05:00+09:00',
+          },
+          {
+            ...sample,
+            id: 'crosses',
+            createdAt: '2026-11-28T08:59:59.999999+09:00',
+            updatedAt: '2026-11-28T09:00:00+09:00',
+          },
+          {
+            ...sample,
+            id: 'unchanged',
+            createdAt: '2026-11-28T10:00:00Z',
+            updatedAt: '2026-11-28T10:00:00Z',
+          },
+        ],
+      });
+    });
+    const label = 'Request and last update (UTC)';
+    expect(screen.queryByLabelText(label)).toBeNull();
+    await userEvent.selectOptions(screen.getByLabelText('Show jobs'), 'stopped');
+    await screen.findByRole('button', { name: 'same-utc' });
+    const day = screen.getByLabelText(label);
+    const button = (name: string) => screen.queryByRole('button', { name });
+    await userEvent.selectOptions(day, 'different');
+    expect(button('crosses')).toBeVisible();
+    expect(button('same-utc')).toBeNull();
+    expect(button('unchanged')).toBeNull();
+    expect(screen.getByText('2026-11-28T08:59:59.999999+09:00')).toBeVisible();
+    expect(button('Clear all filters')).toBeVisible();
+    fireEvent.change(screen.getByLabelText('Updated from (UTC)'), {
+      target: { value: '2026-11-28' },
+    });
+    expect(
+      screen.getByText(
+        'In this UTC range · Requested 0 · Updated 1 · In both lists 0 · Distinct jobs 1',
+      ),
+    ).toBeVisible();
+    await userEvent.click(screen.getByRole('button', { name: 'Show jobs by request time' }));
+    expect(button('crosses')).toBeNull();
+    expect(day).toHaveValue('different');
+    await userEvent.selectOptions(day, 'same');
+    expect(
+      screen.getByText(
+        'In this UTC range · Requested 1 · Updated 1 · In both lists 1 · Distinct jobs 1',
+      ),
+    ).toBeVisible();
+    expect(button('unchanged')).toBeVisible();
+    await userEvent.click(screen.getByRole('button', { name: 'Clear all filters' }));
+    expect(day).toHaveValue('all');
+    await userEvent.selectOptions(day, 'same');
+    expect(button('same-utc')).toBeVisible();
+    expect(button('unchanged')).toBeVisible();
+    expect(button('crosses')).toBeNull();
+    expect(calls).toBe(1);
+  });
+
   it('jumps only between differences in the current sort order without opening a job', async () => {
     const sample = {
       ...job,
