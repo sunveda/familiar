@@ -110,6 +110,16 @@ function FamilyProgress() {
   }
   if (!navigation) return null;
   const previous = typeof state === 'object' && state.previous;
+  const missingBreakdown =
+    typeof state === 'object' && previous
+      ? state.current.unlistedApprovals === undefined
+        ? previous.unlistedApprovals === undefined
+          ? 'home.missingBoth'
+          : 'home.missingCurrent'
+        : previous.unlistedApprovals === undefined
+          ? 'home.missingPrevious'
+          : null
+      : null;
   const changes =
     typeof state === 'object' && previous
       ? progressLists.flatMap(([key, label]) => {
@@ -154,14 +164,12 @@ function FamilyProgress() {
           <p>
             {changes.length
               ? t('home.changed', { changes: changes.join(' ') })
-              : typeof state === 'object' &&
-                  previous &&
-                  (state.current.unlistedApprovals === undefined) !==
-                    (previous.unlistedApprovals === undefined)
+              : missingBreakdown
                 ? t('home.comparable')
                 : t('home.unchanged')}
           </p>
         )}
+        {missingBreakdown && <p>{t(missingBreakdown)}</p>}
       </div>
       {state === 'error' && (
         <p role="alert" className="err">

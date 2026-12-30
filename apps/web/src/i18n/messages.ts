@@ -476,6 +476,12 @@ export const en = {
   'home.changed': 'Since the last check, {changes}',
   'home.more': '{label} increased by {amount}.',
   'home.fewer': '{label} decreased by {amount}.',
+  'home.missingBoth':
+    'Neither check separated rejected lessons from approvals missing from the catalog. Open each list to check its current contents.',
+  'home.missingCurrent':
+    'The latest check could not separate rejected lessons from approvals missing from the catalog. Changes to these two counts are unknown.',
+  'home.missingPrevious':
+    'The previous check could not separate rejected lessons from approvals missing from the catalog. Only the latest counts are available.',
   'home.comparable': 'Counts available in both checks are unchanged.',
   'home.unchanged': 'All counts are unchanged since the last check.',
   'home.repeated': 'Sources approved more than once ({count})',
@@ -1175,6 +1181,12 @@ export const ja: Record<MessageKey, string> = {
   'home.changed': '前回の確認からの変化　{changes}',
   'home.more': '{label}は{amount}件増えました。',
   'home.fewer': '{label}は{amount}件減りました。',
+  'home.missingBoth':
+    '前回も今回も、却下された教材と一覧にない承認済み教材の内訳は不明です。各一覧を開くと現在の内容を確認できます。',
+  'home.missingCurrent':
+    '今回は、却下された教材と一覧にない承認済み教材の内訳が不明です。この2項目の増減は確認できません。',
+  'home.missingPrevious':
+    '前回は、却下された教材と一覧にない承認済み教材の内訳が不明でした。この2項目の件数は今回分のみ確認できます。',
   'home.comparable': '前回と今回の両方で確認できた件数に変化はありません。',
   'home.unchanged': '前回の確認から、すべての件数に変化はありません。',
   'home.unlisted': '一覧にない承認済み教材（{count}件）',
