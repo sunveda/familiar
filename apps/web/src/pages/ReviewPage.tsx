@@ -153,6 +153,7 @@ function Queue({
           ? 'ready'
           : 'all',
   );
+  const [dayMatch, setDayMatch] = useState<'all' | 'same' | 'different'>('all');
   const [differencesOnly, setDifferencesOnly] = useState(false);
   const [dateBasis, setDateBasis] = useState<'createdAt' | 'updatedAt' | null>(null);
   const [sortOrder, setSortOrder] = useState<'listed' | 'oldest' | 'newest'>('listed');
@@ -323,6 +324,10 @@ function Queue({
     compareCatalog && !checked
       ? undefined
       : candidates?.filter((job) => {
+          if (dayMatch !== 'all') {
+            const same = recordedUtcDay(job.createdAt) === recordedUtcDay(job.updatedAt);
+            if (same !== (dayMatch === 'same')) return false;
+          }
           if (queueAction === 'ready' && !canPrepare(job)) return false;
           if (queueAction === 'cancelOnly' && !job.requesterCancelOnly) return false;
           if (enrollment && job.targetEnrollmentId !== enrollment) return false;
@@ -589,6 +594,7 @@ function Queue({
   function resetFilters() {
     resetHistoryFilters();
     setQueueAction('all');
+    setDayMatch('all');
     setEnrollment('');
     setSource('');
     setRequester('');
@@ -869,6 +875,7 @@ function Queue({
   function emptyLabel() {
     const filtered =
       query ||
+      dayMatch !== 'all' ||
       range.active ||
       enrollment ||
       source ||
@@ -1133,6 +1140,22 @@ function Queue({
         </>
       )}
       {!paged && (
+        <label>
+          {t('review.dayMatch')}
+          <select
+            value={dayMatch}
+            onChange={(event) => {
+              returningJob.current = null;
+              setDayMatch(event.target.value as typeof dayMatch);
+            }}
+          >
+            <option value="all">{t('review.anyDays')}</option>
+            <option value="same">{t('review.sameDay')}</option>
+            <option value="different">{t('review.differentDays')}</option>
+          </select>
+        </label>
+      )}
+      {!paged && (
         <DateFields
           kind={useUpdated ? 'updated' : 'requested'}
           dates={dates}
@@ -1175,6 +1198,7 @@ function Queue({
       {compareDates()}
       {!paged &&
         (jobSearch ||
+          dayMatch !== 'all' ||
           enrollment ||
           requester ||
           source ||
@@ -1295,17 +1319,13 @@ function Queue({
                   <RecordedTime timestamp={timestamp(job)} />
                 </span>
               )}
-              {otherJobs && (
-                <>
-                  {job.createdAt !== job.updatedAt && (
-                    <span>
-                      {t(useUpdated ? 'review.requested' : 'review.updated')} ·{' '}
-                      <RecordedTime timestamp={job[otherField]} />
-                    </span>
-                  )}
-                  {dateMembership(job)}
-                </>
+              {!paged && (otherJobs || dayMatch !== 'all') && job.createdAt !== job.updatedAt && (
+                <span>
+                  {t(useUpdated ? 'review.requested' : 'review.updated')} ·{' '}
+                  <RecordedTime timestamp={job[otherField]} />
+                </span>
               )}
+              {otherJobs && dateMembership(job)}
               <span>
                 {t('review.enrollment')} · {job.targetEnrollmentId ?? '—'}
               </span>
