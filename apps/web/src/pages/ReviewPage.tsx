@@ -288,9 +288,9 @@ function Queue({
               (reason && t(reason).toLowerCase().includes(reasonQuery)))
           );
         });
-  function inRange(field: typeof timeField) {
-    if (!range.active) return beforeDates;
-    return beforeDates?.filter((job) => range.includes(job.id, job[field]));
+  function inRange(field: typeof timeField, window = range) {
+    if (!window.active) return beforeDates;
+    return beforeDates?.filter((job) => window.includes(job.id, job[field]));
   }
   const matching = inRange(timeField);
   // Count alternatives after the other filters, but before choosing a reason.
@@ -665,10 +665,27 @@ function Queue({
       : useUpdated
         ? 'review.laterRequests'
         : 'review.laterUpdates';
+    // Reapply the full filters to both lists. Intervening days can bring
+    // other jobs into view and can change which catalog sources qualify.
+    const expanded = utcWindow({ ...dates, [boundary]: day });
+    const requests = groupFor(requester, inRange('createdAt', expanded)).visible;
+    const updates = groupFor(requester, inRange('updatedAt', expanded)).visible;
+    if (!requests || !updates) return null;
+    const updatedIds = new Set(updates.map((job) => job.id));
+    const description = dateJump + '-preview-' + boundary;
     return (
-      <button type="button" onClick={() => widen(boundary, day)}>
-        {t(key, { day, count: days.size })}
-      </button>
+      <span className="review-date-preview">
+        <button type="button" aria-describedby={description} onClick={() => widen(boundary, day)}>
+          {t(key, { day, count: days.size })}
+        </button>
+        <small id={description}>
+          {t('review.expandedCounts', {
+            requested: requests.length,
+            updated: updates.length,
+            both: requests.filter((job) => updatedIds.has(job.id)).length,
+          })}
+        </small>
+      </span>
     );
   }
   function compareDates() {
