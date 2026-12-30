@@ -276,12 +276,18 @@ function Catalog({
   const searching = search !== null;
   const searchInput = useRef<HTMLInputElement>(null);
   const sourceFilter = useRef<HTMLSelectElement>(null);
+  const priorGrouping = useRef<HTMLInputElement>(null);
   const backToFilters = useRef<HTMLButtonElement>(null);
   const comparison = search?.compareApproval;
   const startMarker = useRef<HTMLElement>(null);
   function updateSearch(fields: Partial<CatalogSearch>) {
     returnToLesson.current = undefined;
-    if (search) setSearch({ ...search, ...fields });
+    if (search)
+      setSearch({
+        ...search,
+        ...(('exactSource' in fields || 'groupBySource' in fields) && { expandedFrom: null }),
+        ...fields,
+      });
   }
   const [result, setResult] = useState<CatalogPage | { error: unknown }>();
   const [selectedLesson, setSelectedLesson] = useState<ApprovedLesson>();
@@ -456,14 +462,18 @@ function Catalog({
   }
   function expandMatches(source: string) {
     const total = matchedCounts.get(source);
-    if (!total || total < 2) return null;
+    if (!total || total < 2 || grouping === 'all') return null;
     const label = t('approved.expandMatches', { total });
     return (
       <button
         type="button"
         aria-label={label + ' · ' + source}
         onClick={() => {
-          updateSearch({ exactSource: source, groupBySource: 'all' });
+          updateSearch({
+            exactSource: source,
+            groupBySource: 'all',
+            expandedFrom: { groupBySource: grouping, exactSource: search?.exactSource ?? '' },
+          });
           sourceFilter.current?.focus();
         }}
       >
@@ -772,6 +782,18 @@ function Catalog({
               </select>
             </label>
           )}
+          {search.expandedFrom && (
+            <button
+              type="button"
+              onClick={() => {
+                if (!search.expandedFrom) return;
+                updateSearch(search.expandedFrom);
+                priorGrouping.current?.focus();
+              }}
+            >
+              {t('approved.backToGroup')}
+            </button>
+          )}
           <label className="approval-filter">
             <input
               type="checkbox"
@@ -797,6 +819,7 @@ function Catalog({
               <input
                 type="radio"
                 name="approval-view"
+                ref={search.expandedFrom?.groupBySource === 'newest' ? priorGrouping : undefined}
                 checked={grouping === 'newest'}
                 onChange={() => updateSearch({ groupBySource: 'newest' })}
               />
@@ -806,6 +829,7 @@ function Catalog({
               <input
                 type="radio"
                 name="approval-view"
+                ref={search.expandedFrom?.groupBySource === 'oldest' ? priorGrouping : undefined}
                 checked={grouping === 'oldest'}
                 onChange={() => updateSearch({ groupBySource: 'oldest' })}
               />
