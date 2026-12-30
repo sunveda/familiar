@@ -31,6 +31,8 @@ Repo: https://github.com/sunveda/familiar
 
 ## Current status (2026-12-31)
 
+- After [#290](https://github.com/sunveda/familiar/pull/290), grouped approval searches can show sources with matches on different UTC dates. The web client shows the earliest and latest matching dates using the current family catalog.
+
 - After [#289](https://github.com/sunveda/familiar/pull/289), parents can rank grouped sources by the number of matching approvals. The web client uses the loaded family catalog and preserves the selected order when returning from a group.
 
 - After [#288](https://github.com/sunveda/familiar/pull/288), [approval search](web-client.md) can require two matches for one source within the current filters. Counts use the eligible family catalog and update on refresh.
