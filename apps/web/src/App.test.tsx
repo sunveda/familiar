@@ -414,6 +414,46 @@ describe('family progress', () => {
     expect(status).not.toHaveTextContent('decreased');
     expect(reads).toBe(3);
   });
+  it('hides known zero counts locally and keeps unknown lists and changed-to-zero counts reachable', async () => {
+    start();
+    let reads = 0;
+    setup(async () =>
+      Response.json(++reads === 1 ? summary : { ...summary, readyToPrepare: 0, approved: 0 }),
+    );
+    await choose('Check family progress');
+    expect(screen.queryByRole('button', { name: 'Hide empty lists' })).toBeNull();
+    await choose('Refresh');
+    const button = await screen.findByRole('button', { name: 'Hide empty lists' });
+    const changes = screen.getByRole('button', { name: 'Show only lists with changed counts (2)' });
+    await userEvent.click(button);
+    expect(button).toHaveAttribute('aria-pressed', 'true');
+    expect(
+      screen.queryByRole('button', { name: /Ready to prepare|Eligible approved lessons/ }),
+    ).toBeNull();
+    for (const name of [
+      'Check for approvals missing from the catalog',
+      'Check rejected lessons',
+      'Awaiting review (31)',
+    ])
+      expect(screen.getByRole('button', { name })).toBeEnabled();
+    await userEvent.click(changes);
+    expect(button).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.getByRole('button', { name: 'Ready to prepare (0)' })).toBeEnabled();
+    await userEvent.click(button);
+    expect(changes).toHaveAttribute('aria-pressed', 'false');
+    await userEvent.selectOptions(screen.getByLabelText('Language'), 'ja');
+    expect(screen.getByRole('button', { name: '0件の一覧を非表示' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    expect(screen.getByRole('button', { name: '却下した教材を確認' })).toBeEnabled();
+    expect(reads).toBe(2);
+    await choose('再読み込み');
+    expect(
+      await screen.findByRole('button', { name: 'レビューの準備が可能（0件）' }),
+    ).toBeEnabled();
+    expect(reads).toBe(3);
+  });
   it('filters to changed counts including newly empty lists and resets on refresh', async () => {
     start();
     let reads = 0;
