@@ -445,7 +445,9 @@ function Catalog({
   const oldest = new Map<string, ApprovedLesson>();
   const newest = new Map<string, ApprovedLesson>();
   const multipleDates = grouping !== 'all' && search?.multipleUtcDates;
-  const matchDates = new Map<string, { from: string; through: string }>();
+  const minimumDates = search?.minimumUtcDates ?? 2;
+  const thresholds = new Set([2, minimumDates]);
+  const matchDates = new Map<string, { from: string; through: string; count: number }>();
   const requireTwo = search?.repeatedOnly && search.requireTwoMatches;
   let matches = filtered;
   if (filtered && !comparison && (grouping !== 'all' || requireTwo)) {
@@ -463,17 +465,21 @@ function Catalog({
     }
     const chosen = grouping === 'oldest' ? oldest : newest;
     if (multipleDates) {
-      for (const [source, last] of newest) {
-        const first = oldest.get(source)!;
-        if (first === last) continue;
-        const from = recordedUtcDay(first.approvedAt);
-        const through = recordedUtcDay(last.approvedAt);
-        if (from !== through) matchDates.set(source, { from, through });
+      // The filtered catalog remains newest first, even when sources are interleaved.
+      for (const { sourceRef, approvedAt } of filtered) {
+        const day = recordedUtcDay(approvedAt);
+        const dates = matchDates.get(sourceRef);
+        if (!dates) matchDates.set(sourceRef, { from: day, through: day, count: 1 });
+        else if (dates.from !== day) {
+          dates.from = day;
+          dates.count++;
+        }
       }
+      for (const dates of matchDates.values()) if (dates.count > 2) thresholds.add(dates.count);
     }
     matches = filtered.filter(
       (lesson) =>
-        (!multipleDates || matchDates.has(lesson.sourceRef)) &&
+        (!multipleDates || (matchDates.get(lesson.sourceRef)?.count ?? 0) >= minimumDates) &&
         (!requireTwo || (matchedCounts.get(lesson.sourceRef) ?? 0) >= 2) &&
         (grouping === 'all' || chosen.get(lesson.sourceRef) === lesson),
     );
@@ -850,6 +856,7 @@ function Catalog({
                     groupBySource: 'all',
                     mostMatchesFirst: false,
                     multipleUtcDates: false,
+                    minimumUtcDates: 2,
                   })
                 }
               />
@@ -881,10 +888,32 @@ function Catalog({
               <button
                 type="button"
                 aria-pressed={!!search.multipleUtcDates}
-                onClick={() => updateSearch({ multipleUtcDates: !search.multipleUtcDates })}
+                onClick={() =>
+                  updateSearch({ multipleUtcDates: !search.multipleUtcDates, minimumUtcDates: 2 })
+                }
               >
                 {t('approved.multipleUtcDates')}
               </button>
+              {multipleDates && thresholds.size > 1 && (
+                <label>
+                  {t('approved.minimumUtcDates')}
+                  <select
+                    value={minimumDates}
+                    onChange={(event) => {
+                      const value = Number(event.target.value);
+                      if (thresholds.has(value)) updateSearch({ minimumUtcDates: value });
+                    }}
+                  >
+                    {[...thresholds]
+                      .sort((a, b) => a - b)
+                      .map((days) => (
+                        <option key={days} value={days}>
+                          {days}
+                        </option>
+                      ))}
+                  </select>
+                </label>
+              )}
               <button
                 type="button"
                 aria-pressed={!!search.mostMatchesFirst}
@@ -919,6 +948,7 @@ function Catalog({
                   requireTwoMatches: false,
                   mostMatchesFirst: false,
                   multipleUtcDates: false,
+                  minimumUtcDates: 2,
                   groupBySource: 'all',
                 });
                 if (page?.additionsOnly)
@@ -1029,7 +1059,14 @@ function Catalog({
                     <>
                       <div>{t('approved.count', { total: approvals.get(lesson.sourceRef)! })}</div>
                       {matchDates.has(lesson.sourceRef) && (
-                        <div>{t('approved.matchDates', matchDates.get(lesson.sourceRef)!)}</div>
+                        <>
+                          <div>{t('approved.matchDates', matchDates.get(lesson.sourceRef)!)}</div>
+                          <div>
+                            {t('approved.distinctUtcDates', {
+                              count: matchDates.get(lesson.sourceRef)!.count,
+                            })}
+                          </div>
+                        </>
                       )}
                       {expandMatches(lesson.sourceRef)}
                       <button
