@@ -103,6 +103,8 @@ function Queue({
   const [searchPending, setSearchPending] = useState(false);
   const paged = view === 'pending' && !searchPending;
   const [dates, setDates] = useState<DateRange>({ from: '', through: '' });
+  const [reasonFilter, setReasonFilter] = useState<'all' | CancelReason>('all');
+  const byReason = view === 'stopped' && outcome === 'cancelled';
   const [jobSearch, setJobSearch] = useState('');
   const [enrollment, setEnrollment] = useState('');
   const [source, setSource] = useState('');
@@ -244,7 +246,7 @@ function Queue({
     if (job.sourceRef) sources.add(job.sourceRef);
     requesters.add(job.requestedByGuardianId);
   }
-  const scoped =
+  const matching =
     compareCatalog && !checked
       ? undefined
       : candidates?.filter((job) => {
@@ -264,6 +266,21 @@ function Queue({
               (reason && t(reason).toLowerCase().includes(reasonQuery)))
           );
         });
+  // Count alternatives after the other filters, but before choosing a reason.
+  const reasonTotals = new Map<CancelReason, number>();
+  let cancellations = 0;
+  if (byReason && matching && !range.invalid) {
+    for (const job of matching) {
+      if (requester && job.requestedByGuardianId !== requester) continue;
+      const key = cancelReason(job);
+      reasonTotals.set(key, (reasonTotals.get(key) ?? 0) + 1);
+      cancellations++;
+    }
+  }
+  const scoped =
+    byReason && reasonFilter !== 'all'
+      ? matching?.filter((job) => cancelReason(job) === reasonFilter)
+      : matching;
   // A filtered-out listing still establishes that this exact source is in the catalog.
   const catalogRefs = new Set<string>();
   if (checked && page) {
@@ -421,6 +438,7 @@ function Queue({
   function resetFilters() {
     returningJob.current = null;
     setJobSearch('');
+    setReasonFilter('all');
     setOutcome('all');
     setSourceGroup('all');
     setCatalog(undefined);
@@ -464,7 +482,13 @@ function Queue({
       ? { count: visible.length, total: candidates.length }
       : null;
   function emptyLabel() {
-    const filtered = query || range.active || enrollment || source || requester;
+    const filtered =
+      query ||
+      range.active ||
+      enrollment ||
+      source ||
+      requester ||
+      (byReason && reasonFilter !== 'all');
     if (searchPending && filtered) return 'review.noPendingMatch' as const;
     if (paged && anchors.length) return 'review.emptyPage' as const;
     if (view === 'queued') {
@@ -534,6 +558,7 @@ function Queue({
               } else if (unlistedOnly && event.target.value !== 'absent') {
                 setSourceGroup('all');
               }
+              setReasonFilter('all');
               setOutcome(event.target.value as typeof outcome);
             }}
           >
@@ -552,6 +577,31 @@ function Queue({
                 <option value="absent">{t('review.approvedAbsent')}</option>
               </>
             )}
+          </select>
+        </label>
+      )}
+      {byReason && (
+        <label>
+          {t('review.reasonFilter')}
+          <select
+            value={reasonFilter}
+            onChange={(event) => {
+              returningJob.current = null;
+              setReasonFilter(event.target.value as typeof reasonFilter);
+            }}
+          >
+            <option value="all">
+              {t('review.anyReason')}
+              {matching && !range.invalid && !error ? ' (' + cancellations + ')' : ''}
+            </option>
+            {cancelReasons.map((key) => (
+              <option key={key} value={key}>
+                {t(reasonLabels[key])}
+                {matching && !range.invalid && !error
+                  ? ' (' + (reasonTotals.get(key) ?? 0) + ')'
+                  : ''}
+              </option>
+            ))}
           </select>
         </label>
       )}
@@ -1335,16 +1385,27 @@ function JobStatusDetails({ job }: { job: GuardianJobView }) {
   );
 }
 
-function cancellationReasonKey(job: GuardianJobView) {
-  const code = job.errorCode;
-  const hasReason =
-    job.kind === 'convert' &&
+const reasonLabels = {
+  requester_cancelled: 'review.byRequester',
+  consent_revoked: 'review.byWithdrawal',
+  enrollment_revoked: 'review.byRevocation',
+  enrollment_deletion_requested: 'review.byRemoval',
+  unknown: 'review.unknownReason',
+} as const;
+type CancelReason = keyof typeof reasonLabels;
+const cancelReasons = Object.keys(reasonLabels) as CancelReason[];
+
+function cancelReason(job: GuardianJobView): CancelReason {
+  return job.kind === 'convert' &&
     job.status === 'cancelled' &&
-    (code === 'requester_cancelled' ||
-      code === 'consent_revoked' ||
-      code === 'enrollment_revoked' ||
-      code === 'enrollment_deletion_requested');
-  return hasReason ? (`review.${code}` as const) : null;
+    typeof job.errorCode === 'string' &&
+    Object.hasOwn(reasonLabels, job.errorCode)
+    ? (job.errorCode as CancelReason)
+    : 'unknown';
+}
+function cancellationReasonKey(job: GuardianJobView) {
+  const code = cancelReason(job);
+  return code !== 'unknown' ? (`review.${code}` as const) : null;
 }
 
 function CancellationReason({ job, details = false }: { job: GuardianJobView; details?: boolean }) {

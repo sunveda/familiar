@@ -497,6 +497,87 @@ describe('guardian review', () => {
     },
   );
 
+  it.each(['en', 'ja'] as const)(
+    'filters exact cancellation reasons within the other history filters (%s)',
+    async (locale) => {
+      const en = locale === 'en';
+      const stopped = { ...job, status: 'cancelled', previewReady: false };
+      const list = [
+        'requester_cancelled',
+        'consent_revoked',
+        'enrollment_revoked',
+        'enrollment_deletion_requested',
+        'private diagnostic',
+        'constructor',
+        null,
+      ].map((errorCode, i) => ({
+        ...stopped,
+        id: 'stop-' + i,
+        errorCode,
+        targetEnrollmentId: i === 5 ? 'sibling' : 'enrollment-1',
+      }));
+      let reads = 0;
+      mount(async (url, init) => {
+        expect(init?.method).toBe('GET');
+        if (url === pendingPath) return json({ familyId: 'family', jobs: [], nextCursor: null });
+        if (url === queuePath + '/stop-2') return json(list[2]);
+        if (url !== queuePath) throw Error(url);
+        reads++;
+        return json({
+          familyId: 'family',
+          jobs: [
+            ...list,
+            { ...list[0], id: 'failed', status: 'failed', errorCode: 'consent_revoked' },
+          ],
+        });
+      }, locale);
+      await userEvent.selectOptions(screen.getByRole('combobox'), 'stopped');
+      await screen.findByRole('button', { name: 'stop-2' });
+      const outcome = () => screen.getByLabelText(en ? 'Conversion outcome' : '変換の結果');
+      const reason = () =>
+        screen.getByLabelText(en ? 'Filter cancellations by reason' : '取り消し理由で絞り込む');
+      await userEvent.selectOptions(outcome(), 'cancelled');
+      expect(
+        [...reason().querySelectorAll('option')].map((o) => o.textContent?.match(/\(\d+\)$/)?.[0]),
+      ).toEqual(['(7)', '(1)', '(1)', '(1)', '(1)', '(3)']);
+      await userEvent.selectOptions(reason(), 'unknown');
+      expect(screen.getAllByRole('listitem')).toHaveLength(3);
+      expect(document.body.textContent).not.toMatch(/private diagnostic|constructor/);
+      await userEvent.selectOptions(
+        screen.getByLabelText(en ? 'Exact enrollment ID' : '対象の登録ID（完全一致）'),
+        'enrollment-1',
+      );
+      expect(screen.getAllByRole('listitem')).toHaveLength(2);
+      expect(reason().querySelector('option[value=unknown]')).toHaveTextContent('(2)');
+      for (const [i, item] of list.slice(0, 4).entries()) {
+        await userEvent.selectOptions(reason(), item.errorCode!);
+        expect(screen.getAllByRole('listitem')).toHaveLength(1);
+        expect(screen.getByRole('button', { name: 'stop-' + i })).toBeVisible();
+      }
+      expect(reads).toBe(1);
+      await userEvent.selectOptions(reason(), 'enrollment_revoked');
+      await userEvent.click(screen.getByRole('button', { name: 'stop-2' }));
+      await userEvent.click(
+        await screen.findByRole('button', {
+          name: en ? 'Back to stopped conversions' : '失敗・取り消しになった変換の一覧に戻る',
+        }),
+      );
+      await screen.findByRole('button', { name: 'stop-2' });
+      expect(reason()).toHaveValue('enrollment_revoked');
+      expect(screen.getAllByRole('listitem')).toHaveLength(1);
+      await userEvent.selectOptions(outcome(), 'failed');
+      expect(screen.getByRole('button', { name: 'failed' })).toBeVisible();
+      await userEvent.selectOptions(outcome(), 'cancelled');
+      expect(reason()).toHaveValue('all');
+      await userEvent.selectOptions(reason(), 'consent_revoked');
+      await userEvent.click(
+        screen.getByRole('button', { name: en ? 'Clear all filters' : '絞り込みをすべて解除' }),
+      );
+      expect(screen.getAllByRole('listitem')).toHaveLength(8);
+      expect(reads).toBe(2);
+    },
+  );
+
   it.each([
     ['consent_revoked', 'Consent was withdrawn.'],
     ['enrollment_revoked', 'The enrollment was revoked.'],
