@@ -497,6 +497,70 @@ describe('guardian review', () => {
     },
   );
 
+  it('reloads both histories for an exact pair, retaining dates and requester but clearing decision-specific filters', async () => {
+    const stop = {
+      ...job,
+      id: 'stop',
+      status: 'cancelled',
+      errorCode: 'consent_revoked',
+      previewReady: false,
+    };
+    const yes = { ...job, id: 'decision', status: 'approved', previewReady: false };
+    let reads = 0;
+    mount(async (url, init) => {
+      expect(init?.method).toBe('GET');
+      if (url === pendingPath) return json({ familyId: 'family', jobs: [], nextCursor: null });
+      if (url !== queuePath) throw Error(url);
+      reads++;
+      return json({
+        familyId: 'family',
+        jobs: [
+          ...(reads === 1 ? [stop] : []),
+          yes,
+          { ...yes, id: 'wrong-day', updatedAt: '2026-11-29T00:00:00Z' },
+          { ...yes, id: 'wrong-parent', requestedByGuardianId: 'guardian-2' },
+          { ...yes, id: 'wrong-source', sourceRef: 'library:sample2' },
+          { ...yes, id: 'wrong-target', targetEnrollmentId: 'enrollment-10' },
+        ],
+      });
+    });
+    const choose = (name: string, value: string) =>
+      userEvent.selectOptions(screen.getByLabelText(name), value);
+    await choose('Show jobs', 'stopped');
+    await screen.findByRole('button', { name: 'stop' });
+    await choose('Exact source reference', job.sourceRef);
+    expect(screen.queryByRole('button', { name: /for this pair/ })).toBeNull();
+    await choose('Exact enrollment ID', job.targetEnrollmentId);
+    await choose('Exact requesting guardian ID', 'guardian');
+    await choose('Sort by last status update', 'oldest');
+    fireEvent.change(screen.getByLabelText('Updated through (UTC)'), {
+      target: { value: '2026-11-28' },
+    });
+    await choose('Conversion outcome', 'cancelled');
+    await choose('Filter cancellations by reason', 'consent_revoked');
+    await userEvent.type(screen.getByRole('searchbox'), 'stop');
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Check past decisions for this pair' }),
+    );
+    await screen.findByRole('button', { name: 'decision' });
+    expect(screen.getByLabelText('Show jobs')).toHaveFocus();
+    expect(screen.getAllByRole('listitem')).toHaveLength(1);
+    expect(screen.getByLabelText('Review decision')).toHaveValue('all');
+    expect(screen.getByRole('searchbox')).toHaveValue('');
+    expect(screen.getByLabelText('Sort by last status update')).toHaveValue('oldest');
+    await choose('Review decision', 'approved');
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Check stopped conversions for this pair' }),
+    );
+    await screen.findByText('No jobs match this search and outcome.');
+    expect(screen.getByLabelText('Conversion outcome')).toHaveValue('all');
+    expect(screen.getByLabelText('Exact enrollment ID')).toHaveValue(job.targetEnrollmentId);
+    expect(screen.getByLabelText('Exact source reference')).toHaveValue(job.sourceRef);
+    expect(screen.getByLabelText('Exact requesting guardian ID')).toHaveValue('guardian');
+    expect(screen.getByLabelText('Updated through (UTC)')).toHaveValue('2026-11-28');
+    expect(reads).toBe(3);
+  });
+
   it.each(['en', 'ja'] as const)(
     'compares repeated stopped jobs within both exact identifiers (%s)',
     async (locale) => {

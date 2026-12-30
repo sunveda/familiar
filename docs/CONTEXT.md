@@ -31,6 +31,8 @@ Repo: https://github.com/sunveda/familiar
 
 ## Current status (2026-12-30)
 
+- After [#259](https://github.com/sunveda/familiar/pull/259), [review history](web-client.md) can switch between decisions and stopped conversions for the same source and enrollment, preserving requester and dates.
+
 - After [#258](https://github.com/sunveda/familiar/pull/258), [stopped conversion history](web-client.md) can compare repeated stops for the same source and enrollment within the filtered family list.
 
 - After [#257](https://github.com/sunveda/familiar/pull/257), [stopped conversion history](web-client.md) filters cancellations by recorded reason and counts matches under the current filters. Unknown codes stay private. No additional API requests.
