@@ -1,7 +1,7 @@
 import { reviewSelection, sameJobIdentity } from '../../../../packages/shared/src/review-selection';
 import { observePageVisibility } from './pageVisibility';
 import { DateFields, RecordedTime, utcWindow, type DateRange } from './DateFields';
-import { useContext, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   compareNewestFirst,
   compareOldestFirst,
@@ -155,11 +155,13 @@ function Queue({
   const returningJob = useRef<string | null>(null);
   const jobButton = useRef<HTMLButtonElement>(null);
 
-  useEffect(() => {
+  // Move focus in the same commit that reveals the list or its refreshed row.
+  // A passive effect can leave a painted row with focus still on the filter.
+  useLayoutEffect(() => {
     if (selected === null && returningJob.current !== null) filter.current?.focus();
   }, [selected]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!page || (compareCatalog && !checked) || returningJob.current === null) return;
     returningJob.current = null;
     if (document.activeElement === filter.current) jobButton.current?.focus();
