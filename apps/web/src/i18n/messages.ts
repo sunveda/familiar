@@ -680,6 +680,8 @@ export const en = {
   'review.byRequester': 'Requester cancelled',
   'review.byWithdrawal': 'Consent withdrawn',
   'review.byRevocation': 'Enrollment revoked',
+  'review.compareDecisions':
+    'Compare decisions for this source and enrollment ({approved} approved, {rejected} rejected)',
   'review.compareStops': 'Compare stops for this source and enrollment ({count})',
   'review.byRemoval': 'Deletion requested',
   'review.unknownReason': 'Reason unavailable',
@@ -1456,6 +1458,7 @@ export const ja: Record<MessageKey, string> = {
   'review.byRequester': '依頼者による取り消し',
   'review.byWithdrawal': '同意の撤回',
   'review.byRevocation': '登録の無効化',
+  'review.compareDecisions': '同じ参照元・登録IDの判断を比較（承認{approved}件、却下{rejected}件）',
   'review.compareStops': '同じ参照元・登録IDの失敗と取り消しを比較（{count}件）',
   'review.byRemoval': '削除の依頼',
   'review.unknownReason': '理由不明',
