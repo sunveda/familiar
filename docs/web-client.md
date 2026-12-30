@@ -298,6 +298,8 @@ On **Home**, choose **Check family progress** to see how many queued demo lesson
 
 After a refresh changes any counts, choose **Show only lists with changed counts** to narrow the buttons to those lists. A list that fell to zero remains available here, including cancellation-only lessons and repeated approval sources. The number on the filter counts lists, not lessons. The comparison cannot detect exchanges of lessons that leave a total unchanged. The suspension warning stays visible. Toggle the filter off to see the usual buttons. Filtering makes no request. Opening a list reads its current contents. Refresh, hide the summary or leave the page to reset the filter.
 
+**Compare the last two checks** also shows whether each summary reported a family suspension. A change is announced even when every count stays the same. A missing notice leaves permissions unconfirmed. Open the relevant list to check the available actions. The changed-list filter counts lesson lists only. Hiding the summary also clears both suspension results.
+
 During [demo family suspension](../apps/review-api/README.md#suspend-the-demo-family), check or refresh progress to see why preparation and eligible approvals both count zero. The notice appears even if the counts stay unchanged. The pending queue, recorded decisions and removal controls remain available. Hiding the summary clears the notice. This snapshot does not update other open screens.
 
 ### Inspect approved lessons
