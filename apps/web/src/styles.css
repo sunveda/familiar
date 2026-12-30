@@ -140,17 +140,43 @@ td {
   border-bottom: 1px solid #ddd;
   vertical-align: top;
 }
+.approval-label {
+  display: none;
+}
 @media (max-width: 600px) {
   main {
     padding: 8px;
   }
-  .approved-lessons {
-    table-layout: fixed;
+  .approved-lessons,
+  .approved-lessons tbody,
+  .approved-lessons tr,
+  .approved-lessons td {
+    display: block;
   }
-  .approved-lessons th:nth-child(2) {
-    width: 28%;
+  .approved-lessons thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .approved-lessons tbody tr {
+    border-top: 2px solid #aaa;
+    padding-block: 0.5rem;
+  }
+  .approved-lessons td {
+    border: 0;
+    padding: 0.35rem 0;
+  }
+  .approval-label {
+    display: block;
+    font-size: 0.875rem;
+    font-weight: 600;
+    color: #444;
   }
   .approved-lessons button {
+    display: block;
+    margin-top: 0.35rem;
     padding-inline: 6px;
     max-width: 100%;
     overflow-wrap: anywhere;

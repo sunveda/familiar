@@ -868,18 +868,27 @@ function Catalog({
       ) : !visible?.length ? (
         <p role="status">{t('approved.noMatch')}</p>
       ) : (
-        <table className="approved-lessons" aria-labelledby="approved-title">
-          <thead>
-            <tr>
-              <th scope="col">{t('sources.reference')}</th>
-              <th scope="col">{t('approved.job')}</th>
-              <th scope="col">{t('approved.at')}</th>
+        <table role="table" className="approved-lessons" aria-labelledby="approved-title">
+          <thead role="rowgroup">
+            <tr role="row">
+              <th role="columnheader" scope="col">
+                {t('sources.reference')}
+              </th>
+              <th role="columnheader" scope="col">
+                {t('approved.job')}
+              </th>
+              <th role="columnheader" scope="col">
+                {t('approved.at')}
+              </th>
             </tr>
           </thead>
-          <tbody>
+          <tbody role="rowgroup">
             {visible.map((lesson) => (
-              <tr key={lesson.jobId}>
-                <td>
+              <tr role="row" key={lesson.jobId}>
+                <td role="cell">
+                  <span className="approval-label" aria-hidden="true">
+                    {t('sources.reference')}
+                  </span>
                   {lesson === startingApproval && (
                     <div>
                       <strong className="comparison-start" ref={startMarker} tabIndex={-1}>
@@ -924,7 +933,10 @@ function Catalog({
                     </>
                   )}
                 </td>
-                <td>
+                <td role="cell">
+                  <span className="approval-label" aria-hidden="true">
+                    {t('approved.job')}
+                  </span>
                   {navigation ? (
                     <button
                       type="button"
@@ -950,7 +962,10 @@ function Catalog({
                     lesson.jobId
                   )}
                 </td>
-                <td>
+                <td role="cell">
+                  <span className="approval-label" aria-hidden="true">
+                    {t('approved.at')}
+                  </span>
                   <RecordedTime timestamp={lesson.approvedAt} />
                   <button
                     type="button"
