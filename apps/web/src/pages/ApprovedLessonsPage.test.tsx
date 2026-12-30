@@ -1070,6 +1070,54 @@ it.each(['Oldest', 'Newest'])(
   },
 );
 
+it('can require two current matches per source before grouping or expansion', async () => {
+  const same = { ...earlier, sourceRef: newest.sourceRef };
+  const twin = { ...same, jobId: 'twin' };
+  const similar = { ...earlier, jobId: 'other', sourceRef: 'library:Math' };
+  const calls: string[] = [];
+  mount(async (url) => {
+    calls.push(url);
+    return url === allLessons
+      ? catalog([newest, same, similar, twin])
+      : response(familyId, [newest]);
+  });
+  await clickButton('Approved lessons');
+  await clickButton('Search all approved lessons');
+  await screen.findByText('Matching lessons: 4 of 4');
+  const label = 'Require two matching approvals per source';
+  const repeated = screen.getByRole('checkbox');
+  expect(screen.queryByText(label)).toBeNull();
+  await userEvent.click(repeated);
+  const from = screen.getByLabelText('Approved from (UTC)');
+  fireEvent.change(from, { target: { value: '2026-11-30' } });
+  expect(screen.getByText('recent')).toBeVisible();
+  await clickButton(label);
+  expect(screen.getByText('No approved lessons match your search.')).toBeVisible();
+  fireEvent.change(from, { target: { value: '' } });
+  const search = screen.getByRole('searchbox');
+  fireEvent.change(search, { target: { value: 'recent' } });
+  expect(screen.queryByRole('table')).toBeNull();
+  fireEvent.change(search, { target: { value: 'library:' } });
+  fireEvent.change(screen.getByLabelText('Approved through (UTC)'), {
+    target: { value: '2026-11-29' },
+  });
+  expect(screen.getByText('Matching lessons: 2 of 4')).toBeVisible();
+  await userEvent.click(screen.getByLabelText('Newest match per source'));
+  expect(screen.getByText('Matching lessons: 1 of 4')).toBeVisible();
+  await userEvent.click(screen.getByText('Show 2 matches for this source'));
+  expect(screen.getByText('Matching lessons: 2 of 4')).toBeVisible();
+  await clickButton('Back to grouped matches');
+  expect(screen.getByText(label)).toHaveAttribute('aria-pressed', 'true');
+  await userEvent.click(repeated);
+  await userEvent.click(repeated);
+  expect(screen.getByText(label)).toHaveAttribute('aria-pressed', 'false');
+  await clickButton(label);
+  await clickButton('Clear all filters');
+  expect(screen.getByText('Matching lessons: 4 of 4')).toBeVisible();
+  expect(screen.queryByText(label)).toBeNull();
+  expect(calls).toEqual([endpoint(familyId), allLessons]);
+});
+
 it('returns to grouped matches with an exact reference and discards the shortcut after manual changes', async () => {
   const same = { ...earlier, sourceRef: newest.sourceRef };
   const near = { ...earlier, jobId: 'another', sourceRef: 'library:Math' };

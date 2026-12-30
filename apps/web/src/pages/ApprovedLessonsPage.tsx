@@ -444,13 +444,15 @@ function Catalog({
   const matchedCounts = new Map<string, number>();
   const oldest = new Map<string, ApprovedLesson>();
   const newest = new Map<string, ApprovedLesson>();
+  const requireTwo = search?.repeatedOnly && search.requireTwoMatches;
   let matches = filtered;
-  if (filtered && !comparison && grouping !== 'all') {
+  if (filtered && !comparison && (grouping !== 'all' || requireTwo)) {
     // The catalog is newest first, then lowest job ID. Replace the oldest
     // only on a different instant so both endpoints use the same tie-break.
     for (const lesson of filtered) {
       const source = lesson.sourceRef;
       matchedCounts.set(source, (matchedCounts.get(source) ?? 0) + 1);
+      if (grouping === 'all') continue;
       if (!newest.has(source)) newest.set(source, lesson);
       const prior = oldest.get(source);
       if (!prior || !sameRecordedInstant(prior.approvedAt, lesson.approvedAt)) {
@@ -458,7 +460,11 @@ function Catalog({
       }
     }
     const chosen = grouping === 'oldest' ? oldest : newest;
-    matches = filtered.filter((lesson) => chosen.get(lesson.sourceRef) === lesson);
+    matches = filtered.filter(
+      (lesson) =>
+        (!requireTwo || (matchedCounts.get(lesson.sourceRef) ?? 0) >= 2) &&
+        (grouping === 'all' || chosen.get(lesson.sourceRef) === lesson),
+    );
   }
   function expandMatches(source: string) {
     const total = matchedCounts.get(source);
@@ -798,12 +804,23 @@ function Catalog({
             <input
               type="checkbox"
               checked={search.repeatedOnly}
-              onChange={(event) => updateSearch({ repeatedOnly: event.target.checked })}
+              onChange={(event) =>
+                updateSearch({ repeatedOnly: event.target.checked, requireTwoMatches: false })
+              }
               aria-describedby="approval-count-help"
             />
             {t('approved.repeatedOnly')}
           </label>
           <p id="approval-count-help">{t('approved.countHint')}</p>
+          {search.repeatedOnly && (
+            <button
+              type="button"
+              aria-pressed={!!requireTwo}
+              onClick={() => updateSearch({ requireTwoMatches: !requireTwo })}
+            >
+              {t('approved.requireTwoMatches')}
+            </button>
+          )}
           <fieldset>
             <legend>{t('approved.groupView')}</legend>
             <label className="approval-filter">
@@ -858,6 +875,7 @@ function Catalog({
                   through: '',
                   exactSource: '',
                   repeatedOnly: false,
+                  requireTwoMatches: false,
                   groupBySource: 'all',
                 });
                 if (page?.additionsOnly)
