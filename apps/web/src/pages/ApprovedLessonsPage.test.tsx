@@ -1071,6 +1071,55 @@ it.each(['Oldest', 'Newest'])(
 );
 
 it.each(['Newest', 'Oldest'])(
+  'filters %s groups by matching UTC days, separately for each exact source',
+  async (mode) => {
+    const justBefore = {
+      ...newest,
+      jobId: 'before',
+      approvedAt: '2026-11-30T08:59:59.999999+09:00',
+    };
+    const other = {
+      ...newest,
+      jobId: 'later',
+      sourceRef: 'library:Math',
+      approvedAt: '2026-11-30T01:30:00Z',
+    };
+    const earlierOther = { ...other, jobId: 'western', approvedAt: '2026-11-29T17:00:00-07:00' };
+    const calls: string[] = [];
+    mount(async (url) => {
+      calls.push(url);
+      return url === allLessons
+        ? catalog([other, newest, earlierOther, justBefore])
+        : response(familyId, [other]);
+    });
+    await clickButton('Approved lessons');
+    await clickButton('Search all approved lessons');
+    await screen.findByText('Matching lessons: 4 of 4');
+    const toggle = 'Only matches on multiple UTC dates';
+    expect(screen.queryByText(toggle)).toBeNull();
+    await userEvent.click(screen.getByLabelText(mode + ' match per source'));
+    await clickButton(toggle);
+    expect(screen.getByText('Matching lessons: 1 of 4')).toBeVisible();
+    expect(screen.getByText('Matching dates (UTC): 2026-11-29 – 2026-11-30')).toBeVisible();
+    expect(screen.getByText(mode === 'Newest' ? 'recent' : 'before')).toBeVisible();
+    await userEvent.click(screen.getByText('Show 2 matches for this source'));
+    expect(screen.queryByText(toggle)).toBeNull();
+    expect(screen.getByText('Matching lessons: 2 of 4')).toBeVisible();
+    await clickButton('Back to grouped matches');
+    expect(screen.getByText(toggle)).toHaveAttribute('aria-pressed', 'true');
+    const from = screen.getByLabelText('Approved from (UTC)');
+    fireEvent.change(from, { target: { value: '2026-11-30' } });
+    expect(screen.getByText('No approved lessons match your search.')).toBeVisible();
+    fireEvent.change(from, { target: { value: '' } });
+    await clickButton('Clear all filters');
+    await userEvent.click(screen.getByLabelText(mode + ' match per source'));
+    expect(screen.getByText(toggle)).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.getByText('Matching lessons: 2 of 4')).toBeVisible();
+    expect(calls).toEqual([endpoint(familyId), allLessons]);
+  },
+);
+
+it.each(['Newest', 'Oldest'])(
   'orders %s groups by filtered matches and retains catalog order for ties',
   async (mode) => {
     const same = { ...earlier, sourceRef: newest.sourceRef };

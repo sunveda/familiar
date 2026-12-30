@@ -16,6 +16,7 @@ export type CatalogSearch = {
   repeatedOnly: boolean;
   requireTwoMatches?: boolean;
   mostMatchesFirst?: boolean;
+  multipleUtcDates?: boolean;
   groupBySource?: 'all' | 'newest' | 'oldest';
   expandedFrom?: { groupBySource: 'newest' | 'oldest'; exactSource: string } | null;
   exactSource?: string;

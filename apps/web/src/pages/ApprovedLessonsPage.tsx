@@ -1,5 +1,5 @@
 import { observePageVisibility } from './pageVisibility';
-import { DateFields, RecordedTime, utcWindow } from './DateFields';
+import { DateFields, RecordedTime, recordedUtcDay, utcWindow } from './DateFields';
 import { useContext, useEffect, useRef, useState, type RefObject } from 'react';
 import {
   recordedPosition,
@@ -444,6 +444,8 @@ function Catalog({
   const matchedCounts = new Map<string, number>();
   const oldest = new Map<string, ApprovedLesson>();
   const newest = new Map<string, ApprovedLesson>();
+  const multipleDates = grouping !== 'all' && search?.multipleUtcDates;
+  const matchDates = new Map<string, { from: string; through: string }>();
   const requireTwo = search?.repeatedOnly && search.requireTwoMatches;
   let matches = filtered;
   if (filtered && !comparison && (grouping !== 'all' || requireTwo)) {
@@ -460,8 +462,18 @@ function Catalog({
       }
     }
     const chosen = grouping === 'oldest' ? oldest : newest;
+    if (multipleDates) {
+      for (const [source, last] of newest) {
+        const first = oldest.get(source)!;
+        if (first === last) continue;
+        const from = recordedUtcDay(first.approvedAt);
+        const through = recordedUtcDay(last.approvedAt);
+        if (from !== through) matchDates.set(source, { from, through });
+      }
+    }
     matches = filtered.filter(
       (lesson) =>
+        (!multipleDates || matchDates.has(lesson.sourceRef)) &&
         (!requireTwo || (matchedCounts.get(lesson.sourceRef) ?? 0) >= 2) &&
         (grouping === 'all' || chosen.get(lesson.sourceRef) === lesson),
     );
@@ -833,7 +845,13 @@ function Catalog({
                 type="radio"
                 name="approval-view"
                 checked={grouping === 'all'}
-                onChange={() => updateSearch({ groupBySource: 'all', mostMatchesFirst: false })}
+                onChange={() =>
+                  updateSearch({
+                    groupBySource: 'all',
+                    mostMatchesFirst: false,
+                    multipleUtcDates: false,
+                  })
+                }
               />
               {t('approved.allMatches')}
             </label>
@@ -859,13 +877,22 @@ function Catalog({
             </label>
           </fieldset>
           {grouping !== 'all' && (
-            <button
-              type="button"
-              aria-pressed={!!search.mostMatchesFirst}
-              onClick={() => updateSearch({ mostMatchesFirst: !search.mostMatchesFirst })}
-            >
-              {t('approved.mostMatchesFirst')}
-            </button>
+            <>
+              <button
+                type="button"
+                aria-pressed={!!search.multipleUtcDates}
+                onClick={() => updateSearch({ multipleUtcDates: !search.multipleUtcDates })}
+              >
+                {t('approved.multipleUtcDates')}
+              </button>
+              <button
+                type="button"
+                aria-pressed={!!search.mostMatchesFirst}
+                onClick={() => updateSearch({ mostMatchesFirst: !search.mostMatchesFirst })}
+              >
+                {t('approved.mostMatchesFirst')}
+              </button>
+            </>
           )}
           <DateFields
             kind="approved"
@@ -891,6 +918,7 @@ function Catalog({
                   repeatedOnly: false,
                   requireTwoMatches: false,
                   mostMatchesFirst: false,
+                  multipleUtcDates: false,
                   groupBySource: 'all',
                 });
                 if (page?.additionsOnly)
@@ -1000,6 +1028,9 @@ function Catalog({
                   {searching && !comparison && (approvals.get(lesson.sourceRef) ?? 0) > 1 && (
                     <>
                       <div>{t('approved.count', { total: approvals.get(lesson.sourceRef)! })}</div>
+                      {matchDates.has(lesson.sourceRef) && (
+                        <div>{t('approved.matchDates', matchDates.get(lesson.sourceRef)!)}</div>
+                      )}
                       {expandMatches(lesson.sourceRef)}
                       <button
                         type="button"
