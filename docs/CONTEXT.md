@@ -31,6 +31,7 @@ Repo: https://github.com/sunveda/familiar
 
 ## Current status (2026-12-30)
 
+- After [#279](https://github.com/sunveda/familiar/pull/279), guardians can [continue from the last unique job](web-client.md#find-jobs-for-one-source-or-enrollment) directly to the first difference in the other date list. The selected filters and sort direction stay in place.
 - After [#278](https://github.com/sunveda/familiar/pull/278), guardians can [hide jobs shared by both date lists](web-client.md#find-jobs-for-one-source-or-enrollment) while comparing requests with updates. The comparison totals still include shared jobs.
 - After [#277](https://github.com/sunveda/familiar/pull/277), guardians can [expand both UTC boundaries](web-client.md#find-jobs-for-one-source-or-enrollment) in one step when the two filtered lists have earlier and later dates. The preview includes intervening jobs. Restoring the original range works across lists.
 

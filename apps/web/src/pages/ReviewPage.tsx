@@ -664,21 +664,37 @@ function Queue({
       </span>
     );
   }
+  const both = (dateMatches?.length ?? 0) - differences.size;
+  const onlyOther = otherJobs ? otherJobs.size - both : 0;
+  function jumpToOtherList() {
+    returningJob.current = null;
+    jumpAfterSwitch.current = true;
+    setDateBasis(otherField);
+  }
   function differenceLink(id: string) {
     const index = differences.get(id);
     if (!index) return null;
     const last = index === differences.size;
     return (
-      <button
-        type="button"
-        onClick={() =>
-          document.getElementById(last ? dateJump : dateJump + '-' + (index + 1))?.focus()
-        }
-      >
-        {last
-          ? t('review.backDates')
-          : t('review.nextDifference', { position: index + 1, count: differences.size })}
-      </button>
+      <>
+        <button
+          type="button"
+          onClick={() =>
+            document.getElementById(last ? dateJump : dateJump + '-' + (index + 1))?.focus()
+          }
+        >
+          {last
+            ? t('review.backDates')
+            : t('review.nextDifference', { position: index + 1, count: differences.size })}
+        </button>
+        {last && onlyOther > 0 && (
+          <button type="button" onClick={jumpToOtherList}>
+            {t(useUpdated ? 'review.continueRequests' : 'review.continueUpdates', {
+              count: onlyOther,
+            })}
+          </button>
+        )}
+      </>
     );
   }
   function widen(target: DateRange, index?: number) {
@@ -790,8 +806,6 @@ function Queue({
   }
   function compareDates() {
     if (!otherJobs || !dateMatches) return null;
-    const both = dateMatches.length - differences.size;
-    const onlyOther = otherJobs.size - both;
     return (
       <>
         <p aria-live="polite" aria-atomic="true">
@@ -837,14 +851,7 @@ function Queue({
             </button>
           )}
           {onlyOther > 0 && (
-            <button
-              type="button"
-              onClick={() => {
-                returningJob.current = null;
-                jumpAfterSwitch.current = true;
-                setDateBasis(otherField);
-              }}
-            >
+            <button type="button" onClick={jumpToOtherList}>
               {t(useUpdated ? 'review.jumpRequests' : 'review.jumpUpdates', { count: onlyOther })}
             </button>
           )}
