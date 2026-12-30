@@ -14,10 +14,13 @@ export function useReceiptChecks() {
   const { ingest, pendingRegistrations } = useSettings();
   const visible = useRef(false);
   const run = useRef<object | null>(null);
+  // Hold the exact ordered requests in memory only while checking or interrupted.
+  const batch = useRef<{ ref: string; key: string }[]>([]);
   const [snapshot, setSnapshot] = useState<Snapshot>();
 
   function clear() {
     run.current = null;
+    batch.current = [];
     setSnapshot(undefined);
   }
 
@@ -29,20 +32,34 @@ export function useReceiptChecks() {
     return () => {
       visible.current = false;
       run.current = null;
+      batch.current = [];
       stop();
     };
   }, []);
 
-  async function check(references: string[]) {
+  async function check(references: string[], mode: 'start' | 'resume' = 'start') {
     if (run.current || !visible.current || !references.length) return;
+    if (mode === 'resume') {
+      if (snapshot?.state !== 'stopped') return;
+      if (
+        batch.current.length !== references.length ||
+        batch.current.some(
+          ({ ref, key }, i) => references[i] !== ref || pendingRegistrations.get(ref) !== key,
+        )
+      ) {
+        clear();
+        return;
+      }
+    } else {
+      batch.current = references.map((ref) => ({ ref, key: pendingRegistrations.get(ref) ?? '' }));
+    }
     const request = {};
     run.current = request;
-    const results: Snapshot['results'] = new Map();
-    setSnapshot({ state: 'running', results: new Map() });
-    for (const ref of references) {
+    const results: Snapshot['results'] = new Map(mode === 'resume' ? snapshot?.results : undefined);
+    setSnapshot({ state: 'running', results: new Map(results) });
+    for (const { ref, key } of batch.current.slice(results.size)) {
       if (run.current !== request) return;
-      const key = pendingRegistrations.get(ref);
-      if (!key) {
+      if (!key || pendingRegistrations.get(ref) !== key) {
         clear();
         return;
       }
@@ -72,6 +89,7 @@ export function useReceiptChecks() {
         setSnapshot({ state: 'running', results: new Map(results) });
     }
     run.current = null;
+    batch.current = [];
     setSnapshot({ state: 'done', results });
   }
   return { snapshot, check, clear };

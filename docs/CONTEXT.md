@@ -31,6 +31,8 @@ Repo: https://github.com/sunveda/familiar
 
 ## Current status (2026-12-30)
 
+- After [#231](https://github.com/sunveda/familiar/pull/231), a stopped [receipt check](web-client.md#register-and-stage-a-lesson-source) can resume at the first unverified reference while the visible list and original retry keys remain unchanged.
+
 - After [#230](https://github.com/sunveda/familiar/pull/230), [visible unconfirmed lessons](web-client.md#register-and-stage-a-lesson-source) support a read-only receipt check. Only individual confirmation clears a retry key.
 
 - After [#229](https://github.com/sunveda/familiar/pull/229), [unconfirmed registrations](web-client.md#register-and-stage-a-lesson-source) can be searched locally before or after checking family history. Registration keys and drafts stay unchanged.
