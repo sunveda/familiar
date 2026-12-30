@@ -2699,7 +2699,17 @@
           {
             "name": "X-Include-Conversion-Stages",
             "in": "header",
-            "description": "Set to 1 for counts by conversion status. Omit for totals only.",
+            "description": "Set to 1 for counts by conversion status.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": ["1"]
+            }
+          },
+          {
+            "name": "X-Include-Enrollment-Types",
+            "in": "header",
+            "description": "Set to 1 for affected enrollment counts by type.",
             "required": false,
             "schema": {
               "type": "string",
@@ -2751,6 +2761,34 @@
                           "maximum": 9007199254740991
                         },
                         "needs_review": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        }
+                      },
+                      "additionalProperties": false
+                    },
+                    "enrollmentTypes": {
+                      "type": "object",
+                      "description": "When requested, active and pending counts sum to enrollments. Unrecognized types count as unknown.",
+                      "required": ["voice", "face", "voice_and_face", "unknown"],
+                      "properties": {
+                        "voice": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "face": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "voice_and_face": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "unknown": {
                           "type": "integer",
                           "minimum": 0,
                           "maximum": 9007199254740991

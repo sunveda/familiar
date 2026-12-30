@@ -609,6 +609,45 @@ describe('withdraw an owned consent receipt', () => {
     },
   );
 
+  it('compares enrollment types at equal totals and clears the breakdown on legacy responses', async () => {
+    let step = 0;
+    mount(async (url, init) => {
+      if (url.includes('/consents?')) return json({ consents: [receipt], nextCursor: null });
+      if (url.endsWith('/enrollments')) return json({ enrollments: [] });
+      if (url.endsWith('/withdrawal-preview')) {
+        expect(new Headers(init?.headers).get('X-Include-Enrollment-Types')).toBe('1');
+        return json({
+          receiptId: receipt.id,
+          enrollments: 3,
+          conversions: 0,
+          approvedLessons: 0,
+          ...(step < 2 && {
+            enrollmentTypes: { voice: 1 - step, face: step, voice_and_face: 1, unknown: 1 },
+          }),
+        });
+      }
+      return json({ consent: receipt });
+    });
+    await open();
+    await userEvent.click(screen.getByRole('button', { name: 'Check what would change' }));
+    expect(
+      (await screen.findByText('Enrollment type · Unknown')).nextElementSibling,
+    ).toHaveTextContent(/^1$/);
+    step++;
+    await userEvent.click(screen.getByRole('button', { name: 'Check again' }));
+    expect(
+      (await screen.findByText('Enrollment type · Face')).nextElementSibling,
+    ).toHaveTextContent('1Previously 0');
+    expect(screen.getByText('Enrollment type · Voice').nextElementSibling).toHaveTextContent(
+      '0Previously 1',
+    );
+    expect(screen.queryByText(/All three counts are unchanged/)).toBeNull();
+    step++;
+    await userEvent.click(screen.getByRole('button', { name: 'Check again' }));
+    expect(await screen.findByText(/All three counts are unchanged/)).toBeVisible();
+    expect(screen.queryByText('Enrollment type · Face')).toBeNull();
+  });
+
   it('compares conversion stages even when the totals stay the same', async () => {
     let moved = false;
     mount(async (url, init) => {
@@ -703,6 +742,11 @@ describe('withdraw an owned consent receipt', () => {
     { conversionStages: { queued: 1, running: 1, needs_review: 1 } },
     { conversionStages: { queued: 1, running: -1, needs_review: 2 } },
     { conversionStages: { queued: 0, running: 1, needs_review: 1, id: 'private-job' } },
+    { enrollmentTypes: null },
+    { enrollmentTypes: { voice: 0, face: 0, voice_and_face: 0, unknown: 0 } },
+    { enrollmentTypes: { voice: -1, face: 2, voice_and_face: 0, unknown: 0 } },
+    { enrollmentTypes: { voice: 0.5, face: 0.5, voice_and_face: 0, unknown: 0 } },
+    { enrollmentTypes: { voice: 1, face: 0, voice_and_face: 0, unknown: 0, id: 'private-job' } },
     { conversionStages: null },
     { enrollments: -1 },
     { conversions: 0.5 },

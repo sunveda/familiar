@@ -227,6 +227,30 @@ describe('preview a receipt withdrawal', () => {
     }
   });
 
+  test('groups only affected enrollments on request and keeps unknown metadata separate', () => {
+    const store = createMemoryStore({
+      enrollments: [
+        enrollment(),
+        enrollment({ id: 'voice', modality: 'voice', status: 'pending', artifactRef: null }),
+        enrollment({ id: 'face', modality: 'face' }),
+        enrollment({ id: 'legacy', modality: 'other' as Enrollment['modality'] }),
+        enrollment({ id: 'foreign', familyId: 'fam_2' }),
+        enrollment({ id: 'unbound', consentRecordId: 'other' }),
+        enrollment({ id: 'revoked', status: 'revoked', revokedAt: at }),
+        enrollment({ id: 'deleted', status: 'deleted', deletedAt: at, artifactRef: null }),
+      ],
+    });
+    assert.deepEqual(previewConsentWithdrawal(store, consent(), false, true), {
+      receiptId: 'cns_1',
+      enrollments: 4,
+      conversions: 0,
+      approvedLessons: 0,
+      enrollmentTypes: { voice: 1, face: 1, voice_and_face: 1, unknown: 1 },
+    });
+    const inconsistent = createMemoryStore({ enrollments: [enrollment({ guardianId: 'other' })] });
+    assert.equal(previewConsentWithdrawal(inconsistent, consent(), true, true), undefined);
+  });
+
   test('counts only new revocations, cancellable conversions and eligible lessons without writing', () => {
     const receipt = consent();
     const make = (id: string, status: Job['status'], target = 'enr_1'): Job => ({

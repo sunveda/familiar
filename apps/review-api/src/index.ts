@@ -677,6 +677,7 @@ export function createRouter(
           store,
           consent,
           req.headers['x-include-conversion-stages'] === '1',
+          req.headers['x-include-enrollment-types'] === '1',
         );
         if (!preview) json(res, 404, { error: 'not_found' });
         else json(res, 200, preview);

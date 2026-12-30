@@ -183,7 +183,19 @@ export interface EnrollmentImpact {
   approvedLessons: number;
 }
 
+function validEnrollmentTypes(counts: WithdrawalPreview) {
+  const types = counts.enrollmentTypes;
+  if (types === undefined) return true;
+  if (!types || typeof types !== 'object' || Object.keys(types).length !== 4) return false;
+  const values = [types.voice, types.face, types.voice_and_face, types.unknown];
+  return (
+    values.every((n) => Number.isSafeInteger(n) && n >= 0) &&
+    values.reduce((sum, n) => sum + n, 0) === counts.enrollments
+  );
+}
+
 export interface WithdrawalPreview {
+  enrollmentTypes?: Record<'voice' | 'face' | 'voice_and_face' | 'unknown', number>;
   conversionStages?: ConversionStages;
   receiptId: string;
   enrollments: number;
@@ -287,6 +299,7 @@ export function createStubRequest(opts: ClientOptions) {
       includeStops = false,
       includeHidden = false,
       includeCancelled = false,
+      includeTypes = false,
       includeStages = false,
     }: {
       key?: string;
@@ -297,6 +310,7 @@ export function createStubRequest(opts: ClientOptions) {
       includeStops?: boolean;
       includeHidden?: boolean;
       includeCancelled?: boolean;
+      includeTypes?: boolean;
       includeStages?: boolean;
     } = {},
   ) {
@@ -312,6 +326,7 @@ export function createStubRequest(opts: ClientOptions) {
           'x-family-id': familyId,
           'x-guardian-id': guardianId,
           ...(includeHidden && { 'X-Include-Hidden-Lessons': '1' }),
+          ...(includeTypes && { 'X-Include-Enrollment-Types': '1' }),
           ...(includeStages && { 'X-Include-Conversion-Stages': '1' }),
           ...(includeCancelled && { 'X-Include-Cancelled-Conversions': '1' }),
           ...(includeStops && { 'X-Include-Stop-Counts': '1' }),
@@ -905,14 +920,15 @@ export function createReviewApiClient(opts: ClientOptions): ReviewApiClient {
       const { status, body } = await request(
         'GET',
         '/v1/consents/' + enc(id) + '/withdrawal-preview',
-        { includeStages: true },
+        { includeStages: true, includeTypes: true },
       );
       const counts = body as WithdrawalPreview | null;
       if (
         status !== 200 ||
         !counts ||
         counts.receiptId !== id ||
-        !validStages(counts, 4) ||
+        !validStages(counts, counts.enrollmentTypes === undefined ? 4 : 5) ||
+        !validEnrollmentTypes(counts) ||
         ![counts.enrollments, counts.conversions, counts.approvedLessons].every(
           (n) => Number.isSafeInteger(n) && n >= 0,
         )

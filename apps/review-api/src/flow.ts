@@ -258,20 +258,29 @@ export function previewConsentWithdrawal(
   store: ReviewStore,
   consent: ConsentRecord,
   includeStages = false,
+  includeTypes = false,
 ) {
   if (consent.revokedAt !== null) return;
   const boundIds = new Set<string>();
   let enrollments = 0;
+  const enrollmentTypes = { voice: 0, face: 0, voice_and_face: 0, unknown: 0 };
   for (const item of store.listEnrollmentsByConsent(consent.id)) {
     if (item.familyId !== consent.familyId) continue;
     // Do not reveal another guardian's activity if a binding is inconsistent.
     if (item.guardianId !== consent.guardianId) return;
     boundIds.add(item.id);
-    if (item.status === 'active' || item.status === 'pending') enrollments++;
+    if (item.status !== 'active' && item.status !== 'pending') continue;
+    enrollments++;
+    if (includeTypes) {
+      const type = item.modality;
+      if (type === 'voice' || type === 'face' || type === 'voice_and_face') enrollmentTypes[type]++;
+      else enrollmentTypes.unknown++;
+    }
   }
   return {
     receiptId: consent.id,
     enrollments,
+    ...(includeTypes && { enrollmentTypes }),
     ...affectedLessons(store, consent.familyId, boundIds, includeStages),
   };
 }
