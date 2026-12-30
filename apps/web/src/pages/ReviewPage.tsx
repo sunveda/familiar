@@ -253,7 +253,7 @@ function Queue({
     if (job.sourceRef) sources.add(job.sourceRef);
     requesters.add(job.requestedByGuardianId);
   }
-  const matching =
+  const beforeDates =
     compareCatalog && !checked
       ? undefined
       : candidates?.filter((job) => {
@@ -266,13 +266,17 @@ function Queue({
             (outcome === 'all' ||
               job.status === outcome ||
               (checked && job.kind === 'convert' && job.status === 'approved')) &&
-            range.includes(job.id, timestamp(job)) &&
             (job.id.includes(query) ||
               job.sourceRef?.includes(query) ||
               job.targetEnrollmentId?.includes(query) ||
               (reason && t(reason).toLowerCase().includes(reasonQuery)))
           );
         });
+  function inRange(field: typeof timeField) {
+    if (!range.active) return beforeDates;
+    return beforeDates?.filter((job) => range.includes(job.id, job[field]));
+  }
+  const matching = inRange(timeField);
   // Count alternatives after the other filters, but before choosing a reason.
   const reasonTotals = new Map<CancelReason, number>();
   let cancellations = 0;
@@ -284,10 +288,6 @@ function Queue({
       cancellations++;
     }
   }
-  const scoped =
-    byReason && reasonFilter !== 'all'
-      ? matching?.filter((job) => cancelReason(job) === reasonFilter)
-      : matching;
   // A filtered-out listing still establishes that this exact source is in the catalog.
   const catalogRefs = new Set<string>();
   if (checked && page) {
@@ -297,7 +297,11 @@ function Queue({
   }
   // Determine shared references after applying the requester to both groups.
   // The "mine" shortcut projects the result of choosing this guardian instead.
-  function groupFor(owner: string) {
+  function groupFor(owner: string, dated = matching) {
+    const scoped =
+      byReason && reasonFilter !== 'all'
+        ? dated?.filter((job) => cancelReason(job) === reasonFilter)
+        : dated;
     const rows = owner ? scoped?.filter((job) => job.requestedByGuardianId === owner) : scoped;
     if (!checked || !rows) return { visible: rows, otherCount: 0, bothCount: 0, unlistedCount: 0 };
     const listed = new Set<string>();
@@ -538,6 +542,37 @@ function Queue({
     !paged && !error && !range.invalid && visible && (visible.length || otherCount) && candidates
       ? { count: visible.length, total: candidates.length }
       : null;
+  function compareDates() {
+    if (!range.active || range.invalid || error || !visible) return null;
+    // Recompute source groups for each range. A source can have both a listed
+    // and an absent approval by request date but only one by update date.
+    const other = groupFor(requester, inRange(useUpdated ? 'createdAt' : 'updatedAt')).visible;
+    if (!other) return null;
+    const current = new Set(visible.map((job) => job.id));
+    const both = other.filter((job) => current.has(job.id)).length;
+    return (
+      <>
+        <p aria-live="polite" aria-atomic="true">
+          {t('review.dateCounts', {
+            requested: useUpdated ? other.length : visible.length,
+            updated: useUpdated ? visible.length : other.length,
+            both,
+          })}
+        </p>
+        <p>
+          <button
+            type="button"
+            onClick={() => {
+              returningJob.current = null;
+              setDateBasis(useUpdated ? 'createdAt' : 'updatedAt');
+            }}
+          >
+            {t(useUpdated ? 'review.byRequest' : 'review.byUpdate')}
+          </button>
+        </p>
+      </>
+    );
+  }
   function emptyLabel() {
     const filtered =
       query ||
@@ -814,6 +849,7 @@ function Queue({
           }}
         />
       )}
+      {compareDates()}
       {!paged &&
         (jobSearch ||
           enrollment ||

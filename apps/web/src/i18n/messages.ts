@@ -652,6 +652,10 @@ export const en = {
   'error.invalid_job_activity': 'The service returned an unexpected activity record.',
   'review.show': 'Show jobs',
   'review.jumpResults': 'Jump to results ({count} of {total})',
+  'review.dateCounts':
+    'In this UTC range · Requested {requested} · Updated {updated} · In both lists {both}',
+  'review.byRequest': 'Show jobs by request time',
+  'review.byUpdate': 'Show jobs by status update',
   'review.showing': 'Showing {count} of {total} jobs',
   'review.backFilters': 'Back to filters',
   'review.decided': 'Past decisions',
@@ -1444,6 +1448,10 @@ export const ja: Record<MessageKey, string> = {
   'error.invalid_job_activity': 'サービスから想定外の履歴が返されました。',
   'review.show': '表示するジョブ',
   'review.jumpResults': '結果に移動（全{total}件中{count}件）',
+  'review.dateCounts':
+    'この期間内（UTC）に依頼 {requested}件 · 更新 {updated}件 · 両方に該当 {both}件',
+  'review.byRequest': '依頼日時で表示',
+  'review.byUpdate': '最終更新日時で表示',
   'review.showing': '全{total}件中{count}件を表示',
   'review.backFilters': '絞り込みに戻る',
   'review.decided': '過去の判断',
