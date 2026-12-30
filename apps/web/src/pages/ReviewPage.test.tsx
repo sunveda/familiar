@@ -564,6 +564,28 @@ describe('guardian review', () => {
     expect(rows()).toEqual(['older', 'a', 'z', 'early']);
     await userEvent.selectOptions(screen.getByLabelText('Sort by request time'), 'newest');
     expect(screen.queryByText(/UTC calendar day gap/)).toBeNull();
+    const day = screen.getByLabelText('Request and last update (UTC)');
+    expect(within(day).queryByRole('option', { name: /At least 1 UTC/ })).toBeNull();
+    await userEvent.selectOptions(
+      day,
+      within(day).getByRole('option', { name: 'At least 2 UTC days apart' }),
+    );
+    expect(rows()).toEqual(['older']);
+    expect(screen.getByText('UTC calendar day gap · 2')).toBeVisible();
+    fireEvent.change(screen.getByLabelText('Requested from (UTC)'), {
+      target: { value: '2024-03-01' },
+    });
+    expect(
+      screen.getByText(
+        'In this UTC range · Requested 0 · Updated 1 · In both lists 0 · Distinct jobs 1',
+      ),
+    ).toBeVisible();
+    await userEvent.click(screen.getByRole('button', { name: 'Show jobs by status update' }));
+    expect(rows()).toEqual(['older']);
+    expect(day).toHaveValue('2');
+    await userEvent.click(screen.getByRole('button', { name: 'Clear all filters' }));
+    expect(day).toHaveValue('all');
+    expect(rows()).toHaveLength(5);
     expect(calls).toBe(1);
   });
 

@@ -159,7 +159,7 @@ function Queue({
           ? 'ready'
           : 'all',
   );
-  const [dayMatch, setDayMatch] = useState<'all' | 'same' | 'different'>('all');
+  const [dayMatch, setDayMatch] = useState<'all' | 'same' | 'different' | number>('all');
   const [differencesOnly, setDifferencesOnly] = useState(false);
   const [dateBasis, setDateBasis] = useState<'createdAt' | 'updatedAt' | null>(null);
   const [sortOrder, setSortOrder] = useState<'listed' | 'oldest' | 'newest' | 'gap'>('listed');
@@ -295,6 +295,10 @@ function Queue({
   const useUpdated = timeField === 'updatedAt';
   const timestamp = (job: GuardianJobView) => job[timeField];
   const order = readOnly && sortOrder === 'listed' ? 'newest' : sortOrder;
+  const gaps = useMemo(
+    () => new Map((paged ? [] : (page?.jobs ?? [])).map((job) => [job, utcDayGap(job)])),
+    [page, paged],
+  );
   // Preserve the server's cursor order. Only complete lists can be reordered locally.
   const ordered = useMemo(() => {
     if (!page || paged || order === 'listed') return page?.jobs;
@@ -303,11 +307,11 @@ function Queue({
       .map((job) => ({
         job,
         position: recordedPosition(job.id, job[timeField]),
-        gap: order === 'gap' ? utcDayGap(job) : 0,
+        gap: order === 'gap' ? (gaps.get(job) ?? 0) : 0,
       }))
       .sort((a, b) => b.gap - a.gap || compare(a.position, b.position))
       .map(({ job }) => job);
-  }, [page, paged, order, timeField]);
+  }, [page, paged, order, timeField, gaps]);
   const query = jobSearch.trim();
   const reasonQuery = query.toLowerCase();
   const candidates = ordered?.filter((job) => {
@@ -319,6 +323,8 @@ function Queue({
     return view !== 'pending' || job.status === 'needs_review';
   });
   // Retain an explicit choice after refresh even if its last matching job disappeared.
+  const thresholds = new Set<number>();
+  if (typeof dayMatch === 'number') thresholds.add(dayMatch);
   const sources = new Set<string>();
   if (source) sources.add(source);
   const requesters = new Set<string>();
@@ -326,6 +332,9 @@ function Queue({
   const enrollments = new Set<string>();
   if (enrollment) enrollments.add(enrollment);
   for (const job of candidates ?? []) {
+    const gap = gaps.get(job);
+    // A one-day minimum is already covered by Different UTC days.
+    if (gap !== undefined && gap > 1) thresholds.add(gap);
     if (job.targetEnrollmentId) enrollments.add(job.targetEnrollmentId);
     if (job.sourceRef) sources.add(job.sourceRef);
     requesters.add(job.requestedByGuardianId);
@@ -335,8 +344,11 @@ function Queue({
       ? undefined
       : candidates?.filter((job) => {
           if (dayMatch !== 'all') {
-            const same = utcDayGap(job) === 0;
-            if (same !== (dayMatch === 'same')) return false;
+            const gap = gaps.get(job) ?? 0;
+            if (
+              typeof dayMatch === 'number' ? gap < dayMatch : (gap === 0) !== (dayMatch === 'same')
+            )
+              return false;
           }
           if (queueAction === 'ready' && !canPrepare(job)) return false;
           if (queueAction === 'cancelOnly' && !job.requesterCancelOnly) return false;
@@ -1157,12 +1169,21 @@ function Queue({
             value={dayMatch}
             onChange={(event) => {
               returningJob.current = null;
-              setDayMatch(event.target.value as typeof dayMatch);
+              const value = event.target.value;
+              if (value === 'all' || value === 'same' || value === 'different') setDayMatch(value);
+              else if (thresholds.has(Number(value))) setDayMatch(Number(value));
             }}
           >
             <option value="all">{t('review.anyDays')}</option>
             <option value="same">{t('review.sameDay')}</option>
             <option value="different">{t('review.differentDays')}</option>
+            {[...thresholds]
+              .sort((a, b) => a - b)
+              .map((count) => (
+                <option key={count} value={count}>
+                  {t('review.minimumDays', { count })}
+                </option>
+              ))}
           </select>
         </label>
       )}
@@ -1338,9 +1359,9 @@ function Queue({
                     <RecordedTime timestamp={job[otherField]} />
                   </span>
                 )}
-              {!paged && order === 'gap' && (
+              {!paged && (order === 'gap' || typeof dayMatch === 'number') && (
                 <span>
-                  {t('review.dayGap')} · {utcDayGap(job)}
+                  {t('review.dayGap')} · {gaps.get(job)}
                 </span>
               )}
               {otherJobs && dateMembership(job)}
