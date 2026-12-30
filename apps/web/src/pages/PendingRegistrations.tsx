@@ -1,6 +1,7 @@
 import { RegistrationBreakdown } from './RegistrationBreakdown';
 import { useLayoutEffect, useRef, useState } from 'react';
 import type { IngestJob } from '../api/ingest';
+import { useReceiptChecks } from './useReceiptChecks';
 import { useI18n } from '../i18n';
 import { useSettings } from '../settings-context';
 import {
@@ -48,6 +49,8 @@ export function PendingRegistrations({
         changes: Map<string, ReturnType<typeof registrationChanges>> | null;
       }
   >('idle');
+  const receipts = useReceiptChecks();
+  const checking = receipts.snapshot?.state === 'running';
   const [query, setQuery] = useState('');
   const search = useRef<HTMLInputElement>(null);
   const active = useRef(false);
@@ -59,6 +62,7 @@ export function PendingRegistrations({
   }, []);
   async function checkAll() {
     if (state === 'loading') return;
+    receipts.clear();
     setState('loading');
     try {
       const wanted = new Set(references);
@@ -116,7 +120,10 @@ export function PendingRegistrations({
           autoCapitalize="none"
           spellCheck={false}
           value={query}
-          onChange={(event) => setQuery(event.target.value)}
+          onChange={(event) => {
+            receipts.clear();
+            setQuery(event.target.value);
+          }}
         />
       </label>
       <p>{t('sources.pendingSearchHint')}</p>
@@ -137,9 +144,10 @@ export function PendingRegistrations({
             {t('sources.pendingFilter')}
             <select
               value={checked.filter}
-              onChange={(event) =>
-                setState({ ...checked, filter: event.target.value as PendingFilter })
-              }
+              onChange={(event) => {
+                receipts.clear();
+                setState({ ...checked, filter: event.target.value as PendingFilter });
+              }}
             >
               <option value="all">
                 {t('sources.allRefs')} ({references.length})
@@ -184,6 +192,7 @@ export function PendingRegistrations({
         <button
           type="button"
           onClick={() => {
+            receipts.clear();
             setQuery('');
             if (checked) setState({ ...checked, filter: 'all' });
             search.current?.focus();
@@ -192,9 +201,37 @@ export function PendingRegistrations({
           {t('sources.clearPendingFilters')}
         </button>
       )}
+      {visible.length > 0 && (
+        <>
+          <p>{t('sources.checkReceiptsHint')}</p>
+          <button
+            type="button"
+            disabled={state === 'loading'}
+            onClick={() => (checking ? receipts.clear() : void receipts.check(visible))}
+          >
+            {checking
+              ? t('sources.stopReceipts')
+              : t('sources.checkReceipts', { count: visible.length })}
+          </button>
+          {receipts.snapshot && (
+            <p role="status">
+              {t('sources.receiptsChecked', {
+                count: receipts.snapshot.results.size,
+                total: visible.length,
+              })}
+            </p>
+          )}
+          {receipts.snapshot?.state === 'stopped' && (
+            <p role="alert">{t('sources.receiptsStopped')}</p>
+          )}
+        </>
+      )}
       <ul className="review-list">
         {visible.map((reference) => (
           <li key={reference}>
+            {receipts.snapshot?.results.has(reference) && (
+              <p>{t(`sources.${receipts.snapshot.results.get(reference)!}`)}</p>
+            )}
             <button type="button" onClick={() => void findReceipt(reference)}>
               {t('sources.lookupPending', { reference })}
             </button>

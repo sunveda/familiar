@@ -545,6 +545,121 @@ describe('lesson sources', () => {
     expect(writes).toHaveLength(1);
   });
 
+  it('checks only visible receipt keys without consuming them and stops on an unverified response', async () => {
+    const jobs = [
+      row,
+      { ...row, id: 'ingest_2', sourceRef: 'library:demo/lesson-2' },
+      { ...row, id: 'ingest_3', sourceRef: 'library:alternate' },
+    ];
+    const writes: string[] = [];
+    const reads: string[] = [];
+    let bad = false;
+    mount(async (url, init) => {
+      if (url === firstPagePath) return json({ familyId: family, jobs: [], nextCursor: null });
+      const key = new Headers(init?.headers).get('Idempotency-Key')!;
+      if (url === listPath && init?.method === 'POST') {
+        writes.push(key);
+        return json({}, 503);
+      }
+      if (url !== '/ingest-api/registration-receipt') throw Error(url);
+      reads.push(key);
+      expect(init?.method).toBe('GET');
+      expect(init?.body).toBeUndefined();
+      expect(init?.cache).toBe('no-store');
+      const job = jobs[writes.indexOf(key)];
+      if (job === jobs[1])
+        return bad ? json({ job: row }) : json({ error: 'registration_not_found' }, 404);
+      return json({ job });
+    });
+    const click = async (name: string) =>
+      userEvent.click(await screen.findByRole('button', { name }));
+    await screen.findByText('No lesson sources registered.');
+    const draft = screen.getByLabelText('Source reference');
+    for (const job of jobs) {
+      fireEvent.change(draft, { target: { value: job.sourceRef } });
+      await click('Register source');
+      await screen.findByRole('alert');
+      await click('Refresh');
+      await screen.findByText('No lesson sources registered.');
+    }
+    fireEvent.change(draft, { target: { value: 'library:keep-me' } });
+    await click('Unconfirmed registrations (3)');
+    const search = screen.getByLabelText('Search unconfirmed references');
+    fireEvent.change(search, { target: { value: 'lesson-' } });
+    await click('Check visible receipts (2)');
+    await screen.findByText('Checked 2 of 2 visible receipts.');
+    expect(reads).toEqual(writes.slice(0, 2));
+    const first = screen.getByText('Check ' + row.sourceRef).closest('li')!;
+    expect(within(first).getByText('Original receipt found')).toBeVisible();
+    expect(screen.getByText(/No receipt found yet/)).toBeVisible();
+    await click('Clear unconfirmed filters');
+    expect(screen.queryByText('Original receipt found')).toBeNull();
+    bad = true;
+    await click('Check visible receipts (3)');
+    await screen.findByText(/Could not verify the next receipt/);
+    expect(screen.getByText('Checked 1 of 3 visible receipts.')).toBeVisible();
+    expect(reads).toEqual([...writes.slice(0, 2), ...writes.slice(0, 2)]);
+    expect(screen.getByText('Original receipt found')).toBeVisible();
+    expect(draft).toHaveValue('library:keep-me');
+    expect(writes).toHaveLength(3);
+    for (const key of writes) expect(document.body.textContent).not.toContain(key);
+    await click('Find original receipt for ' + row.sourceRef);
+    await screen.findByText('Registration confirmed for ingest_1.');
+    expect(reads.at(-1)).toBe(writes[0]);
+    expect(await screen.findByText('Unconfirmed registrations (2)')).toBeVisible();
+    expect(draft).toHaveValue('library:keep-me');
+  });
+
+  it('retires a receipt sweep on stop, filter changes, hiding or closing the panel', async () => {
+    const reads: string[] = [];
+    let finish!: (result: Response) => void;
+    mount(async (url, init) => {
+      if (url === firstPagePath) return json({ familyId: family, jobs: [], nextCursor: null });
+      if (url === listPath && init?.method === 'POST') return json({}, 503);
+      if (url !== '/ingest-api/registration-receipt') throw Error(url);
+      reads.push(new Headers(init?.headers).get('Idempotency-Key')!);
+      return new Promise<Response>((resolve) => {
+        finish = resolve;
+      });
+    });
+    const click = async (name: string) =>
+      userEvent.click(await screen.findByRole('button', { name }));
+    await screen.findByText('No lesson sources registered.');
+    for (const value of [row.sourceRef, 'library:other']) {
+      fireEvent.change(screen.getByLabelText('Source reference'), { target: { value } });
+      await click('Register source');
+      await screen.findByRole('alert');
+      await click('Refresh');
+      await screen.findByText('No lesson sources registered.');
+    }
+    const panel = 'Unconfirmed registrations (2)';
+    await click(panel);
+    for (const change of ['stop', 'filter', 'hide', 'close']) {
+      const before = reads.length;
+      await click('Check visible receipts (2)');
+      await screen.findByText('Checked 0 of 2 visible receipts.');
+      if (change === 'stop') await click('Stop checking and clear results');
+      if (change === 'filter')
+        fireEvent.change(screen.getByLabelText('Search unconfirmed references'), {
+          target: { value: 'library' },
+        });
+      if (change === 'hide')
+        act(() => {
+          window.dispatchEvent(new Event('pagehide'));
+          window.dispatchEvent(new Event('pageshow'));
+        });
+      if (change === 'close') {
+        await click(panel);
+        await click(panel);
+      }
+      await act(async () => finish(json({ job: row })));
+      expect(reads.length).toBe(before + 1);
+      expect(screen.queryByText('Original receipt found')).toBeNull();
+      expect(screen.queryByText(/visible receipts\.$/)).toBeNull();
+    }
+    expect(new Set(reads).size).toBe(1);
+  });
+
   it('filters local retry references without sending the query or changing the draft', async () => {
     const calls: string[] = [];
     mount(async (url, init) => {
