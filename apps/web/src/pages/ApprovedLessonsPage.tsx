@@ -1,7 +1,10 @@
 import { observePageVisibility } from './pageVisibility';
 import { DateFields, RecordedTime, utcWindow } from './DateFields';
 import { useContext, useEffect, useRef, useState, type RefObject } from 'react';
-import { recordedPosition } from '../../../../packages/shared/src/recorded-position';
+import {
+  recordedPosition,
+  sameRecordedInstant,
+} from '../../../../packages/shared/src/recorded-position';
 import { ApiError, type ReviewApiClient } from '../api/client';
 import type { ApprovedLesson, ApprovedLessonPage } from '../api/types';
 import { errorMessage } from '../errors';
@@ -267,7 +270,7 @@ function Catalog({
     origin?.from === 'approved'
       ? (origin.catalogSearch ?? null)
       : navigation?.repeatedApprovals
-        ? { query: '', from: '', through: '', repeatedOnly: true, latestOnly: true }
+        ? { query: '', from: '', through: '', repeatedOnly: true, groupBySource: 'newest' }
         : null,
   );
   const searching = search !== null;
@@ -420,22 +423,33 @@ function Catalog({
       approvals.set(sourceRef, (approvals.get(sourceRef) ?? 0) + 1);
     }
   }
-  // The client verifies newest-first order before accepting the complete list.
-  const displayedSources = new Set<string>();
-  const matches = searching
+  const filtered = searching
     ? page?.lessons.filter(({ jobId, sourceRef, approvedAt }) => {
         if (comparison) return sourceRef === comparison.sourceRef;
         if (page.additionsOnly && !page.changes?.added.has(jobId)) return false;
         if (search.exactSource && sourceRef !== search.exactSource) return false;
         if (search.repeatedOnly && (approvals.get(sourceRef) ?? 0) < 2) return false;
         if (query && !jobId.includes(query) && !sourceRef.includes(query)) return false;
-        if (!range.includes(jobId, approvedAt)) return false;
-        if (!search.latestOnly) return true;
-        if (displayedSources.has(sourceRef)) return false;
-        displayedSources.add(sourceRef);
-        return true;
+        return range.includes(jobId, approvedAt);
       })
     : page?.lessons;
+  const grouping = search?.groupBySource ?? 'all';
+  let matches = filtered;
+  if (filtered && !comparison && grouping !== 'all') {
+    // The verified catalog is newest first, then lowest job ID. Keep that
+    // tie-break even when selecting the earliest instant for each source.
+    const chosen = new Map<string, ApprovedLesson>();
+    for (const lesson of filtered) {
+      const prior = chosen.get(lesson.sourceRef);
+      if (
+        !prior ||
+        (grouping === 'oldest' && !sameRecordedInstant(prior.approvedAt, lesson.approvedAt))
+      ) {
+        chosen.set(lesson.sourceRef, lesson);
+      }
+    }
+    matches = filtered.filter((lesson) => chosen.get(lesson.sourceRef) === lesson);
+  }
   const last = page?.lessons.at(-1);
   const older =
     page?.nextCursor && last
@@ -738,8 +752,8 @@ function Catalog({
               <input
                 type="radio"
                 name="approval-view"
-                checked={!search.latestOnly}
-                onChange={() => updateSearch({ latestOnly: false })}
+                checked={grouping === 'all'}
+                onChange={() => updateSearch({ groupBySource: 'all' })}
               />
               {t('approved.allMatches')}
             </label>
@@ -747,10 +761,19 @@ function Catalog({
               <input
                 type="radio"
                 name="approval-view"
-                checked={!!search.latestOnly}
-                onChange={() => updateSearch({ latestOnly: true })}
+                checked={grouping === 'newest'}
+                onChange={() => updateSearch({ groupBySource: 'newest' })}
               />
               {t('approved.latestMatch')}
+            </label>
+            <label className="approval-filter">
+              <input
+                type="radio"
+                name="approval-view"
+                checked={grouping === 'oldest'}
+                onChange={() => updateSearch({ groupBySource: 'oldest' })}
+              />
+              {t('approved.oldestMatch')}
             </label>
           </fieldset>
           <DateFields
@@ -764,7 +787,7 @@ function Catalog({
             search.through ||
             search.exactSource ||
             search.repeatedOnly ||
-            search.latestOnly ||
+            grouping !== 'all' ||
             page?.additionsOnly) && (
             <button
               type="button"
@@ -775,7 +798,7 @@ function Catalog({
                   through: '',
                   exactSource: '',
                   repeatedOnly: false,
-                  latestOnly: false,
+                  groupBySource: 'all',
                 });
                 if (page?.additionsOnly)
                   setResult((current) =>

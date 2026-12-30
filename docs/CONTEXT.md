@@ -31,6 +31,7 @@ Repo: https://github.com/sunveda/familiar
 
 ## Current status (2026-12-30)
 
+- After [#284](https://github.com/sunveda/familiar/pull/284), the [approved lesson search](web-client.md) can show the oldest match per exact source within the current filters. Comparing approvals still checks every eligible version of that source.
 - After [#283](https://github.com/sunveda/familiar/pull/283), [full review lists](web-client.md#find-jobs-for-one-source-or-enrollment) can filter by a minimum UTC calendar day gap. Both date lists and range previews use the same threshold.
 - After [#282](https://github.com/sunveda/familiar/pull/282), guardians can [sort a complete review list by the gap between UTC dates](web-client.md#find-jobs-for-one-source-or-enrollment). Ties use the latest selected timestamp and then job ID.
 - After [#281](https://github.com/sunveda/familiar/pull/281), guardians can [compare request and update days](web-client.md#find-jobs-for-one-source-or-enrollment) before choosing a date range. Full lists use the UTC days of both timestamps and keep the choice when switching date fields.
