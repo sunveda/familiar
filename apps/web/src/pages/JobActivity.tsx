@@ -302,6 +302,20 @@ export function JobActivity({
     });
     return byId;
   }, [events]);
+  // Compare adjacent recorded instants only. An ID must never break a time tie.
+  const timeNotes = useMemo(() => {
+    const notes = new Map<number, 'activity.tied' | 'activity.earlier'>();
+    let previous: ReturnType<typeof recordedPosition> | undefined;
+    events?.forEach(({ at }, index) => {
+      const current = recordedPosition('', at);
+      if (previous) {
+        const order = compareOldestFirst(previous, current);
+        if (order >= 0) notes.set(index, order === 0 ? 'activity.tied' : 'activity.earlier');
+      }
+      previous = current;
+    });
+    return notes;
+  }, [events]);
   const repeated = [...positions].filter(([, indices]) => indices.length > 1);
   const matching = events && receipt ? matchReceipt(events, receipt) : undefined;
   const hide =
@@ -454,6 +468,23 @@ export function JobActivity({
                   </div>
                 </details>
               )}
+              {timeNotes.size > 0 && (
+                <details>
+                  <summary>{t('activity.inspectTimes', { count: timeNotes.size })}</summary>
+                  <p>{t('activity.timesHint')}</p>
+                  <div className="row">
+                    {[...timeNotes].map(([index, note]) => (
+                      <button
+                        key={index}
+                        type="button"
+                        onClick={(e) => focusEntry(index, e.currentTarget)}
+                      >
+                        {t('activity.timeEntry', { position: index + 1 })} · {t(note)}
+                      </button>
+                    ))}
+                  </div>
+                </details>
+              )}
               {repeated.length > 0 && (
                 <details>
                   <summary>{t('activity.inspectRepeats', { count: repeated.length })}</summary>
@@ -507,6 +538,7 @@ export function JobActivity({
                       {(positions.get(event.id)?.length ?? 0) > 1 && (
                         <strong>{t('activity.sharedId')} · </strong>
                       )}
+                      {timeNotes.has(index) && <strong>{t(timeNotes.get(index)!)} · </strong>}
                       {index === difference && <strong>{t('activity.difference')} · </strong>}
                       {change?.kind === 'added' && index >= change.start && (
                         <strong>{t('activity.added')} · </strong>

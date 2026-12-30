@@ -1752,6 +1752,73 @@ describe('recorded job activity', () => {
     },
   );
   it.each(['en', 'ja'] as const)(
+    'compares adjacent instants without reordering or retaining stale warnings in %s',
+    async (locale) => {
+      const ja = locale === 'ja';
+      const calls: string[] = [];
+      const decided = { ...job, status: 'approved', previewReady: false };
+      const entries = [
+        '2026-11-28T01:00:00.000001Z',
+        '2026-11-28T10:00:00.0000010+09:00',
+        '2026-11-28T01:00:00.0000009Z',
+        '2026-11-28T01:00:00.000001Z',
+      ].map((at, index) => ({ ...audit, id: 'event' + index, at }));
+      let reads = 0;
+      mount(async (url, init) => {
+        calls.push(init?.method + ' ' + url);
+        if (url === pendingPath) return json({ familyId: 'family', jobs: [], nextCursor: null });
+        if (url === queuePath) return json({ familyId: 'family', jobs: [decided] });
+        if (url.endsWith('/job%2Fa')) return json(decided);
+        if (url === activityPath) return receipt(reads++ ? entries.slice(2) : entries);
+        throw Error(url);
+      }, locale);
+      await userEvent.selectOptions(
+        screen.getByLabelText(ja ? '表示するジョブ' : 'Show jobs'),
+        'decided',
+      );
+      await userEvent.click(await screen.findByRole('button', { name: job.id }));
+      await userEvent.click(
+        await screen.findByRole('button', {
+          name: ja ? 'ジョブの履歴を表示' : 'Show job activity',
+        }),
+      );
+      const area = within(
+        screen.getByRole('region', { name: ja ? 'ジョブの記録' : 'Recorded job activity' }),
+      );
+      const summary = await area.findByText(
+        ja ? '記録時刻を確認（2件）' : 'Check recorded times (2)',
+      );
+      const initial = calls.length;
+      await userEvent.click(summary);
+      const rows = area.getAllByRole('listitem');
+      expect(rows).toHaveLength(4);
+      rows.forEach((row, i) => expect(row).toHaveTextContent('event' + i));
+      for (const [i, name] of [
+        [1, ja ? '2件目へ · 直前の記録と同時刻' : 'Go to entry 2 · Same time as previous entry'],
+        [
+          2,
+          ja ? '3件目へ · 直前の記録より前の時刻' : 'Go to entry 3 · Earlier than previous entry',
+        ],
+      ] as const) {
+        const trigger = area.getByRole('button', { name });
+        await userEvent.click(trigger);
+        expect(rows[i]).toHaveFocus();
+        expect(rows[i]).toHaveTextContent(name.split(' · ')[1]!);
+        await userEvent.keyboard('{Escape}');
+        expect(trigger).toHaveFocus();
+      }
+      expect(calls).toHaveLength(initial);
+      await userEvent.click(
+        area.getByRole('button', { name: ja ? '履歴を更新' : 'Refresh activity' }),
+      );
+      expect(await area.findAllByRole('listitem')).toHaveLength(2);
+      expect(summary).not.toBeInTheDocument();
+      expect(area.queryByText(ja ? /直前の記録/ : /previous entry/)).toBeNull();
+      expect(calls.slice(initial)).toEqual(['GET ' + activityPath]);
+    },
+  );
+
+  it.each(['en', 'ja'] as const)(
     'locates an exact event in the open history without sending or retaining the query in %s',
     async (locale) => {
       const ja = locale === 'ja';
@@ -2172,8 +2239,8 @@ describe('recorded job activity', () => {
     ).findAllByRole('listitem');
     expect(rows.map((row) => row.textContent)).toEqual([
       'Shared event ID · Conversion refused · 2026-11-30T00:05:00Z · Event ID audit-1',
-      'Shared event ID · Conversion refused · 2026-11-30T00:05:00Z · Event ID audit-1',
-      'Review approved · 2026-11-29T00:00:00Z · Event ID decision-5',
+      'Shared event ID · Same time as previous entry · Conversion refused · 2026-11-30T00:05:00Z · Event ID audit-1',
+      'Earlier than previous entry · Review approved · 2026-11-29T00:00:00Z · Event ID decision-5',
     ]);
     expect(actions.slice(initial)).toEqual(Array(3).fill('GET ' + activityPath));
   });

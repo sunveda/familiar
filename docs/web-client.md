@@ -390,6 +390,8 @@ Open a job in **Review**, including one in **Past decisions** or **Approved less
 
 An empty list means the service has no qualifying events for that job. If the read fails, choose **Retry activity**. An older review service may report that activity is unavailable. **Hide job activity** closes the list. Opening it again reads the current records.
 
+Choose **Check recorded times** when it appears to jump to an entry whose timestamp is equal to or earlier than the one immediately above it. Comparisons account for UTC offsets and fractional seconds across the full list. They do not establish who acted first. Refreshing clears the old markers and compares the new response in its original order.
+
 After jumping to an activity entry, press Escape on the focused row or choose **Return to last shortcut** below the list. Focus returns to the initiating button or the cleared **Exact event ID** field. If you collapsed a comparison or duplicate group, focus returns to its heading. **Back to activity controls** still goes to the refresh or retry button. A new jump replaces the return position. Refreshing, retrying or hiding the list clears it. This is local navigation and does not change receipt matching.
 
 Set **Recorded from (UTC)** or **Recorded through (UTC)** to locate entries on or between those UTC days. Both endpoints are inclusive. Leave the type at **All event types** or choose a particular type. The date beside a timestamp indicates when its UTC day differs from the displayed local date. The position selector uses original row numbers and starts at the first match when dates change. An empty or reversed range offers no jump. **Clear dates** keeps the selected type. The dates clear on refresh or close, and never leave this view.

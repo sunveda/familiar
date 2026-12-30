@@ -590,6 +590,12 @@ export const en = {
   'activity.review_approved': 'Review approved',
   'activity.review_rejected': 'Review rejected',
   'activity.eventId': 'Event ID',
+  'activity.inspectTimes': 'Check recorded times ({count})',
+  'activity.timesHint':
+    'Each entry below has the same time as the previous entry or an earlier time. The list stays in the order received.',
+  'activity.timeEntry': 'Go to entry {position}',
+  'activity.tied': 'Same time as previous entry',
+  'activity.earlier': 'Earlier than previous entry',
   'activity.inspectRepeats': 'Inspect duplicate IDs ({count})',
   'activity.repeatsHint':
     'Choose a position to inspect that entry. A shared ID cannot identify a single record.',
@@ -1342,6 +1348,12 @@ export const ja: Record<MessageKey, string> = {
   'activity.review_approved': 'レビューで承認',
   'activity.review_rejected': 'レビューで却下',
   'activity.eventId': 'イベントID',
+  'activity.inspectTimes': '記録時刻を確認（{count}件）',
+  'activity.timesHint':
+    '直前の記録と同じ時刻、またはそれより前の時刻の記録です。履歴は受信した順に表示しています。',
+  'activity.timeEntry': '{position}件目へ',
+  'activity.tied': '直前の記録と同時刻',
+  'activity.earlier': '直前の記録より前の時刻',
   'activity.inspectRepeats': '重複するIDを確認（{count}件）',
   'activity.repeatsHint':
     '位置を選ぶと、その記録に移動します。重複するIDだけでは記録を特定できません。',
