@@ -3,7 +3,7 @@ import {
   recordedPosition,
   sameRecordedInstant,
 } from '../../../../packages/shared/src/recorded-position';
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { ApiError, type ReviewApiClient } from '../api/client';
 import type { JobActivityEvent } from '../api/types';
 import { errorMessage } from '../errors';
@@ -76,10 +76,10 @@ function laterHide(events: JobActivityEvent[], approval: JobActivityEvent) {
 // The lookup is mounted only while this successful read is visible. Neither the
 // query nor a match belongs to a later refresh, retry, job or family.
 function EventLookup({
-  events,
+  positions,
   focusEntry,
 }: {
-  events: JobActivityEvent[];
+  positions: Map<string, number[]>;
   focusEntry: (index: number) => void;
 }) {
   const { t } = useI18n();
@@ -96,10 +96,11 @@ function EventLookup({
         const input = field.current;
         if (!input) return;
         const id = input.value;
-        const index = events.findIndex((event) => event.id === id);
-        if (index < 0 || events.some((event, i) => i !== index && event.id === id)) {
+        const matches = positions.get(id);
+        const index = matches?.[0];
+        if (index === undefined || matches?.length !== 1) {
           setError(
-            !id.trim() ? 'activity.enterId' : index < 0 ? 'activity.noId' : 'activity.repeatedId',
+            !id.trim() ? 'activity.enterId' : !matches ? 'activity.noId' : 'activity.repeatedId',
           );
           input.focus();
           return;
@@ -171,6 +172,18 @@ export function JobActivity({
     };
   }, [open, client, jobId, attempt]);
   const events = result && 'events' in result ? result.events : undefined;
+  // Positions are local to this successful read. Never collapse the audit rows
+  // or treat an explicitly selected occurrence as a verified receipt.
+  const positions = useMemo(() => {
+    const byId = new Map<string, number[]>();
+    events?.forEach((event, index) => {
+      const existing = byId.get(event.id);
+      if (existing) existing.push(index);
+      else byId.set(event.id, [index]);
+    });
+    return byId;
+  }, [events]);
+  const repeated = [...positions].filter(([, indices]) => indices.length > 1);
   const matching = events && receipt ? matchReceipt(events, receipt) : undefined;
   const hide =
     events && matching?.kind === 'review_approved' ? laterHide(events, matching) : undefined;
@@ -294,12 +307,38 @@ export function JobActivity({
                 </div>
               )}
               {result.events.length > 1 && (
-                <EventLookup events={result.events} focusEntry={focusEntry} />
+                <EventLookup positions={positions} focusEntry={focusEntry} />
+              )}
+              {repeated.length > 0 && (
+                <details>
+                  <summary>{t('activity.inspectRepeats', { count: repeated.length })}</summary>
+                  <p>{t('activity.repeatsHint')}</p>
+                  {repeated.map(([eventId, indices]) => (
+                    <div key={eventId}>
+                      <p>
+                        {t('activity.eventId')} <bdi>{eventId}</bdi>
+                      </p>
+                      <div className="row">
+                        {indices.map((index) => (
+                          <button key={index} type="button" onClick={() => focusEntry(index)}>
+                            {t('activity.inspectPosition', {
+                              position: index + 1,
+                              total: result.events.length,
+                            })}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  ))}
+                </details>
               )}
               {result.events.length > 0 && (
                 <ol ref={list}>
                   {result.events.map((event, index) => (
                     <li key={index} tabIndex={-1}>
+                      {(positions.get(event.id)?.length ?? 0) > 1 && (
+                        <strong>{t('activity.sharedId')} · </strong>
+                      )}
                       {index === difference && <strong>{t('activity.difference')} · </strong>}
                       {change?.kind === 'added' && index >= change.start && (
                         <strong>{t('activity.added')} · </strong>

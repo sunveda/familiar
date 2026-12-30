@@ -583,6 +583,11 @@ export const en = {
   'activity.review_approved': 'Review approved',
   'activity.review_rejected': 'Review rejected',
   'activity.eventId': 'Event ID',
+  'activity.inspectRepeats': 'Inspect duplicate IDs ({count})',
+  'activity.repeatsHint':
+    'Choose a position to inspect that entry. A shared ID cannot identify a single record.',
+  'activity.inspectPosition': 'Go to entry {position} of {total}',
+  'activity.sharedId': 'Shared event ID',
   'activity.lookupId': 'Exact event ID',
   'activity.localLookup': 'Search only this open history. The ID stays on this device.',
   'activity.find': 'Go to event',
@@ -1313,6 +1318,11 @@ export const ja: Record<MessageKey, string> = {
   'activity.review_approved': 'レビューで承認',
   'activity.review_rejected': 'レビューで却下',
   'activity.eventId': 'イベントID',
+  'activity.inspectRepeats': '重複するIDを確認（{count}件）',
+  'activity.repeatsHint':
+    '位置を選ぶと、その記録に移動します。重複するIDだけでは記録を特定できません。',
+  'activity.inspectPosition': '全{total}件中{position}件目へ',
+  'activity.sharedId': '同じIDの記録あり',
   'activity.lookupId': 'イベントID（完全一致）',
   'activity.localLookup': '開いている履歴の中だけを検索します。入力したIDは送信されません。',
   'activity.find': '記録へ移動',
