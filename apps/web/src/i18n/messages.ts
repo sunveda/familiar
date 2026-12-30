@@ -181,6 +181,10 @@ export const en = {
   'sources.backToReceiptSummary': 'Back to receipt results',
   'sources.receiptFound': 'Original receipt found',
   'sources.receiptMissing': 'No receipt found yet. Registration may still be processing.',
+  'sources.pendingExact': 'Match the entire unconfirmed reference',
+  'sources.pendingExactHint':
+    'Use the exact capitalization. Spaces at either end are ignored. A family history check still covers the full list.',
+  'sources.enterPendingExact': 'Enter the full reference to see a match.',
   'sources.pendingSearch': 'Search unconfirmed references',
   'sources.pendingSearchHint':
     'Search part of a reference in this tab. A family history check still covers the full list.',
@@ -869,6 +873,10 @@ export const ja: Record<MessageKey, string> = {
   'sources.backToReceiptSummary': '照合結果の一覧に戻る',
   'sources.receiptFound': '元の登録結果が見つかりました',
   'sources.receiptMissing': '登録結果はまだありません。登録処理が続いている可能性があります。',
+  'sources.pendingExact': '未確認の参照先を完全一致で検索',
+  'sources.pendingExactHint':
+    '大文字と小文字を区別します。前後の空白は無視します。家族の履歴の確認は一覧全体が対象です。',
+  'sources.enterPendingExact': '参照先を省略せずに入力してください。',
   'sources.pendingSearch': '未確認の参照先を検索',
   'sources.pendingSearchHint':
     '参照先の一部を入力して、このタブ内で検索できます。家族の履歴の確認は一覧全体が対象です。',

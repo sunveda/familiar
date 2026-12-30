@@ -57,6 +57,7 @@ export function PendingRegistrations({
   const lookupButtons = useRef(new Map<string, HTMLButtonElement>());
   const receiptMenu = useRef<HTMLDivElement>(null);
   const statusId = useId();
+  const [exact, setExact] = useState(false);
   const [query, setQuery] = useState('');
   const search = useRef<HTMLInputElement>(null);
   const active = useRef(false);
@@ -108,10 +109,14 @@ export function PendingRegistrations({
           }
           return entry[filter] > 0;
         });
-  const term = query.trim().toLowerCase();
-  const visible = term
-    ? historyMatches.filter((reference) => reference.toLowerCase().includes(term))
-    : historyMatches;
+  const term = query.trim();
+  const partial = term.toLowerCase();
+  // An empty exact search must never offer to check the entire list.
+  const visible = exact
+    ? historyMatches.filter((reference) => !!term && reference === term)
+    : partial
+      ? historyMatches.filter((reference) => reference.toLowerCase().includes(partial))
+      : historyMatches;
   // Jump within a settled snapshot without refetching or narrowing the batch.
   const settled = receipts.snapshot && !checking;
   const groups: Record<ReceiptGroup, string[]> = {
@@ -150,7 +155,18 @@ export function PendingRegistrations({
           }}
         />
       </label>
-      <p>{t('sources.pendingSearchHint')}</p>
+      <label>
+        <input
+          type="checkbox"
+          checked={exact}
+          onChange={(event) => {
+            receipts.clear();
+            setExact(event.target.checked);
+          }}
+        />
+        {t('sources.pendingExact')}
+      </label>
+      <p>{t(exact ? 'sources.pendingExactHint' : 'sources.pendingSearchHint')}</p>
       <button type="button" aria-disabled={state === 'loading'} onClick={() => void checkAll()}>
         {t('sources.checkAllPending')}
       </button>
@@ -204,20 +220,22 @@ export function PendingRegistrations({
           </label>
         </>
       )}
-      {(checked || term) && (
+      {(checked || term || exact) && (
         <p role="status">
           <span>
             {t('sources.pendingVisible', { count: visible.length, total: references.length })}
           </span>
-          {visible.length === 0 && ' ' + t('sources.noPendingMatches')}
+          {visible.length === 0 &&
+            ' ' + t(exact && !term ? 'sources.enterPendingExact' : 'sources.noPendingMatches')}
         </p>
       )}
-      {(query || filter !== 'all') && (
+      {(query || exact || filter !== 'all') && (
         <button
           type="button"
           onClick={() => {
             receipts.clear();
             setQuery('');
+            setExact(false);
             if (checked) setState({ ...checked, filter: 'all' });
             search.current?.focus();
           }}

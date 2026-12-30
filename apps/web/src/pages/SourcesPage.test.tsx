@@ -672,7 +672,7 @@ describe('lesson sources', () => {
     }
     const panel = 'Unconfirmed registrations (2)';
     await click(panel);
-    for (const change of ['stop', 'filter', 'hide', 'close']) {
+    for (const change of ['stop', 'filter', 'hide', 'exact', 'close']) {
       const before = reads.length;
       await click('Check visible receipts (2)');
       await screen.findByText('Checked 0 of 2 visible receipts.');
@@ -686,6 +686,11 @@ describe('lesson sources', () => {
           window.dispatchEvent(new Event('pagehide'));
           window.dispatchEvent(new Event('pageshow'));
         });
+      if (change === 'exact') {
+        await userEvent.click(screen.getByLabelText('Match the entire unconfirmed reference'));
+        expect(screen.queryByText('Check visible receipts (2)')).toBeNull();
+        await click('Clear unconfirmed filters');
+      }
       if (change === 'close') {
         await click(panel);
         await click(panel);
@@ -724,6 +729,20 @@ describe('lesson sources', () => {
     const original = [...calls];
     const label = 'Search unconfirmed references';
     const search = screen.getByRole('searchbox', { name: label });
+    const exact = screen.getByLabelText('Match the entire unconfirmed reference');
+    await userEvent.click(exact);
+    expect(screen.getByText(/Enter the full reference/)).toBeVisible();
+    expect(screen.queryByText(/Check visible receipts/)).toBeNull();
+    for (const value of ['  ', other.toUpperCase(), other.slice(0, -1)]) {
+      fireEvent.change(search, { target: { value } });
+      expect(screen.queryByText('Check ' + other)).toBeNull();
+    }
+    fireEvent.change(search, { target: { value: '  ' + other + '  ' } });
+    expect(screen.getByText('Check ' + other)).toBeVisible();
+    expect(screen.getByText('Check visible receipts (1)')).toBeVisible();
+    await click('Clear unconfirmed filters');
+    expect(exact).not.toBeChecked();
+    expect(search).toHaveFocus();
     fireEvent.change(search, { target: { value: '  LeSSON-20  ' } });
     expect(screen.queryByText('Check ' + row.sourceRef)).toBeNull();
     expect(screen.getByText('Check ' + other)).toBeVisible();
