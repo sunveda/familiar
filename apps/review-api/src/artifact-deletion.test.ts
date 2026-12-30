@@ -43,6 +43,42 @@ function job(id: string, status: Job['status'], enrollmentId = target, familyId 
   };
 }
 
+for (const stored of [true, false])
+  test('counts cancellations once when deleting with stored artifact ' + stored, () => {
+    const artifacts = createInMemoryArtifactStore();
+    const saved = artifacts.put({
+      familyId: family,
+      enrollmentId: target,
+      actorGuardianId: owner,
+      at,
+      bytes: Uint8Array.of(11),
+      contentType: 'application/octet-stream',
+    });
+    assert.ok(saved.ok);
+    const store = createMemoryStore(
+      {
+        enrollments: [{ ...enrollment, artifactRef: stored ? saved.artifactRef : null }],
+        jobs: [
+          job('q', 'queued'),
+          job('r', 'running'),
+          job('review', 'needs_review'),
+          job('done', 'approved'),
+          job('other', 'queued', 'another'),
+          job('foreign', 'queued', target, 'another-family'),
+        ],
+      },
+      artifacts,
+    );
+    for (const count of [3, 0]) {
+      const result = deleteEnrollmentInStore(store, target, at, owner, family);
+      assert.ok(result.ok);
+      assert.equal(result.value.conversionsCancelled, count);
+    }
+    for (const id of ['q', 'r', 'review']) assert.equal(store.getJob(id)?.status, 'cancelled');
+    for (const id of ['other', 'foreign']) assert.equal(store.getJob(id)?.status, 'queued');
+    assert.equal(store.getJob('done')?.status, 'approved');
+  });
+
 test('guardian deletion retains a retry path on storage failure and completes only after bytes are gone', async (t) => {
   const artifacts = createInMemoryArtifactStore();
   const saved = artifacts.put({

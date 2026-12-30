@@ -31,6 +31,8 @@ Repo: https://github.com/sunveda/familiar
 
 ## Current status (2026-12-30)
 
+- After [#255](https://github.com/sunveda/familiar/pull/255), [enrollment removal](web-client.md#revoke-one-enrollment) can show the conversions cancelled by that request and compare the last visible estimate. Cleanup retries report only their own cancellations.
+
 - After [#254](https://github.com/sunveda/familiar/pull/254), guardians can [compare enrollment removal results](web-client.md#revoke-one-enrollment) with the last visible lesson estimate. A cleanup retry discards the earlier estimate.
 
 - After [#253](https://github.com/sunveda/familiar/pull/253), guardians can hide empty lists on [Home](web-client.md). Unknown counts remain accessible. The changed-count view still includes newly empty lists.

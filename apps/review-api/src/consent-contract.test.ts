@@ -777,6 +777,26 @@ test('the published guardian API contract describes the running HTTP service', a
         .status,
       409,
     );
+    const withCounts = { ...withHidden, 'X-Include-Cancelled-Conversions': '1' };
+    for (const status of unfinished) store.putJob({ ...sample, id: 'new-' + status, status });
+    assert.deepEqual(await check(individual, action, 200, withCounts, 'post'), {
+      ...stopped,
+      approvedLessonsHidden: 0,
+      conversionsCancelled: 3,
+    });
+    assert.deepEqual(
+      await check(
+        individual,
+        action,
+        200,
+        { ...owner, 'X-Include-Cancelled-Conversions': '1' },
+        'post',
+      ),
+      {
+        ...stopped,
+        conversionsCancelled: 0,
+      },
+    );
     store.putJob({ ...sample, id: 'stale' });
     assert.deepEqual(await check(individual, action, 200, owner, 'post'), stopped);
     assert.equal(store.getJob('stale')?.errorCode, 'enrollment_revoked');
@@ -824,14 +844,21 @@ test('the published guardian API contract describes the running HTTP service', a
     assert.equal(store.getEnrollment(removable)?.status, 'active');
     assert.equal(store.getJob('removable-job')?.status, 'needs_review');
     const outage = t.mock.method(artifacts, 'delete', () => ({ ok: false, errorCode: 'io_error' }));
-    assert.deepEqual(await check(deletePath, deleteUrl, 503, owner, 'post'), {
+    assert.deepEqual(await check(deletePath, deleteUrl, 503, withCounts, 'post'), {
       error: 'artifact_cleanup_failed',
     });
     outage.mock.restore();
     assert.equal(store.getEnrollment(removable)?.status, 'revoked');
     assert.equal(store.getJob('removable-job')?.status, 'cancelled');
     assert.ok(artifacts.get(own.familyId, removable, saved.artifactRef).ok);
-    const removed = await check(deletePath, deleteUrl, 200, owner, 'post');
+    const { conversionsCancelled, ...removed } = await check(
+      deletePath,
+      deleteUrl,
+      200,
+      { ...owner, 'X-Include-Cancelled-Conversions': '1' },
+      'post',
+    );
+    assert.equal(conversionsCancelled, 0);
     assert.deepEqual(artifacts.get(own.familyId, removable, saved.artifactRef), {
       ok: false,
       errorCode: 'not_found',
