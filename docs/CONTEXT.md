@@ -31,6 +31,8 @@ Repo: https://github.com/sunveda/familiar
 
 ## Current status (2026-12-30)
 
+- After [#242](https://github.com/sunveda/familiar/pull/242), [job activity](web-client.md#inspect-recorded-job-activity) can refresh in place. Only an unchanged prefix with distinct event IDs gets added-record labels. No catalog or permission changes.
+
 - After [#241](https://github.com/sunveda/familiar/pull/241), narrow screens stack guardian record values below their labels. This keeps job details, receipt dates and impact counts readable with enlarged text.
 
 - After [#240](https://github.com/sunveda/familiar/pull/240), [job activity](web-client.md#inspect-recorded-job-activity) links a matched decision and a verified later hide to their positions in the loaded history. No extra requests or changes to catalog access.

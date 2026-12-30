@@ -553,6 +553,11 @@ export const en = {
   'activity.loading': 'Loading job activity…',
   'activity.empty': 'No activity recorded for this job.',
   'activity.retry': 'Retry activity',
+  'activity.refresh': 'Refresh activity',
+  'activity.unchanged': 'No changes since the last activity check.',
+  'activity.revised': 'The activity list changed. Review the full history.',
+  'activity.appended': 'Records added since the last check: {count}',
+  'activity.added': 'Added since last check',
   'activity.unavailable': 'Recorded activity is unavailable for this job.',
   'error.worker_unavailable':
     'The demo worker is unavailable. Refresh the status before trying again.',
@@ -1264,6 +1269,11 @@ export const ja: Record<MessageKey, string> = {
   'activity.loading': 'ジョブの履歴を読み込んでいます…',
   'activity.empty': 'このジョブの履歴はまだありません。',
   'activity.retry': '履歴を再取得',
+  'activity.refresh': '履歴を更新',
+  'activity.unchanged': '前回の確認から履歴に変更はありません。',
+  'activity.revised': '履歴が変わりました。全件を確認してください。',
+  'activity.appended': '前回の確認から追加された記録は{count}件です。',
+  'activity.added': '前回の確認後に追加',
   'activity.unavailable': 'このサービスでは、このジョブの履歴を取得できません。',
   'error.worker_unavailable':
     'デモの処理を開始できませんでした。状態を更新してからもう一度お試しください。',
