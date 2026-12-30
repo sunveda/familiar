@@ -160,14 +160,23 @@ function CompareDecisions({
   client,
   first,
   second,
+  focusDecision,
 }: {
   client: ReviewApiClient;
   first: ApprovedLesson;
   second: ApprovedLesson;
+  focusDecision?: ((jobId: string) => void) | undefined;
 }) {
   const { t } = useI18n();
+  const { settings } = useSettings();
   const [result, setResult] = useState<
-    'loading' | 'failed' | { sameEnrollment: boolean; sameRequester: boolean }
+    | 'loading'
+    | 'failed'
+    | {
+        sameEnrollment: boolean;
+        sameRequester: boolean;
+        mine: 'both' | 'neither' | 'first' | 'second';
+      }
   >();
   async function check() {
     if (document.hidden || result === 'loading') return;
@@ -177,8 +186,12 @@ function CompareDecisions({
         currentApproval(client, first),
         currentApproval(client, second),
       ]);
+      const guardian = settings.guardianId.trim();
+      const firstMine = a.requestedByGuardianId === guardian;
+      const secondMine = b.requestedByGuardianId === guardian;
       if (!document.hidden)
         setResult({
+          mine: firstMine ? (secondMine ? 'both' : 'first') : secondMine ? 'second' : 'neither',
           sameEnrollment: a.targetEnrollmentId === b.targetEnrollmentId,
           sameRequester: a.requestedByGuardianId === b.requestedByGuardianId,
         });
@@ -186,6 +199,9 @@ function CompareDecisions({
       if (!document.hidden) setResult('failed');
     }
   }
+  const own =
+    typeof result === 'object' &&
+    (result.mine === 'first' ? first : result.mine === 'second' ? second : undefined);
   return (
     <div className="approval-check">
       <button type="button" onClick={check} aria-disabled={result === 'loading'}>
@@ -195,12 +211,24 @@ function CompareDecisions({
         {result === 'loading' && t('approved.readingPair')}
         {result === 'failed' && t('approved.cannotCompare')}
         {typeof result === 'object' && (
-          <p>
-            {t(result.sameEnrollment ? 'approved.sameEnrollment' : 'approved.otherEnrollment')} ·{' '}
-            {t(result.sameRequester ? 'approved.sameRequester' : 'approved.otherRequester')}
-          </p>
+          <>
+            <p>
+              {t(result.sameEnrollment ? 'approved.sameEnrollment' : 'approved.otherEnrollment')} ·{' '}
+              {t(result.sameRequester ? 'approved.sameRequester' : 'approved.otherRequester')}
+            </p>
+            <p>
+              {own
+                ? t('approved.mineOne', { id: own.jobId })
+                : t(result.mine === 'both' ? 'approved.mineBoth' : 'approved.mineNeither')}
+            </p>
+          </>
         )}
       </div>
+      {own && focusDecision && (
+        <button type="button" onClick={() => focusDecision(own.jobId)}>
+          {t('approved.jumpMine')}
+        </button>
+      )}
     </div>
   );
 }
@@ -291,7 +319,7 @@ function Catalog({
     }
   }
   const returnToLesson = useRef(origin?.from === 'approved' ? origin : undefined);
-  const decisionButton = useRef<HTMLButtonElement>(null);
+  const decisionButtons = useRef(new Map<string, HTMLButtonElement>());
   useEffect(() => {
     if (searching && returnToLesson.current === undefined) {
       (comparison ? backToFilters.current : searchInput.current)?.focus();
@@ -299,9 +327,10 @@ function Catalog({
   }, [searching, comparison]);
   useEffect(() => {
     if (!result || 'error' in result || returnToLesson.current === undefined) return;
+    const { id } = returnToLesson.current;
     returnToLesson.current = undefined;
     if (document.activeElement === heading.current) {
-      (decisionButton.current ?? backToFilters.current)?.focus();
+      (decisionButtons.current.get(id) ?? backToFilters.current)?.focus();
     }
   }, [result, heading]);
 
@@ -593,6 +622,9 @@ function Catalog({
               client={client}
               first={visible[0]!}
               second={visible[1]!}
+              focusDecision={
+                navigation ? (id) => decisionButtons.current.get(id)?.focus() : undefined
+              }
             />
           )}
           {visible?.length && !startingApproval ? (
@@ -831,11 +863,10 @@ function Catalog({
                   {navigation ? (
                     <button
                       type="button"
-                      ref={
-                        origin?.from === 'approved' && lesson.jobId === origin.id
-                          ? decisionButton
-                          : undefined
-                      }
+                      ref={(node) => {
+                        if (node) decisionButtons.current.set(lesson.jobId, node);
+                        else decisionButtons.current.delete(lesson.jobId);
+                      }}
                       aria-label={t('approved.openDecision', { id: lesson.jobId })}
                       onClick={() =>
                         navigation.openJob({
