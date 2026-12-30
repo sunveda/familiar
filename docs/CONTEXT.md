@@ -31,6 +31,8 @@ Repo: https://github.com/sunveda/familiar
 
 ## Current status (2026-12-30)
 
+- After [#269](https://github.com/sunveda/familiar/pull/269), [date comparisons](web-client.md#find-jobs-for-one-source-or-enrollment) explain whether the other timestamp is outside the UTC range or the matching approval for that source is missing under the other date filter.
+
 - After [#268](https://github.com/sunveda/familiar/pull/268), a [date comparison](web-client.md#find-jobs-for-one-source-or-enrollment) can jump directly to the first job unique to the other list even when the current list is empty. The destination uses its own date ordering and catalog grouping.
 
 - After [#267](https://github.com/sunveda/familiar/pull/267), guardians can jump between [jobs unique to one date list](web-client.md#find-jobs-for-one-source-or-enrollment) in display order. Focus moves without opening details or changing any decision.

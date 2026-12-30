@@ -567,6 +567,29 @@ function Queue({
       if (!otherIds.has(job.id)) differences.set(job.id, differences.size + 1);
     }
   }
+  function dateMembership(job: GuardianJobView) {
+    const index = differences.get(job.id);
+    if (!index) return <strong>{t('review.bothDates')}</strong>;
+    const position = range.position(job.id, job[otherField]);
+    let reason;
+    if (position === 'before')
+      reason = t(useUpdated ? 'review.requestBefore' : 'review.updateBefore');
+    else if (position === 'after')
+      reason = t(useUpdated ? 'review.requestAfter' : 'review.updateAfter');
+    else if (position === 'inside' && bothOnly && checked)
+      reason = t(useUpdated ? 'review.noRequestPair' : 'review.noUpdatePair');
+    return (
+      <span id={dateJump + '-label-' + index}>
+        <strong>{t(useUpdated ? 'review.updateOnly' : 'review.requestOnly')}</strong>
+        {reason && (
+          <>
+            {' '}
+            <small>{reason}</small>
+          </>
+        )}
+      </span>
+    );
+  }
   function differenceLink(id: string) {
     const index = differences.get(id);
     if (!index) return null;
@@ -1028,21 +1051,7 @@ function Queue({
                       <RecordedTime timestamp={job[otherField]} />
                     </span>
                   )}
-                  <strong
-                    id={
-                      differences.has(job.id)
-                        ? dateJump + '-label-' + differences.get(job.id)
-                        : undefined
-                    }
-                  >
-                    {t(
-                      otherIds.has(job.id)
-                        ? 'review.bothDates'
-                        : useUpdated
-                          ? 'review.updateOnly'
-                          : 'review.requestOnly',
-                    )}
-                  </strong>
+                  {dateMembership(job)}
                 </>
               )}
               <span>

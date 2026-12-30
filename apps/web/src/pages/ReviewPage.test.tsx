@@ -530,7 +530,9 @@ describe('guardian review', () => {
     first.focus();
     await userEvent.keyboard('{Enter}');
     expect(button('late')).toHaveFocus();
-    expect(button('late')).toHaveAccessibleDescription('Only in status update results');
+    expect(button('late')).toHaveAccessibleDescription(
+      'Only in status update results Requested before the first UTC day.',
+    );
     await userEvent.keyboard('{Tab}{Enter}');
     expect(button('early')).toHaveFocus();
     await userEvent.keyboard('{Tab}{Enter}');
@@ -612,6 +614,10 @@ describe('guardian review', () => {
     expect(row('shared').getByText('In both lists')).toBeVisible();
     expect(row('request-only').getByText('Only in request results')).toBeVisible();
     expect(row('request-only').getByText(after)).toHaveAttribute('datetime', after);
+    expect(screen.getByRole('button', { name: 'request-only' })).toHaveAccessibleDescription(
+      'Only in request results Updated after the last UTC day.',
+    );
+    expect(row('shared').queryByText(/UTC day/)).toBeNull();
     await userEvent.click(screen.getByRole('button', { name: 'Jump to update-only jobs (1)' }));
     expect(screen.getByRole('button', { name: 'update-only' })).toHaveFocus();
     await userEvent.click(screen.getByRole('button', { name: 'Jump to request-only jobs (1)' }));
@@ -3842,6 +3848,13 @@ describe('past approvals against the full catalog', () => {
     });
     const summary = 'In this UTC range · Requested 0 · Updated 1 · In both lists 0';
     // The listed approval itself fits both dates, but its absent counterpart does not.
+    const reason =
+      'Both dates fit. By request time, this source has no matching approval in the other catalog group.';
+    expect(await button(approved.id)).toHaveAccessibleDescription(
+      'Only in status update results ' + reason,
+    );
+    expect(screen.getByText(reason)).toBeVisible();
+    expect(screen.queryByText(/before the first UTC day/)).toBeNull();
     expect(screen.getByText('Only in status update results')).toBeVisible();
     expect(screen.getByText(summary)).toBeVisible();
     await userEvent.click(screen.getByRole('button', { name: 'Show jobs by request time' }));
@@ -3852,6 +3865,38 @@ describe('past approvals against the full catalog', () => {
     await userEvent.click(await button('Show jobs by request time'));
     await userEvent.click(await button('Jump to update-only jobs (1)'));
     expect(await button(approved.id)).toHaveFocus();
+    await userEvent.click(await button('Show approvals missing from catalog (1)'));
+    expect(await button(missing.id)).toHaveAccessibleDescription(
+      'Only in status update results Requested before the first UTC day.',
+    );
+    expect(screen.queryByText(reason)).toBeNull();
+    expect(calls).toHaveLength(3);
+  });
+
+  it('explains a missing update pair at the UTC boundary and removes the reason when widened', async () => {
+    const absent = { ...approved, id: 'next-day', updatedAt: '2026-11-28T19:00:00-05:00' };
+    const calls = await history(async () => catalog([lesson]), undefined, [
+      approved,
+      absent,
+      rejected,
+    ]);
+    await select('listed');
+    await userEvent.click(await screen.findByRole('checkbox', { name: /Only sources with both/ }));
+    fireEvent.change(screen.getByLabelText('Updated through (UTC)'), {
+      target: { value: '2026-11-28' },
+    });
+    await userEvent.click(await button('Jump to request-only jobs (1)'));
+    const match = await button(approved.id);
+    expect(match).toHaveFocus();
+    const reason =
+      'Both dates fit. By update time, this source has no matching approval in the other catalog group.';
+    expect(match).toHaveAccessibleDescription('Only in request results ' + reason);
+    fireEvent.change(screen.getByLabelText('Requested through (UTC)'), {
+      target: { value: '2026-11-29' },
+    });
+    expect(screen.getByText('In both lists')).toBeVisible();
+    expect(match).not.toHaveAttribute('aria-describedby');
+    expect(screen.queryByText(reason)).toBeNull();
     expect(calls).toHaveLength(3);
   });
 

@@ -9,15 +9,21 @@ export function utcWindow(dates?: DateRange | null) {
   const until = dates?.through ? Date.parse(dates.through + 'T00:00:00Z') / 60000 + 1440 : Infinity;
   const active = !!(dates?.from || dates?.through);
   const invalid = !(from < until);
+  function position(id: string, timestamp: string) {
+    if (!active) return 'inside';
+    if (invalid) return 'invalid';
+    // Use the history ordering for offsets, leap seconds and sub-millisecond timestamps.
+    const { utcMinute } = recordedPosition(id, timestamp);
+    if (utcMinute < from) return 'before';
+    if (utcMinute >= until) return 'after';
+    return 'inside';
+  }
   return {
     active,
     invalid,
+    position,
     includes(id: string, timestamp: string) {
-      if (!active) return true;
-      if (invalid) return false;
-      // Use the history ordering for offsets, leap seconds and sub-millisecond timestamps.
-      const { utcMinute } = recordedPosition(id, timestamp);
-      return from <= utcMinute && utcMinute < until;
+      return position(id, timestamp) === 'inside';
     },
   };
 }
