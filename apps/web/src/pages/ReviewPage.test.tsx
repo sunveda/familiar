@@ -1666,6 +1666,76 @@ describe('recorded job activity', () => {
   );
 
   it.each(['en', 'ja'] as const)(
+    'lets guardians inspect every shared ID without resolving ambiguous decisions in %s',
+    async (locale) => {
+      const ja = locale === 'ja';
+      const decision = { id: 'Decision', kind: 'review_approved', at: job.updatedAt };
+      const decided = { ...job, status: 'approved', previewReady: false };
+      const other = { ...audit, id: '__proto__' };
+      const entries = [
+        decision,
+        other,
+        { ...audit, id: 'decision' },
+        { ...audit, id: decision.id },
+        other,
+        other,
+      ];
+      const calls: string[] = [];
+      let reads = 0;
+      mount(async (url, init) => {
+        calls.push(init?.method + ' ' + url);
+        if (url === pendingPath) return json({ familyId: 'family', jobs: [], nextCursor: null });
+        if (url === queuePath) return json({ familyId: 'family', jobs: [decided] });
+        if (url.endsWith('/job%2Fa')) return json({ ...decided, decisionAuditId: decision.id });
+        if (url === activityPath) return receipt(reads++ === 0 ? entries : entries.slice(0, 3));
+        throw Error(url);
+      }, locale);
+      await userEvent.selectOptions(
+        screen.getByLabelText(ja ? '表示するジョブ' : 'Show jobs'),
+        'decided',
+      );
+      await userEvent.click(await screen.findByRole('button', { name: job.id }));
+      await userEvent.click(
+        await screen.findByRole('button', {
+          name: ja ? 'ジョブの履歴を表示' : 'Show job activity',
+        }),
+      );
+      const area = within(
+        screen.getByRole('region', { name: ja ? 'ジョブの記録' : 'Recorded job activity' }),
+      );
+      const summary = await area.findByText(
+        ja ? '重複するIDを確認（2件）' : 'Inspect duplicate IDs (2)',
+      );
+      const before = calls.length;
+      const matched = ja ? '判断の記録と一致' : 'Matches decision receipt';
+      const mark = ja ? /同じIDの記録あり/ : /Shared event ID/;
+      const rows = area.getAllByRole('listitem');
+      expect(rows).toHaveLength(6);
+      expect(area.getAllByText(mark)).toHaveLength(5);
+      expect(rows[2]).not.toHaveTextContent(mark);
+      await userEvent.click(summary);
+      for (const n of [1, 4, 2, 5, 6]) {
+        await userEvent.click(
+          area.getByRole('button', {
+            name: ja ? '全6件中' + n + '件目へ' : 'Go to entry ' + n + ' of 6',
+          }),
+        );
+        expect(rows[n - 1]).toHaveFocus();
+        expect(area.getByRole('alert')).toBeVisible();
+        expect(area.queryByText(matched)).toBeNull();
+      }
+      expect(calls).toHaveLength(before);
+      await userEvent.click(
+        area.getByRole('button', { name: ja ? '履歴を再取得' : 'Retry activity' }),
+      );
+      await area.findByText(matched);
+      expect(area.queryByText(mark)).toBeNull();
+      expect(summary).not.toBeInTheDocument();
+      expect(area.getAllByRole('listitem')).toHaveLength(3);
+      expect(calls.slice(before)).toEqual(['GET ' + activityPath]);
+    },
+  );
+  it.each(['en', 'ja'] as const)(
     'locates an exact event in the open history without sending or retaining the query in %s',
     async (locale) => {
       const ja = locale === 'ja';
@@ -1895,8 +1965,8 @@ describe('recorded job activity', () => {
       screen.getByRole('region', { name: 'Recorded job activity' }),
     ).findAllByRole('listitem');
     expect(rows.map((row) => row.textContent)).toEqual([
-      'Conversion refused · 2026-11-30T00:05:00Z · Event ID audit-1',
-      'Conversion refused · 2026-11-30T00:05:00Z · Event ID audit-1',
+      'Shared event ID · Conversion refused · 2026-11-30T00:05:00Z · Event ID audit-1',
+      'Shared event ID · Conversion refused · 2026-11-30T00:05:00Z · Event ID audit-1',
       'Review approved · 2026-11-29T00:00:00Z · Event ID decision-5',
     ]);
     expect(actions.slice(initial)).toEqual(Array(3).fill('GET ' + activityPath));

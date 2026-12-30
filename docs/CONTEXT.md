@@ -31,6 +31,8 @@ Repo: https://github.com/sunveda/familiar
 
 ## Current status (2026-12-30)
 
+- After [#247](https://github.com/sunveda/familiar/pull/247), [job activity](web-client.md#inspect-recorded-job-activity) marks all entries that share an event ID. Guardians can inspect each position locally. This does not establish a receipt match.
+
 - After [#246](https://github.com/sunveda/familiar/pull/246), guardians can [find one event by ID](web-client.md#inspect-recorded-job-activity) within the open job activity. The search stays local to the list and never resolves a duplicate ID by guessing.
 
 - After [#245](https://github.com/sunveda/familiar/pull/245), [job activity](web-client.md#inspect-recorded-job-activity) identifies the first differing position after refresh. Shorter histories and duplicate IDs get separate messages. Comparison uses the loaded records only.
