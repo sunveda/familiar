@@ -31,6 +31,8 @@ Repo: https://github.com/sunveda/familiar
 
 ## Current status (2026-12-30)
 
+- After [#258](https://github.com/sunveda/familiar/pull/258), [stopped conversion history](web-client.md) can compare repeated stops for the same source and enrollment within the filtered family list.
+
 - After [#257](https://github.com/sunveda/familiar/pull/257), [stopped conversion history](web-client.md) filters cancellations by recorded reason and counts matches under the current filters. Unknown codes stay private. No additional API requests.
 
 - After [#256](https://github.com/sunveda/familiar/pull/256), [guardian previews](web-client.md) can compare queued, running and review-ready counts before withdrawing consent or removing one enrollment. Only the final action changes the synthetic jobs.
