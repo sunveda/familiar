@@ -526,6 +526,21 @@ describe('guardian review', () => {
     await screen.findByRole('button', { name: 'late' });
     const from = screen.getByLabelText('Updated from (UTC)');
     fireEvent.change(from, { target: { value: '2026-11-28' } });
+    const unique = screen.getByRole('checkbox', {
+      name: 'Show only jobs unique to this date list',
+    });
+    unique.focus();
+    await userEvent.keyboard(' ');
+    expect(screen.queryByRole('button', { name: 'shared' })).toBeNull();
+    expect(button('late')).toBeVisible();
+    await userEvent.click(button('Show jobs by request time'));
+    expect(unique).toBeChecked();
+    expect(screen.getByText('All matching jobs also appear in the other date list.')).toBeVisible();
+    await userEvent.click(button('Jump to update-only jobs (2)'));
+    expect(button('late')).toHaveFocus();
+    expect(unique).toBeChecked();
+    await userEvent.click(unique);
+    expect(button('shared')).toBeVisible();
     const first = button('Jump to jobs only in this list (2)');
     first.focus();
     await userEvent.keyboard('{Enter}');
@@ -552,8 +567,15 @@ describe('guardian review', () => {
     await userEvent.click(button('Show jobs by request time'));
     await userEvent.click(button('Jump to update-only jobs (2)'));
     expect(button('late')).toHaveFocus();
+    await userEvent.click(unique);
     fireEvent.change(from, { target: { value: '' } });
+    expect(button('shared')).toBeVisible();
     expect(screen.queryByText(/only in this list/)).toBeNull();
+    fireEvent.change(from, { target: { value: '2026-11-28' } });
+    expect(
+      screen.getByRole('checkbox', { name: 'Show only jobs unique to this date list' }),
+    ).not.toBeChecked();
+    fireEvent.change(from, { target: { value: '' } });
     expect(button('late')).not.toHaveAttribute('aria-describedby');
     expect(calls).toBe(1);
   });
