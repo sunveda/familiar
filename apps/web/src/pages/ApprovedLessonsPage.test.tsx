@@ -1071,6 +1071,58 @@ it.each(['Oldest', 'Newest'])(
 );
 
 it.each(['Newest', 'Oldest'])(
+  'shows filtered daily approval counts with ties and time zones in %s groups',
+  async (mode) => {
+    const calls: string[] = [];
+    const prior = { ...earlier, sourceRef: newest.sourceRef };
+    const tie = { ...prior, jobId: 'tie', approvedAt: '2026-11-29T17:00:00+09:00' };
+    const offset = { ...prior, jobId: 'offset', approvedAt: '2026-11-30T01:00:00+09:00' };
+    const before = { ...prior, jobId: 'before', approvedAt: '2026-11-01T00:00:00Z' };
+    const near = {
+      ...earlier,
+      sourceRef: 'library:Math',
+      jobId: 'near',
+      approvedAt: '2026-11-29T13:00:00Z',
+    };
+    mount(async (url) => {
+      calls.push(url);
+      return url === allLessons
+        ? catalog([newest, offset, near, prior, tie, before])
+        : response(familyId, [newest]);
+    });
+    await clickButton('Approved lessons');
+    await clickButton('Search all approved lessons');
+    await screen.findByText('Matching lessons: 6 of 6');
+    await userEvent.click(screen.getByLabelText(mode + ' match per source'));
+    await clickButton('Only matches on multiple UTC dates');
+    const label = 'Matching approvals by UTC date · library:math';
+    const button = screen.getByRole('button', { name: label });
+    const rows = () =>
+      within(screen.getByRole('list', { name: label }))
+        .getAllByRole('listitem')
+        .map((row) => row.textContent);
+    expect(button).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByRole('list', { name: label })).toBeNull();
+    await userEvent.click(button);
+    expect(button).toHaveAttribute('aria-expanded', 'true');
+    expect(rows()).toEqual([
+      '2026-11-30 · 1 approval',
+      '2026-11-29 · 3 approvals',
+      '2026-11-01 · 1 approval',
+    ]);
+    fireEvent.change(screen.getByLabelText('Approved from (UTC)'), {
+      target: { value: '2026-11-29' },
+    });
+    const filtered = screen.getByRole('button', { name: label });
+    if (filtered.getAttribute('aria-expanded') === 'false') await userEvent.click(filtered);
+    expect(rows()).toEqual(['2026-11-30 · 1 approval', '2026-11-29 · 3 approvals']);
+    await userEvent.click(filtered);
+    expect(screen.queryByRole('list', { name: label })).toBeNull();
+    expect(calls).toEqual([endpoint(familyId), allLessons]);
+  },
+);
+
+it.each(['Newest', 'Oldest'])(
   'requires a minimum number of distinct matching UTC dates in %s groups',
   async (mode) => {
     const prior = { ...earlier, sourceRef: newest.sourceRef };
@@ -1115,6 +1167,7 @@ it.each(['Newest', 'Oldest'])(
     expect(screen.getByText('No approved lessons match your search.')).toBeVisible();
     expect(minimum()).toHaveValue('3');
     await userEvent.selectOptions(minimum(), '2');
+    expect(screen.getByRole('button', { name: toggle })).toHaveFocus();
     expect(screen.getByText('Matching lessons: 1 of 6')).toBeVisible();
     fireEvent.change(from, { target: { value: '' } });
     await userEvent.selectOptions(minimum(), '3');
