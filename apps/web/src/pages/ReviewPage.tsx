@@ -653,6 +653,22 @@ function Queue({
       </button>
     );
   }
+  function projectedCounts(target: DateRange) {
+    if (paged || error || !visible) return null;
+    // Reapply the full filters to both lists. Intervening days can bring
+    // other jobs into view and can change which catalog sources qualify.
+    const window = utcWindow(target);
+    const requests = groupFor(requester, inRange('createdAt', window)).visible;
+    const updates = groupFor(requester, inRange('updatedAt', window)).visible;
+    if (!requests || !updates) return null;
+    const updatedIds = new Set(updates.map((job) => job.id));
+    return {
+      requested: requests.length,
+      updated: updates.length,
+      both: requests.filter((job) => updatedIds.has(job.id)).length,
+    };
+  }
+  const restored = originalDates && projectedCounts(originalDates);
   function includeDays(boundary: keyof DateRange) {
     const start = boundary === 'from';
     const days = start ? earlier : later;
@@ -665,26 +681,15 @@ function Queue({
       : useUpdated
         ? 'review.laterRequests'
         : 'review.laterUpdates';
-    // Reapply the full filters to both lists. Intervening days can bring
-    // other jobs into view and can change which catalog sources qualify.
-    const expanded = utcWindow({ ...dates, [boundary]: day });
-    const requests = groupFor(requester, inRange('createdAt', expanded)).visible;
-    const updates = groupFor(requester, inRange('updatedAt', expanded)).visible;
-    if (!requests || !updates) return null;
-    const updatedIds = new Set(updates.map((job) => job.id));
+    const preview = projectedCounts({ ...dates, [boundary]: day });
+    if (!preview) return null;
     const description = dateJump + '-preview-' + boundary;
     return (
       <span className="review-date-preview">
         <button type="button" aria-describedby={description} onClick={() => widen(boundary, day)}>
           {t(key, { day, count: days.size })}
         </button>
-        <small id={description}>
-          {t('review.expandedCounts', {
-            requested: requests.length,
-            updated: updates.length,
-            both: requests.filter((job) => updatedIds.has(job.id)).length,
-          })}
-        </small>
+        <small id={description}>{t('review.expandedCounts', preview)}</small>
       </span>
     );
   }
@@ -1017,9 +1022,10 @@ function Queue({
         />
       )}
       {!paged && originalDates && (
-        <p className="row">
+        <p className="review-date-preview">
           <button
             type="button"
+            aria-describedby={restored ? dateJump + '-restore' : undefined}
             onClick={() => {
               returningJob.current = null;
               setDates(originalDates);
@@ -1036,6 +1042,9 @@ function Queue({
                 ? t('review.restoreFrom', { day: originalDates.from })
                 : t('review.restoreThrough', { day: originalDates.through })}
           </button>
+          {restored && (
+            <small id={dateJump + '-restore'}>{t('review.restoredCounts', restored)}</small>
+          )}
         </p>
       )}
       {compareDates()}
