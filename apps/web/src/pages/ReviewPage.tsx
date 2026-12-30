@@ -610,16 +610,16 @@ function Queue({
     // Recompute source groups for each range. A source can have both a listed
     // and an absent approval by request date but only one by update date.
     const other = groupFor(requester, inRange(otherField)).visible;
-    return other ? new Set(other.map((job) => job.id)) : null;
+    return other ? new Map(other.map((job) => [job.id, job])) : null;
   }
-  const otherIds = otherDateResults();
+  const otherJobs = otherDateResults();
   const findJob = t(useUpdated ? 'review.findRequest' : 'review.findUpdate');
   // Number only the differences in the current display order. Use local
   // positions for focus targets so job IDs never become DOM selectors.
   const differences = new Map<string, number>();
-  if (otherIds && visible) {
+  if (otherJobs && visible) {
     for (const job of visible) {
-      if (!otherIds.has(job.id)) differences.set(job.id, differences.size + 1);
+      if (!otherJobs.has(job.id)) differences.set(job.id, differences.size + 1);
     }
   }
   function dateMembership(job: GuardianJobView) {
@@ -662,24 +662,28 @@ function Queue({
       </button>
     );
   }
-  function widen(boundary: keyof DateRange, day: string, index?: number) {
+  function widen(target: DateRange, index?: number) {
     returningJob.current = null;
     if (index) refocusJob.current = document.getElementById(dateJump + '-' + index);
     else dateChoice.current?.focus();
     // Keep one return point even after extending both ends from different lists.
     setOriginalDates(originalDates ?? dates);
-    setDates((current) => ({ ...current, [boundary]: day }));
+    setDates(target);
   }
   const outsideDays = new Map<string, { day: string; boundary: keyof DateRange }>();
   const earlier = new Set<string>();
   const later = new Set<string>();
+  function selectableDay(value: string) {
+    // An offset can put a valid local timestamp outside the date picker's year range.
+    const day = recordedUtcDay(value);
+    return /^\d{4}-/.test(day) && !day.startsWith('0000-') ? day : null;
+  }
   for (const job of visible ?? []) {
     if (!differences.has(job.id)) continue;
     const position = range.position(job.id, job[otherField]);
     if (position !== 'before' && position !== 'after') continue;
-    const day = recordedUtcDay(job[otherField]);
-    // Offsets can put a valid local timestamp outside the date picker's year range.
-    if (!/^\d{4}-/.test(day) || day.startsWith('0000-')) continue;
+    const day = selectableDay(job[otherField]);
+    if (!day) continue;
     const before = position === 'before';
     outsideDays.set(job.id, { day, boundary: before ? 'from' : 'through' });
     (before ? earlier : later).add(day);
@@ -699,7 +703,7 @@ function Queue({
           const counts = projectedCounts({ ...dates, [boundary]: day });
           return counts ? t('review.expandedCounts', counts) : undefined;
         }}
-        include={() => widen(boundary, day, differences.get(job.id))}
+        include={() => widen({ ...dates, [boundary]: day }, differences.get(job.id))}
       />
     );
   }
@@ -731,28 +735,49 @@ function Queue({
       : useUpdated
         ? 'review.laterRequests'
         : 'review.laterUpdates';
-    const preview = projectedCounts({ ...dates, [boundary]: day });
+    return expandAction(boundary, { ...dates, [boundary]: day }, t(key, { day, count: days.size }));
+  }
+  function includeBothEnds() {
+    if (!otherJobs || !dates.from || !dates.through) return null;
+    // Include missing days from both filtered lists, even if a list contains
+    // only one such day. Jobs outside both lists cannot set either boundary.
+    const target = { ...dates };
+    function include(day: string) {
+      if (day < target.from) target.from = day;
+      if (day > target.through) target.through = day;
+    }
+    for (const { day } of outsideDays.values()) include(day);
+    for (const job of otherJobs.values()) {
+      if (range.includes(job.id, job[timeField])) continue;
+      const day = selectableDay(job[timeField]);
+      if (day) include(day);
+    }
+    if (target.from === dates.from || target.through === dates.through) return null;
+    return expandAction('both', target, t('review.expandBoth', target));
+  }
+  function expandAction(boundary: keyof DateRange | 'both', target: DateRange, label: string) {
+    const preview = projectedCounts(target);
     if (!preview) return null;
     const description = dateJump + '-preview-' + boundary;
     return (
       <span className="review-date-preview">
-        <button type="button" aria-describedby={description} onClick={() => widen(boundary, day)}>
-          {t(key, { day, count: days.size })}
+        <button type="button" aria-describedby={description} onClick={() => widen(target)}>
+          {label}
         </button>
         <small id={description}>{t('review.expandedCounts', preview)}</small>
       </span>
     );
   }
   function compareDates() {
-    if (!otherIds || !visible) return null;
+    if (!otherJobs || !visible) return null;
     const both = visible.length - differences.size;
-    const onlyOther = otherIds.size - both;
+    const onlyOther = otherJobs.size - both;
     return (
       <>
         <p aria-live="polite" aria-atomic="true">
           {t('review.dateCounts', {
-            requested: useUpdated ? otherIds.size : visible.length,
-            updated: useUpdated ? visible.length : otherIds.size,
+            requested: useUpdated ? otherJobs.size : visible.length,
+            updated: useUpdated ? visible.length : otherJobs.size,
             both,
           })}
         </p>
@@ -768,6 +793,7 @@ function Queue({
           </button>
           {includeDays('from')}
           {includeDays('through')}
+          {includeBothEnds()}
           {differences.size > 0 && (
             <button
               id={dateJump}
@@ -1178,7 +1204,7 @@ function Queue({
                 id={
                   differences.has(job.id)
                     ? dateJump + '-' + differences.get(job.id)
-                    : otherIds
+                    : otherJobs
                       ? dateJump + '-shared-' + index
                       : undefined
                 }
@@ -1215,7 +1241,7 @@ function Queue({
                   <RecordedTime timestamp={timestamp(job)} />
                 </span>
               )}
-              {otherIds && (
+              {otherJobs && (
                 <>
                   {job.createdAt !== job.updatedAt && (
                     <span>
@@ -1229,7 +1255,7 @@ function Queue({
               <span>
                 {t('review.enrollment')} · {job.targetEnrollmentId ?? '—'}
               </span>
-              {otherIds?.has(job.id) && (
+              {otherJobs?.has(job.id) && (
                 <button
                   type="button"
                   aria-label={findJob + ' · ' + job.id}

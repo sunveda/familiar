@@ -31,6 +31,8 @@ Repo: https://github.com/sunveda/familiar
 
 ## Current status (2026-12-30)
 
+- After [#277](https://github.com/sunveda/familiar/pull/277), guardians can [expand both UTC boundaries](web-client.md#find-jobs-for-one-source-or-enrollment) in one step when the two filtered lists have earlier and later dates. The preview includes intervening jobs. Restoring the original range works across lists.
+
 - After [#276](https://github.com/sunveda/familiar/pull/276), guardians can [follow a job between UTC date lists](web-client.md#find-jobs-for-one-source-or-enrollment). The job must match both filtered lists. Switching keeps focus on that job even when its position changes. This uses the loaded metadata only.
 - After [#275](https://github.com/sunveda/familiar/pull/275), guardians can [preview one job’s date change](web-client.md#find-jobs-for-one-source-or-enrollment) on demand. Opening a preview keeps the dates and selection in place and uses the loaded history.
 

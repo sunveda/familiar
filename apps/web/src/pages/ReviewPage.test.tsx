@@ -636,6 +636,22 @@ describe('guardian review', () => {
     for (const name of ['Updated from (UTC)', 'Updated through (UTC)'])
       fireEvent.change(screen.getByLabelText(name), { target: { value: '2026-11-28' } });
     const button = (name: string) => screen.getByRole('button', { name });
+    const both = 'Expand both UTC dates · 2026-11-26 – 2026-11-30';
+    expect(button(both)).toHaveAccessibleDescription(
+      'After expanding · Requested 5 · Updated 5 · In both lists 5',
+    );
+    button(both).focus();
+    await userEvent.keyboard('{Enter}');
+    expect(screen.getByLabelText('Filter and sort by')).toHaveFocus();
+    expect(screen.getByLabelText('Updated from (UTC)')).toHaveValue('2026-11-26');
+    expect(screen.getByLabelText('Updated through (UTC)')).toHaveValue('2026-11-30');
+    expect(screen.getAllByText('In both lists')).toHaveLength(5);
+    expect(screen.queryByRole('button', { name: both })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'excluded' })).toBeNull();
+    await userEvent.click(button('Show jobs by request time'));
+    await userEvent.click(button('Restore original UTC dates · 2026-11-28 – 2026-11-28'));
+    expect(button(both)).toBeVisible();
+    await userEvent.click(button('Show jobs by status update'));
     const earlier = 'Include 2 earlier request days · UTC start 2026-11-26';
     button(earlier).focus();
     expect(button(earlier)).toHaveAccessibleDescription(
@@ -648,6 +664,7 @@ describe('guardian review', () => {
     expect(screen.queryByRole('button', { name: earlier })).toBeNull();
     expect(screen.getAllByText('In both lists')).toHaveLength(3);
     await userEvent.click(button('Show jobs by request time'));
+    expect(screen.queryByRole('button', { name: /Expand both UTC dates/ })).toBeNull();
     const later = button('Include 2 later update days · UTC end 2026-11-30');
     expect(later).toHaveAccessibleDescription(
       'After expanding · Requested 5 · Updated 5 · In both lists 5',
