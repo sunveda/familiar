@@ -162,6 +162,15 @@ export const en = {
   'sources.pendingUnavailable': 'Could not check the complete family history. Try checking again.',
   'sources.pendingSummary':
     'Family history contains {found} of {total} references. Matches may belong to separate requests. All registrations here remain unconfirmed.',
+  'sources.checkReceiptsHint':
+    'Check each visible retry key once, in order. This sends no lesson references and never retries registration. Open a receipt individually to confirm it.',
+  'sources.checkReceipts': 'Check visible receipts ({count})',
+  'sources.stopReceipts': 'Stop checking and clear results',
+  'sources.receiptsChecked': 'Checked {count} of {total} visible receipts.',
+  'sources.receiptsStopped':
+    'Could not verify the next receipt. Checking stopped. Unchecked requests may still be processing.',
+  'sources.receiptFound': 'Original receipt found',
+  'sources.receiptMissing': 'No receipt found yet. Registration may still be processing.',
   'sources.pendingSearch': 'Search unconfirmed references',
   'sources.pendingSearchHint':
     'Search part of a reference in this tab. A family history check still covers the full list.',
@@ -832,6 +841,15 @@ export const ja: Record<MessageKey, string> = {
     '家族の履歴をすべて確認できませんでした。もう一度照合してください。',
   'sources.pendingSummary':
     '未確認の参照先{total}件のうち、家族の履歴に{found}件ありました。別の登録と一致することがあるため、すべて未確認のままです。',
+  'sources.checkReceiptsHint':
+    '表示中の項目を再試行キーで上から順に1回ずつ照合します。教材の参照先は送信せず、再登録もしません。登録を確定するには、元の登録結果を個別に開いてください。',
+  'sources.checkReceipts': '表示中の登録結果を照合（{count}件）',
+  'sources.stopReceipts': '照合を中止して結果を消去',
+  'sources.receiptsChecked': '表示中の{total}件のうち{count}件を照合しました。',
+  'sources.receiptsStopped':
+    '次の登録結果を確認できなかったため照合を中止しました。未確認の登録は処理中の可能性があります。',
+  'sources.receiptFound': '元の登録結果が見つかりました',
+  'sources.receiptMissing': '登録結果はまだありません。登録処理が続いている可能性があります。',
   'sources.pendingSearch': '未確認の参照先を検索',
   'sources.pendingSearchHint':
     '参照先の一部を入力して、このタブ内で検索できます。家族の履歴の確認は一覧全体が対象です。',

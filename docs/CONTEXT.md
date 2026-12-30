@@ -31,6 +31,8 @@ Repo: https://github.com/sunveda/familiar
 
 ## Current status (2026-12-30)
 
+- After [#230](https://github.com/sunveda/familiar/pull/230), [visible unconfirmed lessons](web-client.md#register-and-stage-a-lesson-source) support a read-only receipt check. Only individual confirmation clears a retry key.
+
 - After [#229](https://github.com/sunveda/familiar/pull/229), [unconfirmed registrations](web-client.md#register-and-stage-a-lesson-source) can be searched locally before or after checking family history. Registration keys and drafts stay unchanged.
 
 - After [#228](https://github.com/sunveda/familiar/pull/228), [Dev settings](web-client.md#register-and-stage-a-lesson-source) warns before changing sessions with unresolved registrations. A blocked save leaves the current guardian and retry keys intact.
