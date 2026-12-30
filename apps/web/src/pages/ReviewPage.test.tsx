@@ -843,6 +843,16 @@ describe('guardian review', () => {
     expect(row('update-only').getByText('Only in status update results')).toBeVisible();
     expect(row('update-only').getByText(before)).toHaveAttribute('datetime', before);
     expect(screen.queryByRole('button', { name: 'request-only' })).toBeNull();
+    expect(row('update-only').queryByRole('button', { name: /Find in/ })).toBeNull();
+    row('shared').getByRole('button', { name: 'Find in request list · shared' }).focus();
+    await userEvent.keyboard('{Enter}');
+    expect(screen.getByRole('button', { name: 'shared' })).toHaveFocus();
+    expect(screen.getByLabelText('Requested through (UTC)')).toHaveValue('2026-11-28');
+    expect(screen.getByText(summary)).toBeVisible();
+    row('shared').getByRole('button', { name: 'Find in update list · shared' }).focus();
+    await userEvent.keyboard('{Enter}');
+    expect(screen.getByRole('button', { name: 'shared' })).toHaveFocus();
+    expect(screen.getByLabelText('Updated from (UTC)')).toHaveValue('2026-11-28');
     const switchDates = screen.getByRole('button', { name: 'Show jobs by request time' });
     switchDates.focus();
     await userEvent.keyboard('{Enter}');
