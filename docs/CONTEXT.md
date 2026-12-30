@@ -31,6 +31,8 @@ Repo: https://github.com/sunveda/familiar
 
 ## Current status (2026-12-31)
 
+- After [#295](https://github.com/sunveda/familiar/pull/295), guardians can compare affected enrollment types before withdrawing consent in the local demo. Counts are advisory. Withdrawal still checks current records independently.
+
 - After [#294](https://github.com/sunveda/familiar/pull/294), readers can step between matching UTC days for the same approved source inside the original range. Dates are recalculated from eligible catalog metadata.
 
 - After [#293](https://github.com/sunveda/familiar/pull/293), each UTC daily count can open the matching approvals for that source. Returning restores the grouped search and focus. This uses only loaded catalog metadata.

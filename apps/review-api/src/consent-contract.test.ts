@@ -297,6 +297,20 @@ test('the published guardian API contract describes the running HTTP service', a
     await check(previewPath, previewUrl, 404, { ...owner, 'x-family-id': 'other' });
     await check(previewPath, '/consents/older/withdrawal-preview', 404);
     await check(previewPath, '/consents/%ZZ/withdrawal-preview', 400);
+    const both = {
+      ...owner,
+      'X-Include-Conversion-Stages': '1',
+      'X-Include-Enrollment-Types': '1',
+    };
+    await check(previewPath, previewUrl, 404, { ...both, 'x-guardian-id': 'other' });
+    assert.deepEqual(await check(previewPath, previewUrl, 200, both), {
+      receiptId: own.id,
+      enrollments: 0,
+      conversions: 0,
+      approvedLessons: 0,
+      conversionStages: { queued: 0, running: 0, needs_review: 0 },
+      enrollmentTypes: { voice: 0, face: 0, voice_and_face: 0, unknown: 0 },
+    });
     const previewWithStages = { ...owner, 'X-Include-Conversion-Stages': '1' };
     await check(previewPath, previewUrl, 404, { ...previewWithStages, 'x-guardian-id': 'other' });
     assert.deepEqual(await check(previewPath, previewUrl, 200, previewWithStages), {

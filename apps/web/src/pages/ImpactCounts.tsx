@@ -2,9 +2,19 @@ import { Fragment } from 'react';
 import type { WithdrawalPreview } from '../api/client';
 import { useI18n } from '../i18n';
 
-type Counts = Pick<WithdrawalPreview, 'conversions' | 'approvedLessons' | 'conversionStages'> & {
+type Counts = Pick<
+  WithdrawalPreview,
+  'conversions' | 'approvedLessons' | 'conversionStages' | 'enrollmentTypes'
+> & {
   enrollments?: number;
 };
+
+const types = [
+  ['voice', 'consent.typeVoice'],
+  ['face', 'consent.typeFace'],
+  ['voice_and_face', 'consent.typeBoth'],
+  ['unknown', 'consent.typeUnknown'],
+] as const;
 
 const stages = [
   ['queued', 'consent.impactQueued'],
@@ -23,7 +33,11 @@ export function ImpactCounts({ current, previous }: { current: Counts; previous?
   const metrics = fields.filter(([field]) => current[field] !== undefined);
   const breakdown = current.conversionStages;
   const prior = previous?.conversionStages;
-  const changed = breakdown && prior && stages.some(([key]) => breakdown[key] !== prior[key]);
+  const currentTypes = current.enrollmentTypes;
+  const priorTypes = previous?.enrollmentTypes;
+  const changed =
+    (breakdown && prior && stages.some(([key]) => breakdown[key] !== prior[key])) ||
+    (currentTypes && priorTypes && types.some(([key]) => currentTypes[key] !== priorTypes[key]));
   return (
     <>
       <dl className="withdrawal-impact">
@@ -39,6 +53,24 @@ export function ImpactCounts({ current, previous }: { current: Counts; previous?
           </Fragment>
         ))}
       </dl>
+      {currentTypes && (
+        <>
+          <p>{t('consent.impactTypes')}</p>
+          <dl className="withdrawal-impact">
+            {types.map(([key, label]) => (
+              <Fragment key={key}>
+                <dt>{t(label)}</dt>
+                <dd>
+                  {currentTypes[key]}
+                  {priorTypes && priorTypes[key] !== currentTypes[key] && (
+                    <small>{t('consent.previousCount', { count: priorTypes[key] })}</small>
+                  )}
+                </dd>
+              </Fragment>
+            ))}
+          </dl>
+        </>
+      )}
       {breakdown && (
         <>
           <p>{t('consent.impactBreakdown')}</p>
