@@ -496,6 +496,14 @@ export const en = {
     'The latest check could not separate rejected lessons from approvals missing from the catalog. Changes to these two counts are unknown.',
   'home.missingPrevious':
     'The previous check could not separate rejected lessons from approvals missing from the catalog. Only the latest counts are available.',
+  'home.unknownStops':
+    'Only the total for stopped conversions is available. Open Stopped conversions to check individual outcomes.',
+  'home.missingBothStops':
+    'Both checks reported only the total for stopped conversions. Changes in failures and cancellations are unknown.',
+  'home.missingCurrentStops':
+    'The latest check reported only the total for stopped conversions. Changes in failures and cancellations are unknown.',
+  'home.missingPreviousStops':
+    'The previous check reported only the total for stopped conversions. Only the latest check distinguishes failures and cancellations.',
   'home.comparable': 'Counts available in both checks are unchanged.',
   'home.unchanged': 'All counts are unchanged since the last check.',
   'home.repeated': 'Sources approved more than once ({count})',
@@ -1281,6 +1289,14 @@ export const ja: Record<MessageKey, string> = {
     '今回は、却下された教材と一覧にない承認済み教材の内訳が不明です。この2項目の増減は確認できません。',
   'home.missingPrevious':
     '前回は、却下された教材と一覧にない承認済み教材の内訳が不明でした。この2項目の件数は今回分のみ確認できます。',
+  'home.unknownStops':
+    '失敗・取り消しになった変換は合計件数のみです。一覧を開くと個別の結果を確認できます。',
+  'home.missingBothStops':
+    '前回も今回も、失敗・取り消しになった変換は合計件数のみです。失敗と取り消しのそれぞれの増減は不明です。',
+  'home.missingCurrentStops':
+    '今回は、失敗・取り消しになった変換は合計件数のみです。失敗と取り消しのそれぞれの増減は不明です。',
+  'home.missingPreviousStops':
+    '前回は、失敗・取り消しになった変換は合計件数のみでした。失敗と取り消しの内訳は今回分のみ確認できます。',
   'home.comparable': '前回と今回の両方で確認できた件数に変化はありません。',
   'home.unchanged': '前回の確認から、すべての件数に変化はありません。',
   'home.unlisted': '一覧にない承認済み教材（{count}件）',

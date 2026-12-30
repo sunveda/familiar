@@ -148,6 +148,18 @@ function FamilyProgress() {
           ? 'home.missingPrevious'
           : null
       : null;
+  // A missing breakdown is distinct from a verified zero. A stable total
+  // can hide a change in the split between failures and cancellations.
+  const missingStops =
+    typeof state === 'object' && previous
+      ? state.current.failedConversions === undefined
+        ? previous.failedConversions === undefined
+          ? 'home.missingBothStops'
+          : 'home.missingCurrentStops'
+        : previous.failedConversions === undefined
+          ? 'home.missingPreviousStops'
+          : null
+      : null;
   const changes =
     typeof state === 'object' && previous
       ? progressLists.flatMap(([key, label]) => {
@@ -197,12 +209,13 @@ function FamilyProgress() {
           <p>
             {changes.length
               ? t('home.changed', { changes: changes.join(' ') })
-              : missingBreakdown
+              : missingBreakdown || missingStops
                 ? t('home.comparable')
                 : t('home.unchanged')}
           </p>
         )}
         {missingBreakdown && <p>{t(missingBreakdown)}</p>}
+        {missingStops && <p>{t(missingStops)}</p>}
       </div>
       {state === 'error' && (
         <p role="alert" className="err">
@@ -280,6 +293,9 @@ function FamilyProgress() {
             </>
           )}
           <p className="muted">{t('home.progressHint')}</p>
+          {!previous && state.current.failedConversions === undefined && (
+            <p className="muted">{t('home.unknownStops')}</p>
+          )}
           {canHideEmpty && (
             <button
               type="button"

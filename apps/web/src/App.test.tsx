@@ -206,6 +206,61 @@ describe('family progress', () => {
     expect(screen.getByLabelText('Conversion outcome')).toHaveValue(outcome);
     expect(calls).toEqual(['GET ' + path + '/review-summary', 'GET ' + path + '/jobs']);
   });
+  it('reports missing stop counts independently from the decision comparison and forgets old checks', async () => {
+    start();
+    const totals = { ...summary, unlistedApprovals: 0 };
+    const complete = { ...totals, failedConversions: 1 };
+    const replies = [totals, totals, complete, complete, { ...summary, needsReview: 32 }];
+    setup(async () => Response.json(replies.shift()));
+    await choose('Check family progress');
+    const status = screen.getByRole('status');
+    await screen.findByText(/Only the total for stopped conversions/);
+    await choose('Refresh');
+    await screen.findByText(/Both checks reported only the total/);
+    expect(status).toHaveTextContent('Counts available in both checks are unchanged.');
+    expect(status).not.toHaveTextContent('All counts are unchanged');
+    await choose('Refresh');
+    await screen.findByText(/The previous check reported only the total/);
+    expect(status).not.toHaveTextContent('increased');
+    await choose('Compare the last two checks');
+    expect(screen.getByText('Failed conversions (unknown → 1)')).toBeVisible();
+    expect(screen.getByText('Cancelled conversions (unknown → 2)')).toBeVisible();
+    await choose('Refresh');
+    await screen.findByText('All counts are unchanged since the last check.');
+    expect(status).not.toHaveTextContent('only the total');
+    await choose('Refresh');
+    await screen.findByText(/The latest check reported only the total/);
+    expect(status).toHaveTextContent('The latest check could not separate rejected lessons');
+    expect(status).toHaveTextContent('Awaiting review (32) increased by 1.');
+    await choose('Show only lists with changed counts (1)');
+    expect(status).toHaveTextContent('Changes in failures and cancellations are unknown.');
+    await userEvent.selectOptions(screen.getByLabelText('Language'), 'ja');
+    expect(status).toHaveTextContent('失敗と取り消しのそれぞれの増減は不明です');
+    await choose('進捗表示を閉じる');
+    expect(status).toBeEmptyDOMElement();
+    expect(replies).toHaveLength(0);
+  });
+  it('compares known outcomes even with an unchanged total and knows a zero total has no failures', async () => {
+    start();
+    const totals = { ...summary, unlistedApprovals: 0 };
+    const replies = [
+      { ...totals, failedConversions: 1 },
+      { ...totals, failedConversions: 0 },
+      { ...totals, stoppedConversions: 0 },
+    ];
+    setup(async () => Response.json(replies.shift()));
+    await choose('Check family progress');
+    await choose('Refresh');
+    await choose('Show only lists with changed counts (2)');
+    expect(screen.getByRole('button', { name: 'Failed conversions (0)' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Cancelled conversions (3)' })).toBeEnabled();
+    expect(screen.queryByRole('button', { name: 'Stopped conversions (3)' })).toBeNull();
+    await choose('Refresh');
+    const status = screen.getByRole('status');
+    expect(status).toHaveTextContent('Cancelled conversions (0) decreased by 3.');
+    expect(status).not.toHaveTextContent('unknown');
+    expect(replies).toHaveLength(0);
+  });
   it('leaves a legacy stopped total unsplit', async () => {
     start();
     setup(async () => Response.json(summary));
@@ -549,7 +604,13 @@ describe('family progress', () => {
   });
   it('compares suspension reports independently of totals without treating an omitted flag as permission', async () => {
     start();
-    const stable = { ...summary, approved: 0, readyToPrepare: 0, unlistedApprovals: 0 };
+    const stable = {
+      ...summary,
+      approved: 0,
+      readyToPrepare: 0,
+      unlistedApprovals: 0,
+      failedConversions: 1,
+    };
     const paused = { ...stable, suspended: true };
     const replies = [stable, paused, paused, stable, stable];
     const calls: string[] = [];
@@ -619,7 +680,7 @@ describe('family progress', () => {
   });
   it('names missing decision counts even alongside real changes and clears the notice after two complete checks', async () => {
     start();
-    const complete = { ...summary, unlistedApprovals: 1 };
+    const complete = { ...summary, unlistedApprovals: 1, failedConversions: 1 };
     const latest = { ...complete, needsReview: 32 };
     const replies = [complete, { ...summary, needsReview: 32 }, latest, latest];
     setup(async () => Response.json(replies.shift()));
