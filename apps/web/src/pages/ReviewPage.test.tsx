@@ -541,7 +541,15 @@ describe('guardian review', () => {
     await userEvent.click(button('Show jobs by request time'));
     expect(screen.queryByText(/only in this list/)).toBeNull();
     expect(button('shared')).not.toHaveAttribute('aria-describedby');
-    await userEvent.click(button('Show jobs by status update'));
+    const across = button('Jump to update-only jobs (2)');
+    across.focus();
+    await userEvent.keyboard('{Enter}');
+    expect(button('early')).toHaveFocus();
+    expect(screen.queryByText(/Jump to request-only/)).toBeNull();
+    await userEvent.selectOptions(screen.getByLabelText('Sort by last status update'), 'newest');
+    await userEvent.click(button('Show jobs by request time'));
+    await userEvent.click(button('Jump to update-only jobs (2)'));
+    expect(button('late')).toHaveFocus();
     fireEvent.change(from, { target: { value: '' } });
     expect(screen.queryByText(/only in this list/)).toBeNull();
     expect(button('late')).not.toHaveAttribute('aria-describedby');
@@ -604,6 +612,11 @@ describe('guardian review', () => {
     expect(row('shared').getByText('In both lists')).toBeVisible();
     expect(row('request-only').getByText('Only in request results')).toBeVisible();
     expect(row('request-only').getByText(after)).toHaveAttribute('datetime', after);
+    await userEvent.click(screen.getByRole('button', { name: 'Jump to update-only jobs (1)' }));
+    expect(screen.getByRole('button', { name: 'update-only' })).toHaveFocus();
+    await userEvent.click(screen.getByRole('button', { name: 'Jump to request-only jobs (1)' }));
+    expect(screen.getByRole('button', { name: 'request-only' })).toHaveFocus();
+    expect(screen.getByText(summary)).toBeVisible();
     expect(screen.getByLabelText('Requested from (UTC)')).toHaveValue('2026-11-28');
     change('Requested through (UTC)', '2026-11-27');
     expect(screen.queryByText(/In this UTC range/)).toBeNull();
@@ -3836,6 +3849,9 @@ describe('past approvals against the full catalog', () => {
     expect(screen.getByText(summary)).toBeVisible();
     await userEvent.click(screen.getByRole('button', { name: 'Show jobs by status update' }));
     expect(await button(approved.id)).toBeVisible();
+    await userEvent.click(await button('Show jobs by request time'));
+    await userEvent.click(await button('Jump to update-only jobs (1)'));
+    expect(await button(approved.id)).toHaveFocus();
     expect(calls).toHaveLength(3);
   });
 

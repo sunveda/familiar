@@ -161,6 +161,13 @@ function Queue({
   const results = useRef<HTMLHeadingElement>(null);
   const search = useRef<HTMLInputElement>(null);
   const dateJump = useId();
+  const jumpAfterSwitch = useRef(false);
+  useLayoutEffect(() => {
+    if (!jumpAfterSwitch.current) return;
+    jumpAfterSwitch.current = false;
+    // Wait for the destination list to apply its own date order and catalog groups.
+    (document.getElementById(dateJump + '-1') ?? filter.current)?.focus();
+  }, [dateBasis, dateJump]);
   const returningJob = useRef<string | null>(null);
   const jobButton = useRef<HTMLButtonElement>(null);
 
@@ -580,6 +587,7 @@ function Queue({
   function compareDates() {
     if (!otherIds || !visible) return null;
     const both = visible.length - differences.size;
+    const onlyOther = otherIds.size - both;
     return (
       <>
         <p aria-live="polite" aria-atomic="true">
@@ -589,7 +597,7 @@ function Queue({
             both,
           })}
         </p>
-        <p>
+        <p className="row">
           <button
             type="button"
             onClick={() => {
@@ -606,6 +614,18 @@ function Queue({
               onClick={() => document.getElementById(dateJump + '-1')?.focus()}
             >
               {t('review.firstDifference', { count: differences.size })}
+            </button>
+          )}
+          {onlyOther > 0 && (
+            <button
+              type="button"
+              onClick={() => {
+                returningJob.current = null;
+                jumpAfterSwitch.current = true;
+                setDateBasis(otherField);
+              }}
+            >
+              {t(useUpdated ? 'review.jumpRequests' : 'review.jumpUpdates', { count: onlyOther })}
             </button>
           )}
         </p>
