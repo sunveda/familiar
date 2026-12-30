@@ -92,14 +92,12 @@ function receiptWarning(item: EnrollmentView, consent: ConsentRecordView) {
   return null;
 }
 
-function hasEnrollmentWarning(item: EnrollmentView, consent: ConsentRecordView) {
-  return (
-    unverifiedStatus(item) ||
-    enrollmentDatesConflict(item) ||
-    matchesType(item, 'unknown') ||
-    !!receiptWarning(item, consent)
-  );
-}
+const warningOptions = [
+  ['unknown', 'consent.warningUnknown', (item: EnrollmentView) => matchesType(item, 'unknown')],
+  ['status', 'consent.warningStatus', unverifiedStatus],
+  ['dates', 'consent.warningDates', enrollmentDatesConflict],
+  ['receipt', 'consent.warningReceipt', receiptWarning],
+] as const;
 
 function enrollmentOperations(
   item: EnrollmentView,
@@ -372,7 +370,8 @@ function ReceiptResults({
   const [starting, setStarting] = useState(false);
   const [startedId, setStartedId] = useState<string | null>(null);
   const linkedHeading = useRef<HTMLHeadingElement>(null);
-  const [warningsOnly, setWarningsOnly] = useState(false);
+  const [warningFilter, setWarningFilter] = useState('off');
+  const warningsOnly = warningFilter !== 'off';
   const [statusFilter, setStatusFilter] = useState('all');
   const [typeFilter, setTypeFilter] = useState('all');
   const [deletionFilter, setDeletionFilter] = useState('all');
@@ -444,7 +443,7 @@ function ReceiptResults({
     // The service has confirmed withdrawal. Show its receipt even if the second read fails.
     setStatusFilter('all');
     setTypeFilter('all');
-    setWarningsOnly(false);
+    setWarningFilter('off');
     setCompleted(null);
     // Only compare fields the server confirmed for this receipt.
     const estimate = confirmation.changes && preview?.receiptId === receiptId ? preview : undefined;
@@ -515,9 +514,14 @@ function ReceiptResults({
       : deletionFilter === 'remaining'
         ? remaining
         : enrollments?.filter((item) => item.status === 'deleted');
-  const warnings = enrollments?.filter((item) => hasEnrollmentWarning(item, consent));
+  const warnings = enrollments?.filter((item) =>
+    warningOptions.some(([, , matches]) => matches(item, consent)),
+  );
+  const selectedWarning = warningOptions.find(([value]) => value === warningFilter);
   const visible = warningsOnly
-    ? warnings
+    ? selectedWarning
+      ? warnings?.filter((item) => selectedWarning[2](item, consent))
+      : warnings
     : byStatus?.filter((item) => matchesType(item, typeFilter));
   const filteringLinked =
     warningsOnly ||
@@ -582,7 +586,7 @@ function ReceiptResults({
           setResult({ ...details, startGrantChanged });
           setStatusFilter('all');
           setTypeFilter('all');
-          setWarningsOnly(false);
+          setWarningFilter('off');
           setStartedId(startGrantChanged ? null : enrollmentId);
           setStarting(false);
         }}
@@ -680,12 +684,29 @@ function ReceiptResults({
             <input
               type="checkbox"
               checked={warningsOnly}
-              onChange={(event) => setWarningsOnly(event.currentTarget.checked)}
+              onChange={(event) => setWarningFilter(event.currentTarget.checked ? 'all' : 'off')}
               aria-describedby="warning-filter-description"
             />
             {t('consent.warningsOnly', { count: warnings.length })}
           </label>
           <p id="warning-filter-description">{t('consent.warningTypes')}</p>
+          {warningsOnly && (
+            <label>
+              {t('consent.warningFilter')}
+              <select
+                value={warningFilter}
+                onChange={(event) => setWarningFilter(event.currentTarget.value)}
+                aria-describedby="warning-filter-description"
+              >
+                <option value="all">{t('consent.warningAll', { count: warnings.length })}</option>
+                {warningOptions.map(([value, label, matches]) => (
+                  <option key={value} value={value}>
+                    {t(label, { count: warnings.filter((item) => matches(item, consent)).length })}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
         </>
       )}
       {!withdrawn && enrollments && (enrollments.length > 1 || filteringStatus) && (
@@ -755,7 +776,7 @@ function ReceiptResults({
           <button
             type="button"
             onClick={() => {
-              setWarningsOnly(false);
+              setWarningFilter('off');
               setStatusFilter('all');
               setTypeFilter('all');
               setDeletionFilter('all');

@@ -3563,6 +3563,47 @@ describe('receipt-wide enrollment warnings', () => {
       expect(reads.every((r) => r === 'GET')).toBe(true);
     },
   );
+  it.each(['en', 'ja'] as const)('filters overlapping warnings by reason (%s)', async (lang) => {
+    const record = { ...receipt, revokedAt: '2026-04-02T00:00:00Z' };
+    let requests = 0;
+    mount(async (url) => {
+      requests++;
+      if (url.includes('/consents?')) return json({ consents: [record], nextCursor: null });
+      if (url.endsWith('/enrollments')) return json({ enrollments: rows });
+      return json({ consent: record });
+    }, lang);
+    await userEvent.click(await screen.findByRole('button', { name: receipt.id }));
+    const toggle = await screen.findByRole('checkbox');
+    const before = requests;
+    await userEvent.click(toggle);
+    const reason = screen.getByRole('combobox', {
+      name: lang === 'en' ? 'Filter by warning' : '注意事項で絞り込む',
+    });
+    expect(
+      within(reason)
+        .getAllByRole('option')
+        .map((o) => o.textContent?.match(/\d+/)?.[0]),
+    ).toEqual(['4', '2', '2', '1', '3']);
+    for (const [value, ids] of [
+      ['unknown', ['two-warnings', 'legacy-type']],
+      ['status', ['two-warnings', 'missing-status-fields']],
+      ['receipt', ['two-warnings', 'legacy-type', 'missing-status-fields']],
+      ['dates', ['out-of-order']],
+    ] as const) {
+      await userEvent.selectOptions(reason, value);
+      for (const { id } of rows)
+        expect(!!screen.queryByText(id)).toBe(ids.some((expected) => expected === id));
+    }
+    await userEvent.click(toggle);
+    expect(reason).not.toBeInTheDocument();
+    await userEvent.click(toggle);
+    expect(
+      screen.getByRole('combobox', {
+        name: lang === 'en' ? 'Filter by warning' : '注意事項で絞り込む',
+      }),
+    ).toHaveValue('all');
+    expect(requests).toBe(before);
+  });
   it.each([false, true])(
     'flags incompatible pending and active rows through cleanup, withdrawn %s',
     async (withdrawn) => {
@@ -3602,6 +3643,11 @@ describe('receipt-wide enrollment warnings', () => {
           name: 'Show all enrollments with warnings (' + count + ')',
         }),
       );
+      const reason = screen.getByRole('combobox', { name: 'Filter by warning' });
+      await userEvent.selectOptions(reason, 'dates');
+      expect(screen.getByText('No linked enrollments have these warnings.')).toBeVisible();
+      expect(screen.queryByText('face-only')).toBeNull();
+      await userEvent.selectOptions(reason, 'receipt');
       expect(screen.getAllByText(warning)).toHaveLength(count);
       expect(screen.queryByText('closed')).toBeNull();
       expect(screen.queryByRole('button', { name: /Activate sample enrollment/ })).toBeNull();
@@ -3627,6 +3673,10 @@ describe('receipt-wide enrollment warnings', () => {
     await userEvent.click(await screen.findByRole('button', { name: receipt.id }));
     await userEvent.click(
       await screen.findByRole('checkbox', { name: /enrollments with warnings/ }),
+    );
+    await userEvent.selectOptions(
+      screen.getByRole('combobox', { name: 'Filter by warning' }),
+      'dates',
     );
     expect(screen.queryByText('normal-row')).toBeNull();
     expect(screen.getByText(/including those hidden by this filter/)).toBeVisible();
