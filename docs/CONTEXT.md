@@ -31,6 +31,8 @@ Repo: https://github.com/sunveda/familiar
 
 ## Current status (2026-12-31)
 
+- After [#294](https://github.com/sunveda/familiar/pull/294), readers can step between matching UTC days for the same approved source inside the original range. Dates are recalculated from eligible catalog metadata.
+
 - After [#293](https://github.com/sunveda/familiar/pull/293), each UTC daily count can open the matching approvals for that source. Returning restores the grouped search and focus. This uses only loaded catalog metadata.
 
 - After [#292](https://github.com/sunveda/familiar/pull/292), grouped results can show approval counts on each matching UTC date. This uses only the filtered catalog. Lowering the minimum to two returns focus to the date toggle when the selector disappears.

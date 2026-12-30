@@ -1182,6 +1182,69 @@ it.each(['Newest', 'Oldest'])(
 );
 
 it.each(['Newest', 'Oldest'])(
+  'steps across only the matching UTC dates in a %s source and returns to its original range',
+  async (mode) => {
+    const calls: string[] = [];
+    const entry = (jobId: string, approvedAt: string, sourceRef = newest.sourceRef) => ({
+      ...newest,
+      jobId,
+      approvedAt,
+      sourceRef,
+    });
+    const rows = [
+      entry('hit-1', '2026-11-30T19:00:00Z'),
+      entry('hit-2', '2026-11-30T00:15:00+09:00'),
+      entry('hit-3', '2026-11-29T08:00:00Z'),
+      entry('hidden', '2026-11-26T08:00:00Z'),
+      entry('hit-near', '2026-11-23T08:00:00Z', 'library:Math'),
+      entry('hit-4', '2026-11-17T08:00:00Z'),
+      entry('hit-5', '2026-11-10T08:00:00Z'),
+    ];
+    mount(async (url) => {
+      calls.push(url);
+      return url === allLessons ? catalog(rows) : response(familyId, [newest]);
+    });
+    await clickButton('Approved lessons');
+    await clickButton('Search all approved lessons');
+    await screen.findByText('Matching lessons: 7 of 7');
+    const from = screen.getByLabelText('Approved from (UTC)'),
+      through = screen.getByLabelText('Approved through (UTC)');
+    fireEvent.change(from, { target: { value: '2026-11-11' } });
+    fireEvent.change(through, { target: { value: '2026-11-30' } });
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'hit' } });
+    await userEvent.click(screen.getByLabelText(mode + ' match per source'));
+    await clickButton('Only matches on multiple UTC dates');
+    await clickButton('Matching approvals by UTC date · library:math');
+    await clickButton('2026-11-29 · 2 approvals · library:math');
+    const earlier = 'Earlier matching UTC day · ',
+      later = 'Later matching UTC day · ';
+    expect(screen.getByRole('button', { name: later + '2026-11-30' })).toBeVisible();
+    const previous = screen.getByRole('button', { name: earlier + '2026-11-17' });
+    previous.focus();
+    await userEvent.keyboard('{Enter}');
+    expect(screen.getByLabelText('Exact source reference')).toHaveFocus();
+    expect(screen.getByText('hit-4')).toBeVisible();
+    expect(screen.queryByRole('button', { name: /Earlier matching UTC day/ })).toBeNull();
+    await clickButton(later + '2026-11-29');
+    expect(screen.getByText('hit-2')).toBeVisible();
+    expect(screen.getByText('hit-3')).toBeVisible();
+    await clickButton(later + '2026-11-30');
+    expect(screen.queryByRole('button', { name: /Later matching UTC day/ })).toBeNull();
+    expect(from).toHaveValue('2026-11-30');
+    expect(through).toHaveValue('2026-11-30');
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'hit-4' } });
+    expect(screen.getByRole('button', { name: earlier + '2026-11-17' })).toBeVisible();
+    fireEvent.change(from, { target: { value: '2026-11-15' } });
+    expect(screen.queryByRole('button', { name: /Earlier matching UTC day/ })).toBeNull();
+    await clickButton('Back to grouped matches');
+    expect(screen.getByLabelText(mode + ' match per source')).toHaveFocus();
+    expect(from).toHaveValue('2026-11-11');
+    expect(through).toHaveValue('2026-11-30');
+    expect(calls).toEqual([endpoint(familyId), allLessons]);
+  },
+);
+
+it.each(['Newest', 'Oldest'])(
   'requires a minimum number of distinct matching UTC dates in %s groups',
   async (mode) => {
     const prior = { ...earlier, sourceRef: newest.sourceRef };
