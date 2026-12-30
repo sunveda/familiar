@@ -33,6 +33,31 @@ export function ApprovedLessonsPage() {
   );
 }
 
+type MatchDates = { from: string; through: string; days: Map<string, number> };
+function ApprovalDays({ source, dates }: { source: string; dates: MatchDates }) {
+  const { t } = useI18n();
+  const [open, setOpen] = useState(false);
+  const label = t('approved.dailyCounts') + ' · ' + source;
+  return (
+    <>
+      <div>{t('approved.matchDates', { from: dates.from, through: dates.through })}</div>
+      <div>{t('approved.distinctUtcDates', { count: dates.days.size })}</div>
+      <button type="button" aria-label={label} aria-expanded={open} onClick={() => setOpen(!open)}>
+        {t('approved.dailyCounts')}
+      </button>
+      {open && (
+        <ul aria-label={label}>
+          {Array.from(dates.days, ([date, count]) => (
+            <li key={date}>
+              {t(count === 1 ? 'approved.oneOnDate' : 'approved.manyOnDate', { date, count })}
+            </li>
+          ))}
+        </ul>
+      )}
+    </>
+  );
+}
+
 async function approvalDetails(client: ReviewApiClient, lesson: ApprovedLesson) {
   // getJob verifies family, job ID and the metadata-only response shape.
   const job = await client.getJob(lesson.jobId);
@@ -276,6 +301,7 @@ function Catalog({
   const searching = search !== null;
   const searchInput = useRef<HTMLInputElement>(null);
   const sourceFilter = useRef<HTMLSelectElement>(null);
+  const dateToggle = useRef<HTMLButtonElement>(null);
   const priorGrouping = useRef<HTMLInputElement>(null);
   const backToFilters = useRef<HTMLButtonElement>(null);
   const comparison = search?.compareApproval;
@@ -446,8 +472,8 @@ function Catalog({
   const newest = new Map<string, ApprovedLesson>();
   const multipleDates = grouping !== 'all' && search?.multipleUtcDates;
   const minimumDates = search?.minimumUtcDates ?? 2;
-  const thresholds = new Set([2, minimumDates]);
-  const matchDates = new Map<string, { from: string; through: string; count: number }>();
+  const thresholds = new Set([2]);
+  const matchDates = new Map<string, MatchDates>();
   const requireTwo = search?.repeatedOnly && search.requireTwoMatches;
   let matches = filtered;
   if (filtered && !comparison && (grouping !== 'all' || requireTwo)) {
@@ -469,17 +495,19 @@ function Catalog({
       for (const { sourceRef, approvedAt } of filtered) {
         const day = recordedUtcDay(approvedAt);
         const dates = matchDates.get(sourceRef);
-        if (!dates) matchDates.set(sourceRef, { from: day, through: day, count: 1 });
-        else if (dates.from !== day) {
+        if (!dates)
+          matchDates.set(sourceRef, { from: day, through: day, days: new Map([[day, 1]]) });
+        else {
           dates.from = day;
-          dates.count++;
+          dates.days.set(day, (dates.days.get(day) ?? 0) + 1);
         }
       }
-      for (const dates of matchDates.values()) if (dates.count > 2) thresholds.add(dates.count);
+      for (const dates of matchDates.values())
+        if (dates.days.size > 2) thresholds.add(dates.days.size);
     }
     matches = filtered.filter(
       (lesson) =>
-        (!multipleDates || (matchDates.get(lesson.sourceRef)?.count ?? 0) >= minimumDates) &&
+        (!multipleDates || (matchDates.get(lesson.sourceRef)?.days.size ?? 0) >= minimumDates) &&
         (!requireTwo || (matchedCounts.get(lesson.sourceRef) ?? 0) >= 2) &&
         (grouping === 'all' || chosen.get(lesson.sourceRef) === lesson),
     );
@@ -887,6 +915,7 @@ function Catalog({
             <>
               <button
                 type="button"
+                ref={dateToggle}
                 aria-pressed={!!search.multipleUtcDates}
                 onClick={() =>
                   updateSearch({ multipleUtcDates: !search.multipleUtcDates, minimumUtcDates: 2 })
@@ -894,17 +923,20 @@ function Catalog({
               >
                 {t('approved.multipleUtcDates')}
               </button>
-              {multipleDates && thresholds.size > 1 && (
+              {multipleDates && (thresholds.size > 1 || minimumDates > 2) && (
                 <label>
                   {t('approved.minimumUtcDates')}
                   <select
                     value={minimumDates}
                     onChange={(event) => {
                       const value = Number(event.target.value);
-                      if (thresholds.has(value)) updateSearch({ minimumUtcDates: value });
+                      if (!thresholds.has(value)) return;
+                      // The select disappears when only the default remains available.
+                      if (thresholds.size === 1) dateToggle.current?.focus();
+                      updateSearch({ minimumUtcDates: value });
                     }}
                   >
-                    {[...thresholds]
+                    {[...new Set([...thresholds, minimumDates])]
                       .sort((a, b) => a - b)
                       .map((days) => (
                         <option key={days} value={days}>
@@ -1059,14 +1091,10 @@ function Catalog({
                     <>
                       <div>{t('approved.count', { total: approvals.get(lesson.sourceRef)! })}</div>
                       {matchDates.has(lesson.sourceRef) && (
-                        <>
-                          <div>{t('approved.matchDates', matchDates.get(lesson.sourceRef)!)}</div>
-                          <div>
-                            {t('approved.distinctUtcDates', {
-                              count: matchDates.get(lesson.sourceRef)!.count,
-                            })}
-                          </div>
-                        </>
+                        <ApprovalDays
+                          source={lesson.sourceRef}
+                          dates={matchDates.get(lesson.sourceRef)!}
+                        />
                       )}
                       {expandMatches(lesson.sourceRef)}
                       <button
