@@ -434,21 +434,36 @@ function Catalog({
       })
     : page?.lessons;
   const grouping = search?.groupBySource ?? 'all';
+  const oldest = new Map<string, ApprovedLesson>();
+  const newest = new Map<string, ApprovedLesson>();
   let matches = filtered;
   if (filtered && !comparison && grouping !== 'all') {
-    // The verified catalog is newest first, then lowest job ID. Keep that
-    // tie-break even when selecting the earliest instant for each source.
-    const chosen = new Map<string, ApprovedLesson>();
+    // The catalog is newest first, then lowest job ID. Replace the oldest
+    // only on a different instant so both endpoints use the same tie-break.
     for (const lesson of filtered) {
-      const prior = chosen.get(lesson.sourceRef);
-      if (
-        !prior ||
-        (grouping === 'oldest' && !sameRecordedInstant(prior.approvedAt, lesson.approvedAt))
-      ) {
-        chosen.set(lesson.sourceRef, lesson);
+      const source = lesson.sourceRef;
+      if (!newest.has(source)) newest.set(source, lesson);
+      const prior = oldest.get(source);
+      if (!prior || !sameRecordedInstant(prior.approvedAt, lesson.approvedAt)) {
+        oldest.set(source, lesson);
       }
     }
+    const chosen = grouping === 'oldest' ? oldest : newest;
     matches = filtered.filter((lesson) => chosen.get(lesson.sourceRef) === lesson);
+  }
+  function compareMatch(lesson: ApprovedLesson) {
+    const target = (grouping === 'oldest' ? newest : oldest).get(lesson.sourceRef);
+    if (!target || target === lesson) return null;
+    return (
+      <button
+        type="button"
+        onClick={() => updateSearch({ compareApproval: lesson, compareWith: target })}
+      >
+        {t(grouping === 'oldest' ? 'approved.compareNewest' : 'approved.compareOldest', {
+          id: target.jobId,
+        })}
+      </button>
+    );
   }
   const last = page?.lessons.at(-1);
   const older =
@@ -853,18 +868,27 @@ function Catalog({
       ) : !visible?.length ? (
         <p role="status">{t('approved.noMatch')}</p>
       ) : (
-        <table className="approved-lessons" aria-labelledby="approved-title">
-          <thead>
-            <tr>
-              <th scope="col">{t('sources.reference')}</th>
-              <th scope="col">{t('approved.job')}</th>
-              <th scope="col">{t('approved.at')}</th>
+        <table role="table" className="approved-lessons" aria-labelledby="approved-title">
+          <thead role="rowgroup">
+            <tr role="row">
+              <th role="columnheader" scope="col">
+                {t('sources.reference')}
+              </th>
+              <th role="columnheader" scope="col">
+                {t('approved.job')}
+              </th>
+              <th role="columnheader" scope="col">
+                {t('approved.at')}
+              </th>
             </tr>
           </thead>
-          <tbody>
+          <tbody role="rowgroup">
             {visible.map((lesson) => (
-              <tr key={lesson.jobId}>
-                <td>
+              <tr role="row" key={lesson.jobId}>
+                <td role="cell">
+                  <span className="approval-label" aria-hidden="true">
+                    {t('sources.reference')}
+                  </span>
                   {lesson === startingApproval && (
                     <div>
                       <strong className="comparison-start" ref={startMarker} tabIndex={-1}>
@@ -905,10 +929,14 @@ function Catalog({
                       >
                         {t('approved.compare')}
                       </button>
+                      {compareMatch(lesson)}
                     </>
                   )}
                 </td>
-                <td>
+                <td role="cell">
+                  <span className="approval-label" aria-hidden="true">
+                    {t('approved.job')}
+                  </span>
                   {navigation ? (
                     <button
                       type="button"
@@ -934,7 +962,10 @@ function Catalog({
                     lesson.jobId
                   )}
                 </td>
-                <td>
+                <td role="cell">
+                  <span className="approval-label" aria-hidden="true">
+                    {t('approved.at')}
+                  </span>
                   <RecordedTime timestamp={lesson.approvedAt} />
                   <button
                     type="button"

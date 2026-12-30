@@ -49,6 +49,8 @@ export const en = {
   'activity.lesson_hidden': 'Lesson hidden from catalog',
   'approved.count': '{total} approvals for this source',
   'approved.compare': 'Compare',
+  'approved.compareOldest': 'Compare with oldest match · {id}',
+  'approved.compareNewest': 'Compare with newest match · {id}',
   'approved.compareJob': 'Compare approvals for the source of {id}',
   'approved.compareHint':
     'Showing every currently listed approval for this exact reference, including dates outside your filters.',
@@ -897,6 +899,8 @@ export const ja: Record<MessageKey, string> = {
   'activity.lesson_hidden': '教材を一覧から非表示にしました',
   'approved.count': '同じ参照先の承認数 {total}件',
   'approved.compare': '比較',
+  'approved.compareOldest': '条件に合う最も古い承認と比較 · {id}',
+  'approved.compareNewest': '条件に合う最新の承認と比較 · {id}',
   'approved.compareJob': '比較対象はジョブ {id} と同じ参照先の承認',
   'approved.compareHint':
     'この参照先と完全に一致する掲載中の承認済み教材を、検索期間外も含めてすべて表示しています。',
