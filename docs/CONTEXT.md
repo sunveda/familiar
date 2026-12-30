@@ -31,6 +31,8 @@ Repo: https://github.com/sunveda/familiar
 
 ## Current status (2026-12-30)
 
+- After [#286](https://github.com/sunveda/familiar/pull/286), [grouped approval search](web-client.md) can show all filtered matches for one exact source, including tied approvals, using the current eligible catalog.
+
 - After [#285](https://github.com/sunveda/familiar/pull/285), [approved lesson search](web-client.md) can compare the earliest and latest matching approvals of an exact source from either grouped view.
 - After [#284](https://github.com/sunveda/familiar/pull/284), the [approved lesson search](web-client.md) can show the oldest match per exact source within the current filters. Comparing approvals still checks every eligible version of that source.
 - After [#283](https://github.com/sunveda/familiar/pull/283), [full review lists](web-client.md#find-jobs-for-one-source-or-enrollment) can filter by a minimum UTC calendar day gap. Both date lists and range previews use the same threshold.

@@ -275,6 +275,7 @@ function Catalog({
   );
   const searching = search !== null;
   const searchInput = useRef<HTMLInputElement>(null);
+  const sourceFilter = useRef<HTMLSelectElement>(null);
   const backToFilters = useRef<HTMLButtonElement>(null);
   const comparison = search?.compareApproval;
   const startMarker = useRef<HTMLElement>(null);
@@ -434,6 +435,7 @@ function Catalog({
       })
     : page?.lessons;
   const grouping = search?.groupBySource ?? 'all';
+  const matchedCounts = new Map<string, number>();
   const oldest = new Map<string, ApprovedLesson>();
   const newest = new Map<string, ApprovedLesson>();
   let matches = filtered;
@@ -442,6 +444,7 @@ function Catalog({
     // only on a different instant so both endpoints use the same tie-break.
     for (const lesson of filtered) {
       const source = lesson.sourceRef;
+      matchedCounts.set(source, (matchedCounts.get(source) ?? 0) + 1);
       if (!newest.has(source)) newest.set(source, lesson);
       const prior = oldest.get(source);
       if (!prior || !sameRecordedInstant(prior.approvedAt, lesson.approvedAt)) {
@@ -450,6 +453,23 @@ function Catalog({
     }
     const chosen = grouping === 'oldest' ? oldest : newest;
     matches = filtered.filter((lesson) => chosen.get(lesson.sourceRef) === lesson);
+  }
+  function expandMatches(source: string) {
+    const total = matchedCounts.get(source);
+    if (!total || total < 2) return null;
+    const label = t('approved.expandMatches', { total });
+    return (
+      <button
+        type="button"
+        aria-label={label + ' · ' + source}
+        onClick={() => {
+          updateSearch({ exactSource: source, groupBySource: 'all' });
+          sourceFilter.current?.focus();
+        }}
+      >
+        {label}
+      </button>
+    );
   }
   function compareMatch(lesson: ApprovedLesson) {
     const target = (grouping === 'oldest' ? newest : oldest).get(lesson.sourceRef);
@@ -734,6 +754,7 @@ function Catalog({
             <label>
               {t('sources.exact')}
               <select
+                ref={sourceFilter}
                 value={search.exactSource ?? ''}
                 onChange={(event) => updateSearch({ exactSource: event.target.value })}
               >
@@ -922,6 +943,7 @@ function Catalog({
                   {searching && !comparison && (approvals.get(lesson.sourceRef) ?? 0) > 1 && (
                     <>
                       <div>{t('approved.count', { total: approvals.get(lesson.sourceRef)! })}</div>
+                      {expandMatches(lesson.sourceRef)}
                       <button
                         type="button"
                         aria-label={t('approved.compareJob', { id: lesson.jobId })}

@@ -934,6 +934,7 @@ it('narrows to new matches before grouping and resets the toggle with its snapsh
   expect(screen.getByText(earlier.jobId)).toBeVisible();
   expect(screen.queryByText(newest.jobId)).toBeNull();
   expect(screen.getByRole('button', { name: toggle, pressed: true })).toBeVisible();
+  expect(screen.queryByText(/matches for this source/)).toBeNull();
   await clickButton('Clear all filters');
   expect(screen.getByRole('button', { name: toggle, pressed: false })).toBeVisible();
   expect(screen.getByText(newest.jobId)).toBeVisible();
@@ -1016,6 +1017,47 @@ it('retains an exact filter if its source disappears and resets all filters loca
   expect(screen.getByText('older')).toBeVisible();
   expect(calls).toEqual([endpoint(familyId), allLessons, allLessons]);
 });
+
+it.each(['Oldest', 'Newest'])(
+  'expands filtered matches from the %s group without losing ties or fetching',
+  async (order) => {
+    const sourceRef = newest.sourceRef;
+    const first = { sourceRef, jobId: 'one', approvedAt: '2026-11-29T08:00:00.000001Z' };
+    const tie = { sourceRef, jobId: 'two', approvedAt: '2026-11-29T17:00:00.000001+09:00' };
+    const similar = { ...first, sourceRef: 'library:Math', jobId: 'other' };
+    const calls: string[] = [];
+    mount(async (url) => {
+      calls.push(url);
+      if (url === endpoint(familyId)) return response(familyId, [newest]);
+      if (url === allLessons) return catalog([newest, first, similar, tie]);
+      throw Error(url);
+    });
+    await clickButton('Approved lessons');
+    await clickButton('Search all approved lessons');
+    await screen.findByText('Matching lessons: 4 of 4');
+    await userEvent.click(screen.getByLabelText(order + ' match per source'));
+    expect(screen.getByText('Show 3 matches for this source')).toBeVisible();
+    const through = screen.getByLabelText('Approved through (UTC)');
+    fireEvent.change(through, { target: { value: '2026-11-29' } });
+    expect(screen.getByText('3 approvals for this source')).toBeVisible();
+    expect(screen.queryByRole('button', { name: /^Compare with/ })).toBeNull();
+    await userEvent.click(screen.getByRole('checkbox'));
+    const expand = screen.getByText('Show 2 matches for this source');
+    expand.focus();
+    await userEvent.keyboard('{Enter}');
+    expect(screen.getByLabelText('Exact source reference')).toHaveFocus();
+    expect(screen.getByLabelText('Exact source reference')).toHaveValue(sourceRef);
+    expect(screen.getByLabelText('All matching approvals')).toBeChecked();
+    expect(through).toHaveValue('2026-11-29');
+    expect(screen.getByRole('checkbox')).toBeChecked();
+    expect(screen.getByText('one')).toBeVisible();
+    expect(screen.getByText('two')).toBeVisible();
+    expect(screen.queryByText('other')).toBeNull();
+    expect(screen.queryByText(newest.jobId)).toBeNull();
+    expect(screen.queryByText(/matches for this source/)).toBeNull();
+    expect(calls).toEqual([endpoint(familyId), allLessons]);
+  },
+);
 
 it('keeps the oldest matching approval per exact source, retaining the lowest ID on a tie', async () => {
   const sourceRef = newest.sourceRef;
