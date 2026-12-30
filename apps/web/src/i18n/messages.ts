@@ -580,6 +580,8 @@ export const en = {
   'activity.uncertainHide':
     'The activity does not establish whether a hide followed this approval.',
   'activity.noHide': 'This activity list contains no hide event. Check catalog status separately.',
+  'activity.jumpAdded': 'Go to first added record ({position} of {total})',
+  'activity.back': 'Back to activity controls',
   'activity.jumpDecision': 'Go to matched decision ({position} of {total})',
   'activity.jumpHide': 'Go to later hide event ({position} of {total})',
   'activity.matched': 'Matches decision receipt',
@@ -1294,6 +1296,8 @@ export const ja: Record<MessageKey, string> = {
   'activity.afterApproval': 'この承認後に非表示の操作を記録',
   'activity.uncertainHide': '非表示の操作がこの承認の後だったかどうかを履歴から確認できません。',
   'activity.noHide': 'この履歴には非表示の記録がありません。掲載状況は別途ご確認ください。',
+  'activity.jumpAdded': '最初の追加記録へ（全{total}件中{position}件目）',
+  'activity.back': '履歴の操作に戻る',
   'activity.jumpDecision': '一致した判断へ（全{total}件中{position}件目）',
   'activity.jumpHide': '非表示の記録へ（全{total}件中{position}件目）',
   'activity.matched': '判断の記録と一致',

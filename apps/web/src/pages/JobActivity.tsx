@@ -80,8 +80,12 @@ export function JobActivity({
 }) {
   const { t } = useI18n();
   const id = useId();
-  const decisionRow = useRef<HTMLLIElement>(null);
-  const hideRow = useRef<HTMLLIElement>(null);
+  const refresh = useRef<HTMLButtonElement>(null);
+  const list = useRef<HTMLOListElement>(null);
+  function focusEntry(index: number) {
+    const row = list.current?.children.item(index);
+    if (row instanceof HTMLLIElement) row.focus();
+  }
   const [open, setOpen] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const [result, setResult] = useState<ActivityResult>();
@@ -112,6 +116,9 @@ export function JobActivity({
   const pending = result && 'pending' in result;
   const retry = (result && 'error' in result) || (receipt && !matching) || hide === 'uncertain';
   const change = result && 'events' in result ? result.change : undefined;
+  const addedIndex = typeof change === 'object' && change.start > 0 ? change.start : -1;
+  const added = events?.[addedIndex];
+  const jumpAdded = added && added !== matching && added !== hide;
   return (
     <>
       <button
@@ -129,6 +136,7 @@ export function JobActivity({
         {open && result && (
           <button
             type="button"
+            ref={refresh}
             aria-disabled={pending}
             onClick={() => {
               if (pending) return;
@@ -170,16 +178,29 @@ export function JobActivity({
                 </p>
               )}
               {hide === 'none' && <p role="status">{t('activity.noHide')}</p>}
-              {matching && result.events.length > 1 && (
+              {(matching || jumpAdded) && result.events.length > 1 && (
                 <div className="row">
-                  <button type="button" onClick={() => decisionRow.current?.focus()}>
-                    {t('activity.jumpDecision', {
-                      position: result.events.indexOf(matching) + 1,
-                      total: result.events.length,
-                    })}
-                  </button>
+                  {jumpAdded && (
+                    <button type="button" onClick={() => focusEntry(addedIndex)}>
+                      {t('activity.jumpAdded', {
+                        position: addedIndex + 1,
+                        total: result.events.length,
+                      })}
+                    </button>
+                  )}
+                  {matching && (
+                    <button
+                      type="button"
+                      onClick={() => focusEntry(result.events.indexOf(matching))}
+                    >
+                      {t('activity.jumpDecision', {
+                        position: result.events.indexOf(matching) + 1,
+                        total: result.events.length,
+                      })}
+                    </button>
+                  )}
                   {typeof hide === 'object' && (
-                    <button type="button" onClick={() => hideRow.current?.focus()}>
+                    <button type="button" onClick={() => focusEntry(result.events.indexOf(hide))}>
                       {t('activity.jumpHide', {
                         position: result.events.indexOf(hide) + 1,
                         total: result.events.length,
@@ -189,12 +210,15 @@ export function JobActivity({
                 </div>
               )}
               {result.events.length > 0 && (
-                <ol>
+                <ol ref={list}>
                   {result.events.map((event, index) => (
                     <li
                       key={index}
-                      ref={event === matching ? decisionRow : event === hide ? hideRow : undefined}
-                      tabIndex={event === matching || event === hide ? -1 : undefined}
+                      tabIndex={
+                        event === matching || event === hide || index === addedIndex
+                          ? -1
+                          : undefined
+                      }
                     >
                       {typeof change === 'object' && index >= change.start && (
                         <strong>{t('activity.added')} · </strong>
@@ -216,6 +240,11 @@ export function JobActivity({
                     </li>
                   ))}
                 </ol>
+              )}
+              {result.events.length > 1 && (
+                <button type="button" onClick={() => refresh.current?.focus()}>
+                  {t('activity.back')}
+                </button>
               )}
             </>
           ))}

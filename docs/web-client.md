@@ -395,3 +395,5 @@ After matching an approval receipt, the activity view marks **Hide recorded afte
 When the job has a decision receipt, **Matches decision receipt** identifies the entry with its exact audit ID, decision and recorded timestamp. A reused ID, competing decision at that time or missing match shows a warning and offers **Retry activity**. Every returned entry stays in recorded order. Retrying only reads activity. It leaves the decision, consent and catalog eligibility unchanged.
 
 In a history with multiple entries, **Go to matched decision** moves keyboard focus to the matching approval or rejection. **Go to later hide event** appears only when the sequence is verified. The positions count every entry in recorded order. Both controls use the loaded history and leave all entries visible.
+
+When records extend a nonempty list, **Go to first added record** skips the entries you already checked. If that record already has a decision or hide shortcut, use that shortcut. At the end of a multi-entry history, **Back to activity controls** returns focus to the refresh or retry button without requesting data.
