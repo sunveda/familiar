@@ -31,6 +31,8 @@ Repo: https://github.com/sunveda/familiar
 
 ## Current status (2026-12-30)
 
+- After [#287](https://github.com/sunveda/familiar/pull/287), [expanded approvals](web-client.md) can return to the prior source grouping. The browser reapplies the current filters to the eligible catalog.
+
 - After [#286](https://github.com/sunveda/familiar/pull/286), [grouped approval search](web-client.md) can show all filtered matches for one exact source, including tied approvals, using the current eligible catalog.
 
 - After [#285](https://github.com/sunveda/familiar/pull/285), [approved lesson search](web-client.md) can compare the earliest and latest matching approvals of an exact source from either grouped view.

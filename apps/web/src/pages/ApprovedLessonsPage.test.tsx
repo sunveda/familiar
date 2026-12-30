@@ -1055,9 +1055,56 @@ it.each(['Oldest', 'Newest'])(
     expect(screen.queryByText('other')).toBeNull();
     expect(screen.queryByText(newest.jobId)).toBeNull();
     expect(screen.queryByText(/matches for this source/)).toBeNull();
+    await userEvent.click(screen.getByRole('checkbox'));
+    const restore = screen.getByRole('button', { name: 'Back to grouped matches' });
+    restore.focus();
+    await userEvent.keyboard('{Enter}');
+    expect(screen.getByLabelText('Exact source reference')).toHaveValue('');
+    expect(screen.getByLabelText(order + ' match per source')).toBeChecked();
+    expect(screen.getByLabelText(order + ' match per source')).toHaveFocus();
+    expect(screen.getByText('other')).toBeVisible();
+    expect(screen.queryByText('two')).toBeNull();
+    expect(through).toHaveValue('2026-11-29');
+    expect(screen.getByRole('checkbox')).not.toBeChecked();
     expect(calls).toEqual([endpoint(familyId), allLessons]);
   },
 );
+
+it('returns to grouped matches with an exact reference and discards the shortcut after manual changes', async () => {
+  const same = { ...earlier, sourceRef: newest.sourceRef };
+  const near = { ...earlier, jobId: 'another', sourceRef: 'library:Math' };
+  const calls: string[] = [];
+  mount(async (url) => {
+    calls.push(url);
+    return url === allLessons ? catalog([newest, near, same]) : response(familyId, [newest]);
+  });
+  await clickButton('Approved lessons');
+  await clickButton('Search all approved lessons');
+  const source = () => screen.getByLabelText('Exact source reference');
+  await screen.findByText('Matching lessons: 3 of 3');
+  await userEvent.selectOptions(source(), newest.sourceRef);
+  await userEvent.click(screen.getByLabelText('Newest match per source'));
+  const expand = () => userEvent.click(screen.getByText('Show 2 matches for this source'));
+  const back = 'Back to grouped matches';
+  await expand();
+  await clickButton('Compare approvals for the source of recent');
+  await clickButton('Back to my filters');
+  await clickButton(back);
+  expect(source()).toHaveValue(newest.sourceRef);
+  expect(screen.queryByText('another')).toBeNull();
+  await expand();
+  await userEvent.selectOptions(source(), near.sourceRef);
+  expect(screen.queryByText(back)).toBeNull();
+  await userEvent.selectOptions(source(), newest.sourceRef);
+  await userEvent.click(screen.getByLabelText('Oldest match per source'));
+  await expand();
+  await userEvent.click(screen.getByLabelText('Newest match per source'));
+  expect(screen.queryByText(back)).toBeNull();
+  await expand();
+  await clickButton('Clear all filters');
+  expect(screen.queryByText(back)).toBeNull();
+  expect(calls).toEqual([endpoint(familyId), allLessons]);
+});
 
 it('keeps the oldest matching approval per exact source, retaining the lowest ID on a tie', async () => {
   const sourceRef = newest.sourceRef;
