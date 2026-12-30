@@ -31,6 +31,8 @@ Repo: https://github.com/sunveda/familiar
 
 ## Current status (2026-12-30)
 
+- After [#232](https://github.com/sunveda/familiar/pull/232), guardians can [navigate receipt results](web-client.md#register-and-stage-a-lesson-source) by status without network reads or confirming a registration.
+
 - After [#231](https://github.com/sunveda/familiar/pull/231), a stopped [receipt check](web-client.md#register-and-stage-a-lesson-source) can resume at the first unverified reference while the visible list and original retry keys remain unchanged.
 
 - After [#230](https://github.com/sunveda/familiar/pull/230), [visible unconfirmed lessons](web-client.md#register-and-stage-a-lesson-source) support a read-only receipt check. Only individual confirmation clears a retry key.

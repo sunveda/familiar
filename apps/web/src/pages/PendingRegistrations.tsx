@@ -1,5 +1,5 @@
 import { RegistrationBreakdown } from './RegistrationBreakdown';
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useId, useLayoutEffect, useRef, useState } from 'react';
 import type { IngestJob } from '../api/ingest';
 import { useReceiptChecks } from './useReceiptChecks';
 import { useI18n } from '../i18n';
@@ -10,6 +10,9 @@ import {
   matchStatuses,
   registrationChanges,
 } from './source-history';
+
+const receiptGroups = ['receiptFound', 'receiptMissing', 'receiptUnchecked'] as const;
+type ReceiptGroup = (typeof receiptGroups)[number];
 
 const guardianGroups = ['onlyMe', 'onlyOthers', 'together'] as const;
 type PendingFilter =
@@ -51,6 +54,9 @@ export function PendingRegistrations({
   >('idle');
   const receipts = useReceiptChecks();
   const checking = receipts.snapshot?.state === 'running';
+  const lookupButtons = useRef(new Map<string, HTMLButtonElement>());
+  const receiptMenu = useRef<HTMLDivElement>(null);
+  const statusId = useId();
   const [query, setQuery] = useState('');
   const search = useRef<HTMLInputElement>(null);
   const active = useRef(false);
@@ -106,6 +112,24 @@ export function PendingRegistrations({
   const visible = term
     ? historyMatches.filter((reference) => reference.toLowerCase().includes(term))
     : historyMatches;
+  // Jump within a settled snapshot without refetching or narrowing the batch.
+  const settled = receipts.snapshot && !checking;
+  const groups: Record<ReceiptGroup, string[]> = {
+    receiptFound: [],
+    receiptMissing: [],
+    receiptUnchecked: [],
+  };
+  const next = new Map<string, string>();
+  if (settled)
+    for (const reference of visible) {
+      const list = groups[receipts.snapshot?.results.get(reference) ?? 'receiptUnchecked'];
+      const previous = list.at(-1);
+      if (previous) next.set(previous, reference);
+      list.push(reference);
+    }
+  function jump(reference: string) {
+    lookupButtons.current.get(reference)?.focus();
+  }
   return (
     <>
       <p>{t('sources.lookupHint')}</p>
@@ -235,17 +259,53 @@ export function PendingRegistrations({
               </button>
             </>
           )}
+          {settled && (
+            <div ref={receiptMenu} role="group" aria-label={t('sources.receiptNavigation')}>
+              <p>{t('sources.receiptJumpHint')}</p>
+              {receiptGroups.map(
+                (group) =>
+                  groups[group].length > 0 && (
+                    <button key={group} type="button" onClick={() => jump(groups[group][0]!)}>
+                      {t(`sources.jump.${group}`, { count: groups[group].length })}
+                    </button>
+                  ),
+              )}
+            </div>
+          )}
         </>
       )}
       <ul className="review-list">
-        {visible.map((reference) => (
+        {visible.map((reference, index) => (
           <li key={reference}>
-            {receipts.snapshot?.results.has(reference) && (
-              <p>{t(`sources.${receipts.snapshot.results.get(reference)!}`)}</p>
+            {(settled || receipts.snapshot?.results.has(reference)) && (
+              <p id={statusId + index}>
+                {t(`sources.${receipts.snapshot?.results.get(reference) ?? 'receiptUnchecked'}`)}
+              </p>
             )}
-            <button type="button" onClick={() => void findReceipt(reference)}>
+            <button
+              type="button"
+              onClick={() => void findReceipt(reference)}
+              aria-describedby={settled ? statusId + index : undefined}
+              ref={(button) => {
+                if (button) lookupButtons.current.set(reference, button);
+                else lookupButtons.current.delete(reference);
+              }}
+            >
               {t('sources.lookupPending', { reference })}
             </button>
+            {next.has(reference) && (
+              <button type="button" onClick={() => jump(next.get(reference)!)}>
+                {t('sources.nextReceiptStatus')}
+              </button>
+            )}
+            {settled && (
+              <button
+                type="button"
+                onClick={() => receiptMenu.current?.querySelector('button')?.focus()}
+              >
+                {t('sources.backToReceiptSummary')}
+              </button>
+            )}
             <button
               type="button"
               disabled={!!draft && draft !== reference}
