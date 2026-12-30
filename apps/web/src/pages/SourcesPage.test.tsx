@@ -545,6 +545,60 @@ describe('lesson sources', () => {
     expect(writes).toHaveLength(1);
   });
 
+  it('filters local retry references without sending the query or changing the draft', async () => {
+    const calls: string[] = [];
+    mount(async (url, init) => {
+      calls.push(url);
+      if (url === firstPagePath) return json({ familyId: family, jobs: [], nextCursor: null });
+      if (url === listPath && init?.method === 'POST') return json({}, 503);
+      if (url === listPath) return json({ familyId: family, jobs: [row] });
+      throw Error(url);
+    });
+    const click = async (name: string) =>
+      userEvent.click(await screen.findByRole('button', { name }));
+    const draft = await screen.findByLabelText('Source reference');
+    const other = 'library:demo/lesson-20';
+    for (const ref of [row.sourceRef, other]) {
+      fireEvent.change(draft, { target: { value: ref } });
+      await click('Register source');
+      await screen.findByRole('alert');
+      await click('Refresh');
+      await screen.findByText('No lesson sources registered.');
+    }
+    fireEvent.change(draft, { target: { value: 'library:separate' } });
+    const menu = 'Unconfirmed registrations (2)';
+    await click(menu);
+    const original = [...calls];
+    const label = 'Search unconfirmed references';
+    const search = screen.getByRole('searchbox', { name: label });
+    fireEvent.change(search, { target: { value: '  LeSSON-20  ' } });
+    expect(screen.queryByText('Check ' + row.sourceRef)).toBeNull();
+    expect(screen.getByText('Check ' + other)).toBeVisible();
+    expect(screen.getByText('Showing 1 of 2 unconfirmed references.')).toBeVisible();
+    expect(calls).toEqual(original);
+    await click('Check all unconfirmed references');
+    await screen.findByText(/Family history contains 1 of 2 references/);
+    expect(search).toHaveValue('  LeSSON-20  ');
+    const filter = screen.getByLabelText('Filter by family history');
+    await userEvent.selectOptions(filter, 'queued');
+    expect(screen.getByText(/No references match these filters/)).toBeVisible();
+    expect(screen.queryByText('Check ' + other)).toBeNull();
+    await click('Clear unconfirmed filters');
+    expect(search).toHaveFocus();
+    expect(search).toHaveValue('');
+    expect(filter).toHaveValue('all');
+    expect(screen.getByText('Showing 2 of 2 unconfirmed references.')).toBeVisible();
+    expect(screen.getByText('Check ' + row.sourceRef)).toBeVisible();
+    fireEvent.change(search, { target: { value: '.*' } });
+    expect(screen.getByText(/No references match these filters/)).toBeVisible();
+    await click(menu);
+    await click(menu);
+    expect(screen.getByLabelText(label)).toHaveValue('');
+    expect(screen.queryByLabelText('Filter by family history')).toBeNull();
+    expect(draft).toHaveValue('library:separate');
+    expect(calls).toEqual([...original, listPath]);
+  });
+
   it('checks interrupted references in one full read, rejects partial counts and keeps separate retries', async () => {
     const keys: string[] = [];
     let reads = 0;
@@ -647,7 +701,10 @@ describe('lesson sources', () => {
     expect(screen.queryByText(/Queued: 1/)).toBeNull();
     expect(screen.getAllByRole('button', { name: /^Check library:/ })).toHaveLength(2);
     expect(input).toHaveValue(draft);
-    expect(screen.queryByRole('searchbox')).toBeNull();
+    expect(screen.queryByRole('searchbox', { name: 'Source reference or job ID' })).toBeNull();
+    expect(screen.getByRole('searchbox', { name: 'Search unconfirmed references' })).toHaveValue(
+      '',
+    );
     await click(check);
     await screen.findByText(/Family history contains 1 of 2 references/);
     expect(reads).toBe(3);
@@ -963,7 +1020,9 @@ describe('lesson sources', () => {
     expect(screen.getByText('ingest_1 · Staged')).toBeVisible();
     expect(screen.queryByRole('button', { name: 'Stage source ingest_1' })).toBeNull();
     expect(screen.getByText('Queued: 1 · Staged: 1 · Failed: 0')).toBeVisible();
-    expect(screen.getByRole('searchbox')).toHaveValue('lesson');
+    expect(screen.getByRole('searchbox', { name: 'Source reference or job ID' })).toHaveValue(
+      'lesson',
+    );
     expect(screen.getByLabelText('Registered by')).toHaveValue('mine');
     expect(field).toHaveValue('library:keep-me');
     expect(reads).toBe(2);

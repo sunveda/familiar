@@ -162,6 +162,11 @@ export const en = {
   'sources.pendingUnavailable': 'Could not check the complete family history. Try checking again.',
   'sources.pendingSummary':
     'Family history contains {found} of {total} references. Matches may belong to separate requests. All registrations here remain unconfirmed.',
+  'sources.pendingSearch': 'Search unconfirmed references',
+  'sources.pendingSearchHint':
+    'Search part of a reference in this tab. A family history check still covers the full list.',
+  'sources.noPendingMatches': 'No references match these filters.',
+  'sources.clearPendingFilters': 'Clear unconfirmed filters',
   'sources.pendingFilter': 'Filter by family history',
   'sources.noHistory': 'No exact match',
   'sources.onlyMe': 'Only you',
@@ -827,6 +832,11 @@ export const ja: Record<MessageKey, string> = {
     '家族の履歴をすべて確認できませんでした。もう一度照合してください。',
   'sources.pendingSummary':
     '未確認の参照先{total}件のうち、家族の履歴に{found}件ありました。別の登録と一致することがあるため、すべて未確認のままです。',
+  'sources.pendingSearch': '未確認の参照先を検索',
+  'sources.pendingSearchHint':
+    '参照先の一部を入力して、このタブ内で検索できます。家族の履歴の確認は一覧全体が対象です。',
+  'sources.noPendingMatches': '条件に一致する参照先はありません。',
+  'sources.clearPendingFilters': '未確認の参照先の絞り込みを解除',
   'sources.pendingFilter': '家族の履歴で絞り込む',
   'sources.noHistory': '完全一致なし',
   'sources.onlyMe': '自分のみ',
