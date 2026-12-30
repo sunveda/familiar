@@ -497,6 +497,76 @@ describe('guardian review', () => {
     },
   );
 
+  it('sorts by UTC calendar days apart, then the selected timestamp and ID, on full lists only', async () => {
+    const sample = { ...job, status: 'cancelled', previewReady: false };
+    let calls = 0;
+    mount(async (url) => {
+      if (url === pendingPath) return json({ familyId: 'family', jobs: [], nextCursor: null });
+      if (url !== queuePath) throw Error(url);
+      calls++;
+      return json({
+        familyId: 'family',
+        jobs: [
+          {
+            ...sample,
+            id: 'recent',
+            createdAt: '2026-11-28T00:00:00Z',
+            updatedAt: '2026-11-28T23:59:59Z',
+          },
+          {
+            ...sample,
+            id: 'older',
+            createdAt: '2024-02-28T23:59:59Z',
+            updatedAt: '2024-03-01T00:00:00Z',
+          },
+          {
+            ...sample,
+            id: 'z',
+            createdAt: '2026-11-28T08:59:59.999999+09:00',
+            updatedAt: '2026-11-28T09:00:00+09:00',
+          },
+          {
+            ...sample,
+            id: 'a',
+            createdAt: '2026-11-27T23:59:59.999999Z',
+            updatedAt: '2026-11-28T00:00:00Z',
+          },
+          {
+            ...sample,
+            id: 'early',
+            createdAt: '2026-11-27T01:00:00Z',
+            updatedAt: '2026-11-28T01:00:00Z',
+          },
+        ],
+      });
+    });
+    const option = 'Most UTC days apart first';
+    expect(screen.queryByRole('option', { name: option })).toBeNull();
+    await userEvent.selectOptions(screen.getByLabelText('Show jobs'), 'stopped');
+    await screen.findByRole('button', { name: 'recent' });
+    await userEvent.selectOptions(
+      screen.getByLabelText('Sort by last status update'),
+      screen.getByRole('option', { name: option }),
+    );
+    const rows = () =>
+      screen
+        .getAllByRole('button', { name: /^(recent|older|z|a|early)$/ })
+        .map((el) => el.textContent);
+    expect(rows()).toEqual(['older', 'early', 'a', 'z', 'recent']);
+    expect(screen.getByText('UTC calendar day gap · 2')).toBeVisible();
+    expect(screen.getByText('UTC calendar day gap · 0')).toBeVisible();
+    await userEvent.selectOptions(screen.getByLabelText('Filter and sort by'), 'createdAt');
+    expect(rows()).toEqual(['older', 'a', 'z', 'early', 'recent']);
+    await userEvent.selectOptions(
+      screen.getByLabelText('Request and last update (UTC)'),
+      'different',
+    );
+    expect(rows()).toEqual(['older', 'a', 'z', 'early']);
+    await userEvent.selectOptions(screen.getByLabelText('Sort by request time'), 'newest');
+    expect(screen.queryByText(/UTC calendar day gap/)).toBeNull();
+    expect(calls).toBe(1);
+  });
+
   it('filters by UTC day change before comparing dates, without filtering individual pages', async () => {
     const sample = { ...job, status: 'cancelled', previewReady: false };
     let calls = 0;
