@@ -465,6 +465,11 @@ function Catalog({
         (!requireTwo || (matchedCounts.get(lesson.sourceRef) ?? 0) >= 2) &&
         (grouping === 'all' || chosen.get(lesson.sourceRef) === lesson),
     );
+    if (grouping !== 'all' && search?.mostMatchesFirst) {
+      matches.sort(
+        (a, b) => (matchedCounts.get(b.sourceRef) ?? 0) - (matchedCounts.get(a.sourceRef) ?? 0),
+      );
+    }
   }
   function expandMatches(source: string) {
     const total = matchedCounts.get(source);
@@ -828,7 +833,7 @@ function Catalog({
                 type="radio"
                 name="approval-view"
                 checked={grouping === 'all'}
-                onChange={() => updateSearch({ groupBySource: 'all' })}
+                onChange={() => updateSearch({ groupBySource: 'all', mostMatchesFirst: false })}
               />
               {t('approved.allMatches')}
             </label>
@@ -853,6 +858,15 @@ function Catalog({
               {t('approved.oldestMatch')}
             </label>
           </fieldset>
+          {grouping !== 'all' && (
+            <button
+              type="button"
+              aria-pressed={!!search.mostMatchesFirst}
+              onClick={() => updateSearch({ mostMatchesFirst: !search.mostMatchesFirst })}
+            >
+              {t('approved.mostMatchesFirst')}
+            </button>
+          )}
           <DateFields
             kind="approved"
             dates={search}
@@ -876,6 +890,7 @@ function Catalog({
                   exactSource: '',
                   repeatedOnly: false,
                   requireTwoMatches: false,
+                  mostMatchesFirst: false,
                   groupBySource: 'all',
                 });
                 if (page?.additionsOnly)

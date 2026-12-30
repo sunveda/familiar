@@ -1070,6 +1070,58 @@ it.each(['Oldest', 'Newest'])(
   },
 );
 
+it.each(['Newest', 'Oldest'])(
+  'orders %s groups by filtered matches and retains catalog order for ties',
+  async (mode) => {
+    const same = { ...earlier, sourceRef: newest.sourceRef };
+    const second = { ...same, jobId: 'second' };
+    const near = { ...newest, jobId: 'another', sourceRef: 'library:Math' };
+    const calls: string[] = [];
+    mount(async (url) => {
+      calls.push(url);
+      return url === allLessons
+        ? catalog([near, newest, same, second])
+        : response(familyId, [near]);
+    });
+    await clickButton('Approved lessons');
+    await clickButton('Search all approved lessons');
+    await screen.findByText('Matching lessons: 4 of 4');
+    const sort = 'Most matching approvals first';
+    const rows = () =>
+      screen
+        .getAllByRole('row')
+        .slice(1)
+        .map(
+          (row) =>
+            within(row).getByRole('button', { name: /^View review decision for / }).textContent,
+        );
+    const chosen = mode === 'Newest' ? 'recent' : 'older';
+    expect(screen.queryByText(sort)).toBeNull();
+    await userEvent.click(screen.getByLabelText(mode + ' match per source'));
+    expect(rows()).toEqual(['another', chosen]);
+    await clickButton(sort);
+    expect(rows()).toEqual([chosen, 'another']);
+    await userEvent.click(screen.getByText('Show 3 matches for this source'));
+    expect(screen.queryByText(sort)).toBeNull();
+    expect(rows()).toEqual(['recent', 'older', 'second']);
+    await clickButton('Back to grouped matches');
+    expect(screen.getByText(sort)).toHaveAttribute('aria-pressed', 'true');
+    expect(rows()).toEqual([chosen, 'another']);
+    const from = screen.getByLabelText('Approved from (UTC)');
+    fireEvent.change(from, { target: { value: '2026-11-30' } });
+    expect(rows()).toEqual(['another', 'recent']);
+    fireEvent.change(from, { target: { value: '' } });
+    expect(rows()).toEqual([chosen, 'another']);
+    await clickButton(sort);
+    expect(rows()).toEqual(['another', chosen]);
+    await clickButton(sort);
+    await clickButton('Clear all filters');
+    await userEvent.click(screen.getByLabelText(mode + ' match per source'));
+    expect(screen.getByText(sort)).toHaveAttribute('aria-pressed', 'false');
+    expect(calls).toEqual([endpoint(familyId), allLessons]);
+  },
+);
+
 it('can require two current matches per source before grouping or expansion', async () => {
   const same = { ...earlier, sourceRef: newest.sourceRef };
   const twin = { ...same, jobId: 'twin' };
