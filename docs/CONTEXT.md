@@ -31,6 +31,8 @@ Repo: https://github.com/sunveda/familiar
 
 ## Current status (2026-12-30)
 
+- After [#245](https://github.com/sunveda/familiar/pull/245), [job activity](web-client.md#inspect-recorded-job-activity) identifies the first differing position after refresh. Shorter histories and duplicate IDs get separate messages. Comparison uses the loaded records only.
+
 - After [#244](https://github.com/sunveda/familiar/pull/244), the [family progress check](web-client.md#check-family-review-progress) keeps keyboard focus during a read. Repeated activation waits for the current read to finish. No change to visibility or clearing behavior.
 
 - After [#243](https://github.com/sunveda/familiar/pull/243), [job activity](web-client.md#inspect-recorded-job-activity) lets guardians reach the first added entry and return to the refresh control by keyboard. Navigation stays within the loaded records.

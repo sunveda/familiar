@@ -555,6 +555,13 @@ export const en = {
   'activity.retry': 'Retry activity',
   'activity.refresh': 'Refresh activity',
   'activity.unchanged': 'No changes since the last activity check.',
+  'activity.firstDifference':
+    'First difference at position {position}. Previous count {previous}. Current count {current}.',
+  'activity.shorter':
+    'The list now ends earlier. Previous count {previous}. Current count {current}.',
+  'activity.duplicate': 'Repeated event IDs prevent identifying new entries.',
+  'activity.jumpDifference': 'Go to first difference ({position} of {total})',
+  'activity.difference': 'First difference',
   'activity.revised': 'The activity list changed. Review the full history.',
   'activity.appended': 'Records added since the last check: {count}',
   'activity.added': 'Added since last check',
@@ -1273,6 +1280,13 @@ export const ja: Record<MessageKey, string> = {
   'activity.retry': '履歴を再取得',
   'activity.refresh': '履歴を更新',
   'activity.unchanged': '前回の確認から履歴に変更はありません。',
+  'activity.firstDifference':
+    '最初の違いは{position}件目です。前回は{previous}件、今回は{current}件です。',
+  'activity.shorter':
+    '今回は途中で履歴が終わっています。前回は{previous}件、今回は{current}件です。',
+  'activity.duplicate': '記録IDが重複しているため、追加の記録を特定できません。',
+  'activity.jumpDifference': '最初の違いへ（全{total}件中{position}件目）',
+  'activity.difference': '最初の違い',
   'activity.revised': '履歴が変わりました。全件を確認してください。',
   'activity.appended': '前回の確認から追加された記録は{count}件です。',
   'activity.added': '前回の確認後に追加',

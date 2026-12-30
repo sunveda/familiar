@@ -1678,6 +1678,8 @@ describe('recorded job activity', () => {
         receipt([audit, added]),
         receipt([audit, revised]),
         receipt([revised, audit]),
+        receipt([revised]),
+        receipt([]),
         receipt([audit]),
         receipt([audit, audit]),
         json({ error: 'not_found' }, 404),
@@ -1736,11 +1738,39 @@ describe('recorded job activity', () => {
       await area.findByText(ja ? /変更はありません/ : /No changes since/);
       expect(area.queryByText(newRow)).toBeNull();
       expect(area.queryByRole('button', { name: jump })).toBeNull();
-      for (let i = 0; i < 4; i++) {
+      const revisedJump = ja ? /最初の違いへ/ : /Go to first difference/;
+      for (const position of [2, 1]) {
         await userEvent.click(refresh);
-        await area.findByText(changed);
+        const message = await area.findByText(changed);
+        expect(message).toHaveTextContent(
+          ja ? '最初の違いは' + position + '件目です' : 'First difference at position ' + position,
+        );
         expect(area.queryByText(newRow)).toBeNull();
+        const before = calls.length;
+        await userEvent.click(area.getByRole('button', { name: revisedJump }));
+        const row = area.getAllByRole('listitem')[position - 1]!;
+        expect(row).toHaveFocus();
+        expect(row).toHaveTextContent('second');
+        await userEvent.tab();
+        await userEvent.keyboard('{Enter}');
+        expect(refresh).toHaveFocus();
+        expect(calls).toHaveLength(before);
       }
+      for (const count of [1, 0]) {
+        await userEvent.click(refresh);
+        const shorter = await area.findByText(ja ? /途中で履歴/ : /ends earlier/);
+        expect(shorter).toHaveTextContent(
+          ja ? '今回は' + count + '件です' : 'Current count ' + count,
+        );
+        expect(area.queryByRole('button', { name: revisedJump })).toBeNull();
+        expect(area.queryAllByRole('listitem')).toHaveLength(count);
+      }
+      await userEvent.click(refresh);
+      await area.findByText(newRow);
+      await userEvent.click(refresh);
+      await area.findByText(ja ? /記録IDが重複/ : /Repeated event IDs/);
+      expect(area.queryByText(newRow)).toBeNull();
+      expect(area.queryByRole('button', { name: revisedJump })).toBeNull();
       await userEvent.click(refresh);
       await area.findByRole('alert');
       expect(area.queryAllByRole('listitem')).toHaveLength(0);
@@ -1754,7 +1784,7 @@ describe('recorded job activity', () => {
       await userEvent.click(show);
       expect(await area.findAllByRole('listitem')).toHaveLength(1);
       expect(area.queryByText(changed)).toBeNull();
-      expect(calls.slice(previous)).toEqual(Array(11).fill('GET ' + activityPath));
+      expect(calls.slice(previous)).toEqual(Array(13).fill('GET ' + activityPath));
     },
   );
   it('loads historical activity on demand, tolerates an unavailable endpoint and retries only the activity read', async () => {
