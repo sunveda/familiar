@@ -616,30 +616,58 @@ function Queue({
       </button>
     );
   }
-  function includeOtherDay(job: GuardianJobView) {
-    const index = differences.get(job.id);
-    if (!index) return null;
+  function widen(boundary: keyof DateRange, day: string, index?: number) {
+    returningJob.current = null;
+    if (index) widenedJob.current = document.getElementById(dateJump + '-' + index);
+    else dateChoice.current?.focus();
+    // Keep one return point even after extending both ends from different lists.
+    setOriginalDates(originalDates ?? dates);
+    setDates((current) => ({ ...current, [boundary]: day }));
+  }
+  const outsideDays = new Map<string, { day: string; boundary: keyof DateRange }>();
+  const earlier = new Set<string>();
+  const later = new Set<string>();
+  for (const job of visible ?? []) {
+    if (!differences.has(job.id)) continue;
     const position = range.position(job.id, job[otherField]);
-    if (position !== 'before' && position !== 'after') return null;
+    if (position !== 'before' && position !== 'after') continue;
     const day = recordedUtcDay(job[otherField]);
     // Offsets can put a valid local timestamp outside the date picker's year range.
-    if (!/^\d{4}-/.test(day) || day.startsWith('0000-')) return null;
+    if (!/^\d{4}-/.test(day) || day.startsWith('0000-')) continue;
+    const before = position === 'before';
+    outsideDays.set(job.id, { day, boundary: before ? 'from' : 'through' });
+    (before ? earlier : later).add(day);
+  }
+  function includeOtherDay(job: GuardianJobView) {
+    const missing = outsideDays.get(job.id);
+    if (!missing) return null;
+    const { boundary, day } = missing;
     const label = t(useUpdated ? 'review.includeRequest' : 'review.includeUpdate', { day });
     return (
       <button
         type="button"
         aria-label={label + ' · ' + job.id}
-        onClick={() => {
-          returningJob.current = null;
-          widenedJob.current = document.getElementById(dateJump + '-' + index);
-          // Keep one return point even after extending both ends from different lists.
-          setOriginalDates(originalDates ?? dates);
-          setDates((current) =>
-            position === 'before' ? { ...current, from: day } : { ...current, through: day },
-          );
-        }}
+        onClick={() => widen(boundary, day, differences.get(job.id))}
       >
         {label}
+      </button>
+    );
+  }
+  function includeDays(boundary: keyof DateRange) {
+    const start = boundary === 'from';
+    const days = start ? earlier : later;
+    if (days.size < 2) return null;
+    const day = [...days].reduce((a, b) => (start ? (a < b ? a : b) : a > b ? a : b));
+    const key = start
+      ? useUpdated
+        ? 'review.earlierRequests'
+        : 'review.earlierUpdates'
+      : useUpdated
+        ? 'review.laterRequests'
+        : 'review.laterUpdates';
+    return (
+      <button type="button" onClick={() => widen(boundary, day)}>
+        {t(key, { day, count: days.size })}
       </button>
     );
   }
@@ -666,6 +694,8 @@ function Queue({
           >
             {t(useUpdated ? 'review.byRequest' : 'review.byUpdate')}
           </button>
+          {includeDays('from')}
+          {includeDays('through')}
           {differences.size > 0 && (
             <button
               id={dateJump}
