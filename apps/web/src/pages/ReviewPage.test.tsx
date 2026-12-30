@@ -613,18 +613,20 @@ describe('guardian review', () => {
     const name = 'Include 2 earlier request days · UTC start 2026-11-23';
     const expand = () => screen.getByRole('button', { name });
     expect(expand()).toHaveAccessibleDescription(
-      'After expanding · Requested 4 · Updated 3 · In both lists 3',
+      'After expanding · Requested 4 · Updated 3 · In both lists 3 · Distinct jobs 4',
     );
     expect(screen.queryByRole('button', { name: 'middle' })).toBeNull();
     const filter = screen.getByRole('searchbox');
     await userEvent.type(filter, 'keep-');
     expect(expand()).toHaveAccessibleDescription(
-      'After expanding · Requested 2 · Updated 2 · In both lists 2',
+      'After expanding · Requested 2 · Updated 2 · In both lists 2 · Distinct jobs 2',
     );
     await userEvent.clear(filter);
     await userEvent.click(expand());
     expect(
-      screen.getByText('In this UTC range · Requested 4 · Updated 3 · In both lists 3'),
+      screen.getByText(
+        'In this UTC range · Requested 4 · Updated 3 · In both lists 3 · Distinct jobs 4',
+      ),
     ).toBeVisible();
     expect(screen.getByRole('button', { name: 'middle' })).toBeVisible();
     expect(screen.queryByText(/After expanding/)).toBeNull();
@@ -663,7 +665,7 @@ describe('guardian review', () => {
     const button = (name: string) => screen.getByRole('button', { name });
     const both = 'Expand both UTC dates · 2026-11-26 – 2026-11-30';
     expect(button(both)).toHaveAccessibleDescription(
-      'After expanding · Requested 5 · Updated 5 · In both lists 5',
+      'After expanding · Requested 5 · Updated 5 · In both lists 5 · Distinct jobs 5',
     );
     button(both).focus();
     await userEvent.keyboard('{Enter}');
@@ -680,7 +682,7 @@ describe('guardian review', () => {
     const earlier = 'Include 2 earlier request days · UTC start 2026-11-26';
     button(earlier).focus();
     expect(button(earlier)).toHaveAccessibleDescription(
-      'After expanding · Requested 5 · Updated 3 · In both lists 3',
+      'After expanding · Requested 5 · Updated 3 · In both lists 3 · Distinct jobs 5',
     );
     await userEvent.keyboard('{Enter}');
     expect(screen.getByLabelText('Filter and sort by')).toHaveFocus();
@@ -692,7 +694,7 @@ describe('guardian review', () => {
     expect(screen.queryByRole('button', { name: /Expand both UTC dates/ })).toBeNull();
     const later = button('Include 2 later update days · UTC end 2026-11-30');
     expect(later).toHaveAccessibleDescription(
-      'After expanding · Requested 5 · Updated 5 · In both lists 5',
+      'After expanding · Requested 5 · Updated 5 · In both lists 5 · Distinct jobs 5',
     );
     await userEvent.click(later);
     expect(screen.getByLabelText('Requested from (UTC)')).toHaveValue('2026-11-26');
@@ -701,12 +703,14 @@ describe('guardian review', () => {
     expect(screen.queryByRole('button', { name: 'excluded' })).toBeNull();
     const restore = button('Restore original UTC dates · 2026-11-28 – 2026-11-28');
     expect(restore).toHaveAccessibleDescription(
-      'After restoring · Requested 2 · Updated 3 · In both lists 0',
+      'After restoring · Requested 2 · Updated 3 · In both lists 0 · Distinct jobs 5',
     );
     await userEvent.click(restore);
     expect(screen.queryByText(/After restoring/)).toBeNull();
     expect(
-      screen.getByText('In this UTC range · Requested 2 · Updated 3 · In both lists 0'),
+      screen.getByText(
+        'In this UTC range · Requested 2 · Updated 3 · In both lists 0 · Distinct jobs 5',
+      ),
     ).toBeVisible();
     expect(screen.getByLabelText('Requested from (UTC)')).toHaveValue('2026-11-28');
     expect(screen.getByLabelText('Requested through (UTC)')).toHaveValue('2026-11-28');
@@ -738,16 +742,16 @@ describe('guardian review', () => {
     await widen();
     expect(restore()).toHaveTextContent('Restore original UTC start · 2026-11-28');
     expect(restore()).toHaveAccessibleDescription(
-      'After restoring · Requested 0 · Updated 1 · In both lists 0',
+      'After restoring · Requested 0 · Updated 1 · In both lists 0 · Distinct jobs 1',
     );
     const search = screen.getByRole('searchbox');
     await userEvent.type(search, 'missing');
     expect(restore()).toHaveAccessibleDescription(
-      'After restoring · Requested 0 · Updated 0 · In both lists 0',
+      'After restoring · Requested 0 · Updated 0 · In both lists 0 · Distinct jobs 0',
     );
     await userEvent.clear(search);
     expect(restore()).toHaveAccessibleDescription(
-      'After restoring · Requested 0 · Updated 1 · In both lists 0',
+      'After restoring · Requested 0 · Updated 1 · In both lists 0 · Distinct jobs 1',
     );
     await userEvent.click(restore()!);
     expect(start).toHaveValue('2026-11-28');
@@ -794,12 +798,12 @@ describe('guardian review', () => {
     expect(preview).toHaveFocus();
     expect(preview).toHaveAttribute('aria-expanded', 'true');
     expect(button(extend)).toHaveAccessibleDescription(
-      'After expanding · Requested 2 · Updated 1 · In both lists 1',
+      'After expanding · Requested 2 · Updated 1 · In both lists 1 · Distinct jobs 2',
     );
     expect(screen.getByLabelText('Updated from (UTC)')).toHaveValue('2026-11-28');
     await userEvent.type(screen.getByRole('searchbox'), 'early');
     expect(button(extend)).toHaveAccessibleDescription(
-      'After expanding · Requested 1 · Updated 1 · In both lists 1',
+      'After expanding · Requested 1 · Updated 1 · In both lists 1 · Distinct jobs 1',
     );
     await userEvent.clear(screen.getByRole('searchbox'));
     await userEvent.click(preview);
@@ -814,7 +818,7 @@ describe('guardian review', () => {
     const later = button('Include update day (UTC) · 2026-11-29 · late');
     await userEvent.click(button('Preview counts · 2026-11-29 · late'));
     expect(later).toHaveAccessibleDescription(
-      'After expanding · Requested 2 · Updated 2 · In both lists 2',
+      'After expanding · Requested 2 · Updated 2 · In both lists 2 · Distinct jobs 2',
     );
     await userEvent.click(later);
     expect(screen.queryByRole('button', { name: /Preview counts/ })).toBeNull();
@@ -875,10 +879,13 @@ describe('guardian review', () => {
       fireEvent.change(screen.getByLabelText(label), { target: { value } });
     change('Updated from (UTC)', '2026-11-28');
     expect(
-      screen.getByText('In this UTC range · Requested 2 · Updated 3 · In both lists 2'),
+      screen.getByText(
+        'In this UTC range · Requested 2 · Updated 3 · In both lists 2 · Distinct jobs 3',
+      ),
     ).toBeVisible();
     change('Updated through (UTC)', '2026-11-28');
-    const summary = 'In this UTC range · Requested 2 · Updated 2 · In both lists 1';
+    const summary =
+      'In this UTC range · Requested 2 · Updated 2 · In both lists 1 · Distinct jobs 3';
     expect(screen.getByText(summary)).toBeVisible();
     const row = (name: string) => within(screen.getByRole('button', { name }).closest('li')!);
     expect(row('shared').getByText('In both lists')).toBeVisible();
@@ -4154,7 +4161,8 @@ describe('past approvals against the full catalog', () => {
     fireEvent.change(screen.getByLabelText('Updated from (UTC)'), {
       target: { value: '2026-11-28' },
     });
-    const summary = 'In this UTC range · Requested 0 · Updated 1 · In both lists 0';
+    const summary =
+      'In this UTC range · Requested 0 · Updated 1 · In both lists 0 · Distinct jobs 1';
     // The listed approval itself fits both dates, but its absent counterpart does not.
     const reason =
       'Both dates fit. By request time, this source has no matching approval in the other catalog group.';
