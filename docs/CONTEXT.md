@@ -31,6 +31,8 @@ Repo: https://github.com/sunveda/familiar
 
 ## Current status (2026-12-30)
 
+- After [#275](https://github.com/sunveda/familiar/pull/275), guardians can [preview one job’s date change](web-client.md#find-jobs-for-one-source-or-enrollment) on demand. Opening a preview keeps the dates and selection in place and uses the loaded history.
+
 - After [#274](https://github.com/sunveda/familiar/pull/274), guardians can [preview restored date results](web-client.md#find-jobs-for-one-source-or-enrollment) using the current filters. Counts update after a search change without another read.
 
 - After [#273](https://github.com/sunveda/familiar/pull/273), guardians can [preview both list counts](web-client.md#find-jobs-for-one-source-or-enrollment) before expanding the UTC range. The preview uses the loaded jobs, active filters and catalog groups.

@@ -69,6 +69,51 @@ function historyJobs(jobs: GuardianJobView[], view: 'decided' | 'stopped') {
   );
 }
 
+// Only project a range when requested. Computing both filtered lists for
+// every row on initial render would make long histories expensive.
+function JobDayAction({
+  jobId,
+  day,
+  label,
+  preview,
+  include,
+}: {
+  jobId: string;
+  day: string;
+  label: string;
+  preview: () => string | undefined;
+  include: () => void;
+}) {
+  const { t } = useI18n();
+  const [open, setOpen] = useState(false);
+  const description = useId();
+  const counts = open ? preview() : undefined;
+  return (
+    <span className="review-date-preview">
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-controls={description}
+        aria-label={[t('review.previewDay'), day, jobId].join(' · ')}
+        onClick={() => setOpen(!open)}
+      >
+        {t('review.previewDay')}
+      </button>
+      <small id={description} aria-live="polite" hidden={!counts}>
+        {counts}
+      </small>
+      <button
+        type="button"
+        aria-label={label + ' · ' + jobId}
+        aria-describedby={counts ? description : undefined}
+        onClick={include}
+      >
+        {label}
+      </button>
+    </span>
+  );
+}
+
 function Queue({
   client,
   initialJob,
@@ -644,13 +689,17 @@ function Queue({
     const { boundary, day } = missing;
     const label = t(useUpdated ? 'review.includeRequest' : 'review.includeUpdate', { day });
     return (
-      <button
-        type="button"
-        aria-label={label + ' · ' + job.id}
-        onClick={() => widen(boundary, day, differences.get(job.id))}
-      >
-        {label}
-      </button>
+      <JobDayAction
+        key={boundary + day}
+        jobId={job.id}
+        day={day}
+        label={label}
+        preview={() => {
+          const counts = projectedCounts({ ...dates, [boundary]: day });
+          return counts ? t('review.expandedCounts', counts) : undefined;
+        }}
+        include={() => widen(boundary, day, differences.get(job.id))}
+      />
     );
   }
   function projectedCounts(target: DateRange) {

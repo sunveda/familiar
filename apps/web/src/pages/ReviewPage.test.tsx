@@ -744,6 +744,24 @@ describe('guardian review', () => {
     for (const field of ['Updated from (UTC)', 'Updated through (UTC)'])
       fireEvent.change(screen.getByLabelText(field), { target: { value: '2026-11-28' } });
     const extend = 'Include request day (UTC) · 2026-11-27 · early';
+    const preview = button('Preview counts · 2026-11-27 · early');
+    expect(preview).toHaveAttribute('aria-expanded', 'false');
+    expect(button(extend)).not.toHaveAttribute('aria-describedby');
+    preview.focus();
+    await userEvent.keyboard('{Enter}');
+    expect(preview).toHaveFocus();
+    expect(preview).toHaveAttribute('aria-expanded', 'true');
+    expect(button(extend)).toHaveAccessibleDescription(
+      'After expanding · Requested 2 · Updated 1 · In both lists 1',
+    );
+    expect(screen.getByLabelText('Updated from (UTC)')).toHaveValue('2026-11-28');
+    await userEvent.type(screen.getByRole('searchbox'), 'early');
+    expect(button(extend)).toHaveAccessibleDescription(
+      'After expanding · Requested 1 · Updated 1 · In both lists 1',
+    );
+    await userEvent.clear(screen.getByRole('searchbox'));
+    await userEvent.click(preview);
+    expect(button(extend)).not.toHaveAttribute('aria-describedby');
     button(extend).focus();
     await userEvent.keyboard('{Enter}');
     expect(button('early')).toHaveFocus();
@@ -751,7 +769,13 @@ describe('guardian review', () => {
     expect(screen.getByLabelText('Updated through (UTC)')).toHaveValue('2026-11-28');
     expect(screen.queryByRole('button', { name: extend })).toBeNull();
     await userEvent.click(button('Show jobs by request time'));
-    await userEvent.click(button('Include update day (UTC) · 2026-11-29 · late'));
+    const later = button('Include update day (UTC) · 2026-11-29 · late');
+    await userEvent.click(button('Preview counts · 2026-11-29 · late'));
+    expect(later).toHaveAccessibleDescription(
+      'After expanding · Requested 2 · Updated 2 · In both lists 2',
+    );
+    await userEvent.click(later);
+    expect(screen.queryByRole('button', { name: /Preview counts/ })).toBeNull();
     expect(button('late')).toHaveFocus();
     expect(screen.getByLabelText('Requested from (UTC)')).toHaveValue('2026-11-27');
     expect(screen.getByLabelText('Requested through (UTC)')).toHaveValue('2026-11-29');
