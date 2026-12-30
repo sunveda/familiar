@@ -497,6 +497,66 @@ describe('guardian review', () => {
     },
   );
 
+  it('distinguishes equal date counts with different jobs after reason and requester filters', async () => {
+    const sample = {
+      ...job,
+      status: 'cancelled',
+      previewReady: false,
+      errorCode: 'consent_revoked',
+    };
+    const before = '2026-11-27T23:59:59Z';
+    const after = '2026-11-29T09:00:00+09:00';
+    let calls = 0;
+    mount(async (url) => {
+      if (url === pendingPath) return json({ familyId: 'family', jobs: [], nextCursor: null });
+      if (url !== queuePath) throw Error(url);
+      calls++;
+      return json({
+        familyId: 'family',
+        jobs: [
+          { ...sample, id: 'request-only', updatedAt: after },
+          { ...sample, id: 'update-only', createdAt: before },
+          { ...sample, id: 'shared' },
+          { ...sample, id: 'other-parent', requestedByGuardianId: 'other' },
+          { ...sample, id: 'other-reason', errorCode: 'enrollment_revoked' },
+        ],
+      });
+    });
+    const choose = (name: string, value: string) =>
+      userEvent.selectOptions(screen.getByLabelText(name), value);
+    await choose('Show jobs', 'stopped');
+    await screen.findByRole('button', { name: 'shared' });
+    await choose('Conversion outcome', 'cancelled');
+    await choose('Filter cancellations by reason', 'consent_revoked');
+    await choose('Exact requesting guardian ID', 'guardian');
+    expect(screen.queryByText(/In this UTC range/)).toBeNull();
+    const change = (label: string, value: string) =>
+      fireEvent.change(screen.getByLabelText(label), { target: { value } });
+    change('Updated from (UTC)', '2026-11-28');
+    expect(
+      screen.getByText('In this UTC range · Requested 2 · Updated 3 · In both lists 2'),
+    ).toBeVisible();
+    change('Updated through (UTC)', '2026-11-28');
+    const summary = 'In this UTC range · Requested 2 · Updated 2 · In both lists 1';
+    expect(screen.getByText(summary)).toBeVisible();
+    expect(screen.getByRole('button', { name: 'update-only' })).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'request-only' })).toBeNull();
+    const switchDates = screen.getByRole('button', { name: 'Show jobs by request time' });
+    switchDates.focus();
+    await userEvent.keyboard('{Enter}');
+    expect(screen.getByRole('button', { name: 'Show jobs by status update' })).toHaveFocus();
+    expect(screen.getByText(summary)).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'update-only' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'request-only' })).toBeVisible();
+    expect(screen.getByLabelText('Requested from (UTC)')).toHaveValue('2026-11-28');
+    change('Requested through (UTC)', '2026-11-27');
+    expect(screen.queryByText(/In this UTC range/)).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Show jobs by status update' })).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Clear all filters' }));
+    expect(screen.queryByText(/In this UTC range/)).toBeNull();
+    expect(calls).toBe(1);
+  });
+
   it('reloads both histories for an exact pair, retaining dates and requester but clearing decision-specific filters', async () => {
     const stop = {
       ...job,
@@ -3696,6 +3756,28 @@ describe('past approvals against the full catalog', () => {
   const select = (mode: string) =>
     userEvent.selectOptions(screen.getByLabelText('Review decision'), mode);
   const button = (name: string) => screen.findByRole('button', { name });
+  it('rechecks which catalog groups share a source for each date field', async () => {
+    const missing = { ...approved, id: 'not-in-catalog', createdAt: '2026-11-27T00:00:00Z' };
+    const calls = await history(async () => catalog([lesson]), undefined, [
+      approved,
+      missing,
+      rejected,
+    ]);
+    await select('listed');
+    await userEvent.click(await screen.findByRole('checkbox', { name: /Only sources with both/ }));
+    fireEvent.change(screen.getByLabelText('Updated from (UTC)'), {
+      target: { value: '2026-11-28' },
+    });
+    const summary = 'In this UTC range · Requested 0 · Updated 1 · In both lists 0';
+    expect(screen.getByText(summary)).toBeVisible();
+    await userEvent.click(screen.getByRole('button', { name: 'Show jobs by request time' }));
+    expect(screen.queryByRole('button', { name: approved.id })).toBeNull();
+    expect(screen.getByText(summary)).toBeVisible();
+    await userEvent.click(screen.getByRole('button', { name: 'Show jobs by status update' }));
+    expect(await button(approved.id)).toBeVisible();
+    expect(calls).toHaveLength(3);
+  });
+
   it('matches exact source references on both sides after requester and search filters', async () => {
     const missing = { ...approved, id: 'elsewhere', requestedByGuardianId: 'other' };
     const similar = { ...missing, id: 'similar', sourceRef: 'library:Sample' };
