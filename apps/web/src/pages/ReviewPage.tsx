@@ -209,12 +209,12 @@ function Queue({
   const search = useRef<HTMLInputElement>(null);
   const dateJump = useId();
   const jumpAfterSwitch = useRef(false);
-  const widenedJob = useRef<HTMLElement | null>(null);
+  const refocusJob = useRef<HTMLElement | null>(null);
   useLayoutEffect(() => {
-    // The keyed job stays in the list but loses its difference anchor when both dates fit.
-    widenedJob.current?.focus();
-    widenedJob.current = null;
-  }, [dates]);
+    // The keyed button survives even when its position or difference label changes.
+    refocusJob.current?.focus();
+    refocusJob.current = null;
+  }, [dates, dateBasis]);
   useLayoutEffect(() => {
     if (!jumpAfterSwitch.current) return;
     jumpAfterSwitch.current = false;
@@ -613,6 +613,7 @@ function Queue({
     return other ? new Set(other.map((job) => job.id)) : null;
   }
   const otherIds = otherDateResults();
+  const findJob = t(useUpdated ? 'review.findRequest' : 'review.findUpdate');
   // Number only the differences in the current display order. Use local
   // positions for focus targets so job IDs never become DOM selectors.
   const differences = new Map<string, number>();
@@ -663,7 +664,7 @@ function Queue({
   }
   function widen(boundary: keyof DateRange, day: string, index?: number) {
     returningJob.current = null;
-    if (index) widenedJob.current = document.getElementById(dateJump + '-' + index);
+    if (index) refocusJob.current = document.getElementById(dateJump + '-' + index);
     else dateChoice.current?.focus();
     // Keep one return point even after extending both ends from different lists.
     setOriginalDates(originalDates ?? dates);
@@ -1170,11 +1171,17 @@ function Queue({
         <p role="status">{t(emptyLabel())}</p>
       ) : (
         <ul className="review-list">
-          {visible.map((job) => (
+          {visible.map((job, index) => (
             <li key={job.id}>
               <button
                 type="button"
-                id={differences.has(job.id) ? dateJump + '-' + differences.get(job.id) : undefined}
+                id={
+                  differences.has(job.id)
+                    ? dateJump + '-' + differences.get(job.id)
+                    : otherIds
+                      ? dateJump + '-shared-' + index
+                      : undefined
+                }
                 aria-describedby={
                   differences.has(job.id)
                     ? dateJump + '-label-' + differences.get(job.id)
@@ -1222,6 +1229,19 @@ function Queue({
               <span>
                 {t('review.enrollment')} · {job.targetEnrollmentId ?? '—'}
               </span>
+              {otherIds?.has(job.id) && (
+                <button
+                  type="button"
+                  aria-label={findJob + ' · ' + job.id}
+                  onClick={() => {
+                    returningJob.current = null;
+                    refocusJob.current = document.getElementById(dateJump + '-shared-' + index);
+                    setDateBasis(otherField);
+                  }}
+                >
+                  {findJob}
+                </button>
+              )}
               {differenceLink(job.id)}
               {includeOtherDay(job)}
               {sourceMatches(job)}
