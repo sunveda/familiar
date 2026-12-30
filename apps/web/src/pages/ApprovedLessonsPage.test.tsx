@@ -1487,6 +1487,7 @@ it('compares the current decisions on demand without revealing identifiers or re
     comparisonDecision(lesson, lesson === newest ? {} : changes),
   );
   await screen.findByText('Same enrollment · Requested by the same guardian');
+  expect(screen.getByText('You requested neither conversion.')).toBeVisible();
   changes = { targetEnrollmentId: 'private-other', requestedByGuardianId: 'private-second' };
   await clickButton('Check both again');
   await screen.findByText('Different enrollments · Requested by different guardians');
@@ -1498,6 +1499,7 @@ it('compares the current decisions on demand without revealing identifiers or re
   );
   hide(true);
   expect(screen.queryByText(/Different enrollments/)).toBeNull();
+  expect(screen.queryByText(/You requested neither/)).toBeNull();
   hide(false);
   await screen.findByText('Compare enrollment and requester');
   expect(calls).toHaveLength(7);
@@ -1515,7 +1517,7 @@ it.each([
   await openPair(async (lesson) => comparisonDecision(lesson, lesson === newest ? change : {}));
   await screen.findByText(/Could not verify both approvals/);
   expect(document.body.textContent).not.toMatch(
-    /private-|Same enrollment|Requested by the same guardian/,
+    /private-|Same enrollment|Requested by the same guardian|You requested|Go to my request/,
   );
 });
 
@@ -1697,4 +1699,31 @@ it('ignores a late listing response after leaving the tab', async () => {
   await act(async () => finish());
   expect(screen.queryByText(/approved catalog at the last check/)).toBeNull();
   expect(screen.getByText('Hide lesson recent')).toBeVisible();
+});
+
+it('identifies my side of a verified pair and moves focus without reading or changing a lesson', async () => {
+  let mine = ['older'];
+  const calls = await openPair(async (lesson) =>
+    comparisonDecision(lesson, {
+      requestedByGuardianId: mine.includes(lesson.jobId) ? guardianId : 'private-other',
+    }),
+  );
+  await screen.findByText('You requested the conversion for job older.');
+  await clickButton('Go to my request');
+  expect(screen.getByRole('button', { name: 'View review decision for older' })).toHaveFocus();
+  expect(calls).toHaveLength(4);
+  mine = ['recent'];
+  await clickButton('Check both again');
+  await screen.findByText('You requested the conversion for job recent.');
+  await userEvent.selectOptions(screen.getByLabelText('Language'), 'ja');
+  expect(screen.getByText('あなたが依頼したのはジョブ recent の変換です。')).toBeVisible();
+  await clickButton('自分の依頼へ移動');
+  expect(screen.getByRole('button', { name: 'ジョブ recent のレビュー結果を表示' })).toHaveFocus();
+  mine = ['recent', 'older'];
+  await clickButton('2件を再確認');
+  await screen.findByText('どちらの変換もあなたが依頼しました。');
+  expect(screen.queryByText('自分の依頼へ移動')).toBeNull();
+  expect(document.body.textContent).not.toContain('private-');
+  expect(calls).toHaveLength(8);
+  expect(calls.every((call) => call.startsWith('GET '))).toBe(true);
 });
