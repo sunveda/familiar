@@ -1071,6 +1071,61 @@ it.each(['Oldest', 'Newest'])(
 );
 
 it.each(['Newest', 'Oldest'])(
+  'requires a minimum number of distinct matching UTC dates in %s groups',
+  async (mode) => {
+    const prior = { ...earlier, sourceRef: newest.sourceRef };
+    const sameDay = { ...prior, jobId: 'same-day', approvedAt: '2026-11-30T01:00:00+09:00' };
+    const before = { ...newest, jobId: 'first', approvedAt: '2026-11-01T00:00:00Z' };
+    const near = {
+      ...newest,
+      jobId: 'other',
+      sourceRef: 'library:Math',
+      approvedAt: '2026-11-29T22:00:00Z',
+    };
+    const nearBefore = { ...near, jobId: 'other-first', approvedAt: '2026-11-02T00:00:00Z' };
+    const calls: string[] = [];
+    mount(async (url) => {
+      calls.push(url);
+      return url === allLessons
+        ? catalog([newest, near, sameDay, prior, nearBefore, before])
+        : response(familyId, [newest]);
+    });
+    await clickButton('Approved lessons');
+    await clickButton('Search all approved lessons');
+    await screen.findByText('Matching lessons: 6 of 6');
+    await userEvent.click(screen.getByLabelText(mode + ' match per source'));
+    const toggle = 'Only matches on multiple UTC dates';
+    await clickButton(toggle);
+    const minimum = () => screen.getByLabelText('Minimum matching UTC dates');
+    expect(
+      within(minimum())
+        .getAllByRole('option')
+        .map((o) => o.textContent),
+    ).toEqual(['2', '3']);
+    expect(screen.getByText('Distinct matching dates: 3')).toBeVisible();
+    expect(screen.getByText('Distinct matching dates: 2')).toBeVisible();
+    await userEvent.selectOptions(minimum(), '3');
+    expect(screen.getByText('Matching lessons: 1 of 6')).toBeVisible();
+    await userEvent.click(screen.getByText('Show 4 matches for this source'));
+    expect(screen.getByText('Matching lessons: 4 of 6')).toBeVisible();
+    await clickButton('Back to grouped matches');
+    expect(minimum()).toHaveValue('3');
+    const from = screen.getByLabelText('Approved from (UTC)');
+    fireEvent.change(from, { target: { value: '2026-11-29' } });
+    expect(screen.getByText('No approved lessons match your search.')).toBeVisible();
+    expect(minimum()).toHaveValue('3');
+    await userEvent.selectOptions(minimum(), '2');
+    expect(screen.getByText('Matching lessons: 1 of 6')).toBeVisible();
+    fireEvent.change(from, { target: { value: '' } });
+    await userEvent.selectOptions(minimum(), '3');
+    await clickButton(toggle);
+    await clickButton(toggle);
+    expect(minimum()).toHaveValue('2');
+    expect(calls).toEqual([endpoint(familyId), allLessons]);
+  },
+);
+
+it.each(['Newest', 'Oldest'])(
   'filters %s groups by matching UTC days, separately for each exact source',
   async (mode) => {
     const justBefore = {
