@@ -1665,6 +1665,82 @@ describe('recorded job activity', () => {
     },
   );
 
+  it.each(['en', 'ja'] as const)(
+    'compares only consecutive successful activity reads in %s',
+    async (locale) => {
+      const ja = locale === 'ja';
+      const added = { ...audit, id: 'second' };
+      const revised = { ...added, at: '2026-11-28T00:00:00Z' };
+      const history = [
+        receipt([]),
+        receipt([audit]),
+        receipt([audit, added]),
+        receipt([audit, added]),
+        receipt([audit, revised]),
+        receipt([revised, audit]),
+        receipt([audit]),
+        receipt([audit, audit]),
+        json({ error: 'not_found' }, 404),
+        receipt([audit, added]),
+        receipt([audit]),
+      ];
+      const calls: string[] = [];
+      const decided = { ...job, status: 'approved', previewReady: false };
+      mount(async (url, init) => {
+        calls.push(init?.method + ' ' + url);
+        if (url === pendingPath) return json({ familyId: 'family', jobs: [], nextCursor: null });
+        if (url === queuePath) return json({ familyId: 'family', jobs: [decided] });
+        if (url.endsWith('/job%2Fa')) return json(decided);
+        if (url === activityPath) return history.shift()!;
+        throw Error(url);
+      }, locale);
+      await userEvent.selectOptions(
+        screen.getByLabelText(ja ? '表示するジョブ' : 'Show jobs'),
+        'decided',
+      );
+      await userEvent.click(await screen.findByRole('button', { name: job.id }));
+      const show = await screen.findByRole('button', {
+        name: ja ? 'ジョブの履歴を表示' : 'Show job activity',
+      });
+      const previous = calls.length;
+      await userEvent.click(show);
+      const area = within(
+        screen.getByRole('region', { name: ja ? 'ジョブの記録' : 'Recorded job activity' }),
+      );
+      const refresh = await area.findByRole('button', {
+        name: ja ? '履歴を更新' : 'Refresh activity',
+      });
+      const newRow = ja ? /前回の確認後に追加/ : /Added since last check/;
+      const changed = ja ? /履歴が変わりました/ : /activity list changed/;
+      for (const id of ['audit-1', 'second']) {
+        await userEvent.click(refresh);
+        expect((await area.findByText(newRow)).closest('li')).toHaveTextContent(id);
+        expect(refresh).toHaveFocus();
+      }
+      await userEvent.click(refresh);
+      await area.findByText(ja ? /変更はありません/ : /No changes since/);
+      expect(area.queryByText(newRow)).toBeNull();
+      for (let i = 0; i < 4; i++) {
+        await userEvent.click(refresh);
+        await area.findByText(changed);
+        expect(area.queryByText(newRow)).toBeNull();
+      }
+      await userEvent.click(refresh);
+      await area.findByRole('alert');
+      expect(area.queryAllByRole('listitem')).toHaveLength(0);
+      await userEvent.click(
+        area.getByRole('button', { name: ja ? '履歴を再取得' : 'Retry activity' }),
+      );
+      expect(await area.findAllByRole('listitem')).toHaveLength(2);
+      expect(area.queryByText(newRow)).toBeNull();
+      expect(area.queryByText(changed)).toBeNull();
+      await userEvent.click(show);
+      await userEvent.click(show);
+      expect(await area.findAllByRole('listitem')).toHaveLength(1);
+      expect(area.queryByText(changed)).toBeNull();
+      expect(calls.slice(previous)).toEqual(Array(11).fill('GET ' + activityPath));
+    },
+  );
   it('loads historical activity on demand, tolerates an unavailable endpoint and retries only the activity read', async () => {
     const actions: string[] = [];
     let attempts = 0;

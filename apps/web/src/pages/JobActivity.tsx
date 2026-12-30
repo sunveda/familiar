@@ -9,7 +9,25 @@ import type { JobActivityEvent } from '../api/types';
 import { errorMessage } from '../errors';
 import { useI18n } from '../i18n';
 
-type ActivityResult = { events: JobActivityEvent[] } | { error: unknown };
+type Change = 'unchanged' | 'revised' | { start: number; count: number };
+type ActivityResult =
+  | { events: JobActivityEvent[]; change?: Change }
+  | { pending: true; previous?: JobActivityEvent[] }
+  | { error: unknown };
+
+// Only an unchanged prefix with unique IDs establishes appended records.
+function changes(previous: JobActivityEvent[], current: JobActivityEvent[]): Change {
+  if (
+    previous.some((event, index) => {
+      const next = current[index];
+      return !next || next.id !== event.id || next.kind !== event.kind || next.at !== event.at;
+    })
+  )
+    return 'revised';
+  if (current.length === previous.length) return 'unchanged';
+  if (new Set(current.map((event) => event.id)).size !== current.length) return 'revised';
+  return { start: previous.length, count: current.length - previous.length };
+}
 
 // The receipt must identify one row. A conflicting decision at the recorded
 // time or a reused event ID makes attribution ambiguous. Keep every row visible.
@@ -72,7 +90,12 @@ export function JobActivity({
     let current = true;
     client.getJobActivity(jobId).then(
       (events) => {
-        if (current) setResult({ events });
+        if (current)
+          setResult((last) =>
+            last && 'pending' in last && last.previous
+              ? { events, change: changes(last.previous, events) }
+              : { events },
+          );
       },
       (error) => {
         if (current) setResult({ error });
@@ -86,17 +109,9 @@ export function JobActivity({
   const matching = events && receipt ? matchReceipt(events, receipt) : undefined;
   const hide =
     events && matching?.kind === 'review_approved' ? laterHide(events, matching) : undefined;
-  const retry = (
-    <button
-      type="button"
-      onClick={() => {
-        setResult(undefined);
-        setAttempt((n) => n + 1);
-      }}
-    >
-      {t('activity.retry')}
-    </button>
-  );
+  const pending = result && 'pending' in result;
+  const retry = (result && 'error' in result) || (receipt && !matching) || hide === 'uncertain';
+  const change = result && 'events' in result ? result.change : undefined;
   return (
     <>
       <button
@@ -111,37 +126,48 @@ export function JobActivity({
         {t(open ? 'activity.hide' : 'activity.show')}
       </button>
       <section id={id} aria-label={t('activity.title')} hidden={!open}>
+        {open && result && (
+          <button
+            type="button"
+            aria-disabled={pending}
+            onClick={() => {
+              if (pending) return;
+              setResult(events ? { pending: true, previous: events } : { pending: true });
+              setAttempt((n) => n + 1);
+            }}
+          >
+            {t(pending ? 'activity.loading' : retry ? 'activity.retry' : 'activity.refresh')}
+          </button>
+        )}
+        {change && (
+          <p role="status">
+            {typeof change === 'object'
+              ? t('activity.appended', { count: change.count })
+              : t(change === 'unchanged' ? 'activity.unchanged' : 'activity.revised')}
+          </p>
+        )}
         {open &&
-          (!result ? (
+          (!result || 'pending' in result ? (
             <p role="status">{t('activity.loading')}</p>
           ) : 'error' in result ? (
-            <>
-              <p role="alert" className="err">
-                {result.error instanceof ApiError && [404, 405, 501].includes(result.error.status)
-                  ? t('activity.unavailable')
-                  : errorMessage(result.error, t)}
-              </p>
-              {retry}
-            </>
+            <p role="alert" className="err">
+              {result.error instanceof ApiError && [404, 405, 501].includes(result.error.status)
+                ? t('activity.unavailable')
+                : errorMessage(result.error, t)}
+            </p>
           ) : !result.events.length && !receipt ? (
             <p role="status">{t('activity.empty')}</p>
           ) : (
             <>
               {receipt && !matching && (
-                <>
-                  <p role="alert" className="err">
-                    {t('activity.unmatched')}
-                  </p>
-                  {retry}
-                </>
+                <p role="alert" className="err">
+                  {t('activity.unmatched')}
+                </p>
               )}
               {hide === 'uncertain' && (
-                <>
-                  <p role="alert" className="err">
-                    {t('activity.uncertainHide')}
-                  </p>
-                  {retry}
-                </>
+                <p role="alert" className="err">
+                  {t('activity.uncertainHide')}
+                </p>
               )}
               {hide === 'none' && <p role="status">{t('activity.noHide')}</p>}
               {matching && result.events.length > 1 && (
@@ -170,6 +196,9 @@ export function JobActivity({
                       ref={event === matching ? decisionRow : event === hide ? hideRow : undefined}
                       tabIndex={event === matching || event === hide ? -1 : undefined}
                     >
+                      {typeof change === 'object' && index >= change.start && (
+                        <strong>{t('activity.added')} · </strong>
+                      )}
                       {t(`activity.${event.kind}`)} · <time dateTime={event.at}>{event.at}</time> ·{' '}
                       {t('activity.eventId')} {event.id}
                       {event === hide && (
