@@ -657,7 +657,15 @@ describe('guardian review', () => {
     expect(screen.getByLabelText('Requested through (UTC)')).toHaveValue('2026-11-30');
     expect(screen.getAllByText('In both lists')).toHaveLength(5);
     expect(screen.queryByRole('button', { name: 'excluded' })).toBeNull();
-    await userEvent.click(button('Restore original UTC dates · 2026-11-28 – 2026-11-28'));
+    const restore = button('Restore original UTC dates · 2026-11-28 – 2026-11-28');
+    expect(restore).toHaveAccessibleDescription(
+      'After restoring · Requested 2 · Updated 3 · In both lists 0',
+    );
+    await userEvent.click(restore);
+    expect(screen.queryByText(/After restoring/)).toBeNull();
+    expect(
+      screen.getByText('In this UTC range · Requested 2 · Updated 3 · In both lists 0'),
+    ).toBeVisible();
     expect(screen.getByLabelText('Requested from (UTC)')).toHaveValue('2026-11-28');
     expect(screen.getByLabelText('Requested through (UTC)')).toHaveValue('2026-11-28');
     expect(calls).toBe(1);
@@ -687,6 +695,18 @@ describe('guardian review', () => {
     setStart();
     await widen();
     expect(restore()).toHaveTextContent('Restore original UTC start · 2026-11-28');
+    expect(restore()).toHaveAccessibleDescription(
+      'After restoring · Requested 0 · Updated 1 · In both lists 0',
+    );
+    const search = screen.getByRole('searchbox');
+    await userEvent.type(search, 'missing');
+    expect(restore()).toHaveAccessibleDescription(
+      'After restoring · Requested 0 · Updated 0 · In both lists 0',
+    );
+    await userEvent.clear(search);
+    expect(restore()).toHaveAccessibleDescription(
+      'After restoring · Requested 0 · Updated 1 · In both lists 0',
+    );
     await userEvent.click(restore()!);
     expect(start).toHaveValue('2026-11-28');
     expect(end).toHaveValue('');
